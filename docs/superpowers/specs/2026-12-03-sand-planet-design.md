@@ -424,6 +424,7 @@ coins is the next slice; nothing spends them yet. No tutorial text: only a key p
 - **Admin (F3):** shows the tank level and the money.
 
 ### 7.18 Shop and hand pump (money loop, slice C)
+_Hangar key:_ a one-step card in the shop's Hangar row (`group: 'key'`, 2500 coins + 500 banked sand, `up.shop.hangarKey` = 1, shown Owned afterwards). Buying it puts the key in your pocket (`game/hangar.js`, same lock rules as the hut); the padlock use comes with the hangar building. Old saves: no key, hangar locked.
 Spend the coins: a shop **inside a wooden hut** (§7.22) on the island sells the next sand tools and the first pump. No tutorial text: key prompts at
 things, the shop cards, and small counters only. (It was an open market stall before the hut; the coin sign and striped awning moved onto the hut.)
 - **Counter:** inside the hut against the back wall (`SHOP_DIR`, hut-local (0, -1.65)); goods on it (a small shovel, a sack of sand, a bucket, a bell, a ledger).

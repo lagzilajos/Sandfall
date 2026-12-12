@@ -5,7 +5,7 @@
 //   each step bought in order on its own ladder and paid in coins AND sand (the workbench's bank, `up.bank`).
 //   the treasure net has 3 steps (Small net, Fishing net, Big net: how many finds the bag holds, TREASURE.net), each needing the one before.
 // What you own is kept in `up.shop` ({ tool: 0..4, pump: 0..5, net: 0..3, furnace: { size, speed, money, reserve } }, see upgrades.js); money is `wallet.money`.
-import { SHOP_PRICES, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL } from '../config.js';
+import { SHOP_PRICES, HANGAR_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL } from '../config.js';
 import { cauldronStats } from './cauldron.js';
 import { SHOP_TOOLS, BRANCHES } from './upgrades.js';
 import { sellOne, sellAll, bagCounts, bagValue } from './treasure.js';
@@ -21,6 +21,8 @@ export const SHOP_ITEMS = [
 ];
 PUMPS.forEach((p, i) => SHOP_ITEMS.push({ id: p.id, group: 'pump', step: i + 1, name: p.name, price: i === 0 ? SHOP_PRICES.pump : p.price, icon: p.look === 'hand' ? 'pump' : p.look, info: null, soon: !!p.soon, pump: p }));
 TREASURE.net.forEach((n, i) => SHOP_ITEMS.push({ id: 'net' + (i + 1), group: 'net', step: i + 1, name: n.name, price: n.price, icon: 'net', stat: `carry ${n.capacity} finds` }));
+// the Hangar key (group 'key', one step, coins AND banked sand): `up.shop.hangarKey` = 1 once bought; main.js then puts the key in your pocket
+SHOP_ITEMS.push({ id: 'hangarKey', group: 'key', step: 1, name: 'Hangar key', price: HANGAR_KEY_PRICE.coins, sand: HANGAR_KEY_PRICE.sand, icon: 'hangarKey', stat: 'opens the hangar' });
 // the furnace: ids size1..size5, speed1..speed5, money1..money5 (group 'furnace', `ladder` says which)
 const LADDER_NAME = { size: 'Pot size', speed: 'Fire speed', money: 'Coin rate', reserve: 'Water tank' };
 const LADDER_STAT = { reserve: (v) => (v ? `holds ${v}` : 'none'), size: (v) => `tank ${v}`, speed: (v) => `${v} ${v === 1 ? 'sip' : 'sips'} / s`, money: (v) => `${v} ${v === 1 ? 'coin' : 'coins'} a sip` };
@@ -57,6 +59,7 @@ export const shopItem = (id) => SHOP_ITEMS.find((i) => i.id === id) || null;
 /** How many steps of an item's ladder you own. */
 export function ownedSteps(up, item) {
   if (item.group === 'furnace' || item.group === 'cauldron') return up.shop?.[item.group]?.[item.ladder] || 0;
+  if (item.group === 'key') return up.shop?.hangarKey || 0;
   return up.shop?.[item.group] || 0;
 }
 export function owns(up, item) { return ownedSteps(up, item) >= item.step; }
@@ -66,6 +69,7 @@ export const cauldronStands = (up) => (up.shop?.pump || 0) >= 3;
 
 /** Can this be bought yet? true when the step before it is owned. */
 export function unlocked(up, item) {
+  if (item.group === 'key') return true; // always on the shelf
   if (item.group === 'tool') return item.step === 1 ? up.levels.tool >= LAST_BENCH_TOOL : (up.shop?.tool || 0) >= item.step - 1;
   if (item.group === 'cauldron' && !cauldronStands(up)) return false; // the cauldron's upgrades exist only once it stands (the motor pump)
   if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'net') return ownedSteps(up, item) >= item.step - 1; // each step needs the one before on its own ladder
@@ -94,7 +98,7 @@ export function buyItem(up, wallet, id) {
   if (st !== 'ready') return { ok: false, reason: st };
   wallet.money -= item.price;
   if (item.sand) up.bank = Math.max(0, up.bank - item.sand);
-  if (item.group === 'furnace' || item.group === 'cauldron') { if (!up.shop[item.group]) up.shop[item.group] = {}; up.shop[item.group][item.ladder] = item.step; } else up.shop[item.group] = item.step;
+  if (item.group === 'furnace' || item.group === 'cauldron') { if (!up.shop[item.group]) up.shop[item.group] = {}; up.shop[item.group][item.ladder] = item.step; } else if (item.group === 'key') up.shop.hangarKey = 1; else up.shop[item.group] = item.step;
   return { ok: true };
 }
 

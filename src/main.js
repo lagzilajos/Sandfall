@@ -33,6 +33,7 @@ import { createSkillTree } from './ui/skillTree.js';
 import { newUpgrades, statsFor, buy, deposit, carryLimit, hasSack, poolKey } from './game/upgrades.js';
 import { WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAULDRON_DIR, EVAP_TANK_DIR, HUT_DOOR_DIR, HUT, hutLocal, insideHut, groundDistance } from './world/landmarks.js';
 import { createHut } from './render/hut.js';
+import { newHangar } from './game/hangar.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -164,6 +165,7 @@ const pail = newPail(); // the scoop pail: seawater from inside the wall
 const handSea = newHandSea(); // seawater cupped in your hands (slot 1, transient)
 const cauldron = newCauldron(); // the fuel cauldron's pot and your fuel can (design §7.21)
 const hut = newHut(); // the shop hut's lock: whether you carry its key and whether its door is open for good
+const hangar = newHangar(); // the hangar's lock (its building comes later): whether you carry its key and whether it is open for good
 const hutView = createHut(scene, heightfield);
 const shelf = createShelf(hutView.group); // the trophy shelf stands inside the hut (§7.22)
 const pumpStation = createPumpStation(scene, heightfield);
@@ -212,7 +214,7 @@ function closeBench() {
 const shopScreen = createShopScreen({
   onBuy(id) {
     const r = buyItem(upgrades, wallet, id);
-    if (r.ok) { applyStats(); save(); }
+    if (r.ok) { if (id === 'hangarKey') giveKey(hangar); applyStats(); save(); }
     shopScreen.result(r, id);
   },
   onSell(kind) { if (sellFind(treasure, wallet, kind).ok) save(); shopScreen.refresh(); },
@@ -231,7 +233,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut };
+const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -250,7 +252,7 @@ function applyLoaded(l) {
   player.pos.copy(l.player.pos); player.forward.copy(l.player.forward); player.pitch = l.player.pitch;
   player.lastSafe.copy(l.player.lastSafe); player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0; // never load into the water
   Object.assign(sand, l.sand); Object.assign(surv, l.surv); Object.assign(upgrades, l.upgrades);
-  Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); wallet.money = l.money;
+  Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); wallet.money = l.money;
   shelf.sync(treasure.shelf);
   hutView.setUnlocked(hut.unlocked);
   applyStats(); // also sets the evaporator's level from the furnace steps you own, before it boils for the time you were away
@@ -699,7 +701,7 @@ function frame(now) {
   throwFx.update(dt);
   wallGauge.update(dt, heightfield.wall, camera);
   treasureView.update(dt, camera, { lists: [field.list, treasure.finds], collected: treasure.collected, seen: treasure.seen, wall: heightfield.wall });
-  hands.setKey(hut.key); // the Hut key (bought at the bench) rests in your empty right hand
+  hands.setKey(hut.key || hangar.key); // the Hut key (bought at the bench) rests in your empty right hand
   hands.setFind(heldFind(treasure)); // the find you picked up last rests in your right hand
   terrain.update(camera);
   legs.update(dt, { player, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, swimming: !!player.swimming || surv.passedOut });

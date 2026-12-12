@@ -194,3 +194,11 @@ test('both sand pools are saved; older saves without a sack load with an empty o
   const old = JSON.parse(str); delete old.sand.sack;
   expect(deserialize(JSON.stringify(old), new Heightfield()).sand.sack).toBe(0);
 });
+
+test('the hangar lock survives save and load; an old save loads it locked', () => {
+  const g = makeGame(); g.hangar = { key: true, unlocked: false };
+  const str = serialize(g);
+  expect(deserialize(str, new Heightfield()).hangar).toEqual({ key: true, unlocked: false });
+  const old = JSON.parse(str); delete old.hangar;
+  expect(deserialize(JSON.stringify(old), new Heightfield()).hangar).toEqual({ key: false, unlocked: false });
+});

@@ -11,11 +11,12 @@ import { cauldronToSave, cauldronFromSave, cauldronStats } from './cauldron.js';
 import { pailToSave, pailFromSave } from './pail.js';
 import { treasureToSave, treasureFromSave } from './treasure.js';
 import { hutToSave, hutFromSave } from './hut.js';
+import { hangarToSave, hangarFromSave } from './hangar.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 
-export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut }) {
+export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar }) {
   const cells = [];
   for (const i of heightfield.changedCells()) {
     const h = heightfield.height(i);
@@ -37,11 +38,12 @@ export function serialize({ heightfield, player, sand, surv, upgrades, evap, wal
     cauldron: cauldron ? cauldronToSave(cauldron) : null,
     treasure: treasure ? treasureToSave(treasure) : null,
     hut: hut ? hutToSave(hut) : null,
+    hangar: hangar ? hangarToSave(hangar) : null,
     upgrades: upgrades ? { bank: upgrades.bank, levels: { ...upgrades.levels }, shop: { ...upgrades.shop } } : undefined,
   });
 }
 
-/** Parse and apply a save. Returns {player, sand, surv, upgrades, wall, money, evap, evapAt, pump, pail, cauldron, treasure, hut} or null (heightfield untouched) if invalid. */
+/** Parse and apply a save. Returns {player, sand, surv, upgrades, wall, money, evap, evapAt, pump, pail, cauldron, treasure, hut, hangar} or null (heightfield untouched) if invalid. */
 export function deserialize(str, heightfield) {
   let d;
   try { d = JSON.parse(str); } catch { return null; }
@@ -102,6 +104,7 @@ export function deserialize(str, heightfield) {
     cauldron: cauldronFromSave(d.cauldron, cauldronStats(up.shop.cauldron)), // older saves: an empty cauldron and can (a motor's sand fuel simply counts as fuel, 1:1)
     treasure,
     hut: hutL,
+    hangar: hangarFromSave(d.hangar), // older saves: locked, no key
     wall, // also already set on the heightfield; null when none was saved
   };
 }

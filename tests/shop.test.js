@@ -13,7 +13,7 @@ const fullBench = () => { const up = newUpgrades(); up.levels.tool = 4; return u
 
 test('prices: shovel 40, sand sack 90, bucket 180, big sack 400, hand pump 50', () => {
   expect(SHOP_PRICES).toEqual({ shovel: 40, sack: 90, bucket: 180, bigsack: 400, pump: 50 });
-  expect(SHOP_ITEMS.filter((i) => i.group !== 'furnace' && i.group !== 'cauldron' && i.group !== 'net').map((i) => [i.id, i.price])).toEqual([['shovel', 40], ['sack', 90], ['bucket', 180], ['bigsack', 400], ['pump', 50], ['foot', 120], ['motor', 320], ['motor2', 750], ['giant', 1800]]);
+  expect(SHOP_ITEMS.filter((i) => i.group !== 'furnace' && i.group !== 'cauldron' && i.group !== 'net' && i.group !== 'key').map((i) => [i.id, i.price])).toEqual([['shovel', 40], ['sack', 90], ['bucket', 180], ['bigsack', 400], ['pump', 50], ['foot', 120], ['motor', 320], ['motor2', 750], ['giant', 1800]]);
 });
 
 test('the shovel needs the workbench tool ladder at its last step (toy shovel)', () => {
@@ -135,4 +135,21 @@ test('priceParts: coins and sand are reported missing on their own', () => {
   up.bank = f.sand; expect(priceParts(up, f.price, f)).toEqual({ coins: false, sand: false });
   expect(priceParts(up, f.price - 1, f)).toEqual({ coins: true, sand: false });
   expect(priceParts(up, 0, item('shovel'))).toEqual({ coins: true, sand: false }); // no sand price: never missing
+});
+
+test('the Hangar key: 2500 coins + 500 banked sand, poor until both, bought once', () => {
+  const it = SHOP_ITEMS.find((i) => i.id === 'hangarKey');
+  expect(it).toMatchObject({ price: 2500, sand: 500, name: 'Hangar key' });
+  const up = newUpgrades(); up.bank = 499;
+  expect(itemState(up, 2500, it)).toBe('poor'); expect(priceParts(up, 2500, it)).toEqual({ coins: false, sand: true });
+  expect(buyItem(up, { money: 2500 }, 'hangarKey')).toEqual({ ok: false, reason: 'poor' });
+  up.bank = 600; const w = { money: 3000 };
+  expect(itemState(up, w.money, it)).toBe('ready');
+  expect(buyItem(up, w, 'hangarKey')).toEqual({ ok: true });
+  expect(w.money).toBe(500); expect(up.bank).toBe(100); expect(up.shop.hangarKey).toBe(1);
+  expect(itemState(up, 99999, it)).toBe('owned');
+  expect(buyItem(up, w, 'hangarKey')).toEqual({ ok: false, reason: 'owned' });
+  expect(sanitizeUpgrades(JSON.parse(JSON.stringify(up))).shop.hangarKey).toBe(1);
+  expect(sanitizeUpgrades({ shop: { hangarKey: 7 } }).shop.hangarKey).toBe(1);
+  expect(sanitizeUpgrades({ shop: { hangarKey: 'x' } }).shop.hangarKey).toBeUndefined();
 });
