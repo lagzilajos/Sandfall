@@ -118,6 +118,7 @@ export const STATIONS = {
   bench: { title: 'Workbench', columns: ['crack', 'tool', 'mug', 'wall'] }, // the Hut key is a small buy row at the bottom of this menu (skillTree.js), not a column
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
+  hangar: { title: 'Hangar', columns: [] }, // the wheelbarrow's 'barrow' column joins here in step 4
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
 export const levelStation = (b, i) => b.levels[i]?.station || b.station || 'bench';

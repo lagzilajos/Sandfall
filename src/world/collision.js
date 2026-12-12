@@ -2,11 +2,12 @@
 // shelf, a door blocker that is switched off once the hut is unlocked) and the cauldron. Obstacles with a finite `top` (kind 'ring')
 // can be jumped over; none are in use right now.
 import * as THREE from 'three';
-import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, hutPoint, dirFromPole, groundDistance } from './landmarks.js';
+import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, hutPoint, hangarPoint, dirFromPole, groundDistance } from './landmarks.js';
 import { PLANET_RADIUS as R } from '../config.js';
 
 export const PLAYER_RADIUS = 0.35;
 export const HUT_DOOR_ID = 'hutDoor';
+export const HANGAR_DOOR_ID = 'hangarDoor';
 const POLE = { x: 0, y: 1, z: 0 };
 
 export const OBSTACLES = [
@@ -17,6 +18,7 @@ export const OBSTACLES = [
   { kind: 'circle', dir: CAULDRON_DIR, radius: 0.75, top: Infinity }, // the fuel cauldron on its fire
   { kind: 'circle', dir: EVAP_TANK_DIR, radius: 0.7, top: -Infinity }, // the reserve water tank beside the furnace (off until bought)
   ...hutObstacles(),
+  ...hangarObstacles(),
 ];
 
 /** A solid wall: the line from local point (x1, z1) to (x2, z2) of the hut, `radius` metres thick each side. `dir` (its middle) and `radius`
@@ -39,6 +41,19 @@ function hutObstacles() {
     seg(wb.x, wb.z - wb.len / 2 + 0.4, wb.x, wb.z + wb.len / 2 - 0.4, 0.4), // the wall bench (right wall)
     seg(sh.x, sh.z - 1.0, sh.x, sh.z + 1.0, 0.28), // the trophy shelf (left wall)
     seg(-dh, cz, dh, cz, W, HUT_DOOR_ID), // the closed (chained) door
+  ];
+}
+
+/** The hangar's walls (centre lines of the 0.25 m panels): sides and back, the front wall either side of the wide door gap, the work counter at the back, and the door blocker
+ *  (the shut roller door), which is switched off once the hangar is unlocked and the door has rolled up. */
+function hangarObstacles() {
+  const cx = HANGAR.hw - HANGAR.t / 2, cz = HANGAR.hd - HANGAR.t / 2, dh = HANGAR.doorHalf, W = 0.08;
+  const seg = (x1, z1, x2, z2, r = W, id = null) => segmentObstacle(hangarPoint(x1, z1), hangarPoint(x2, z2), r, id);
+  return [
+    seg(-cx, cz, -dh, cz), seg(dh, cz, cx, cz), // the front wall either side of the door
+    seg(-cx, cz, -cx, -cz), seg(cx, cz, cx, -cz), seg(-cx, -cz, cx, -cz), // sides and back
+    seg(-1.6, -cz + 0.5, 1.6, -cz + 0.5, 0.3), // the work counter against the back wall
+    seg(-dh, cz, dh, cz, W, HANGAR_DOOR_ID), // the shut roller door
   ];
 }
 

@@ -71,6 +71,40 @@ export const WALLBENCH_DIR = hutPoint(...HUT_INSIDE.wallBench.stand);
 export const CLOSET_DIR = hutPoint(...HUT_INSIDE.closet.stand);
 /** The trophy shelf (§7.19), inside the hut against the left wall (the spot in front of it). */
 export const SHELF_DIR = hutPoint(...HUT_INSIDE.shelf.stand);
+// ---- the hangar: a big metal building on the far side of the island from the shop hut, on land near the shore ----
+/** The hangar stands opposite the hut (the other side of the pole) and its wide roller door faces away from the pole, toward the sea. */
+export const HANGAR_SPOT = [27, HUT_SPOT[1] + Math.PI];
+export const HANGAR_DIR = dirFromPole(...HANGAR_SPOT);
+/** The hangar, in its own frame like the hut (origin at its centre on the ground, +z the front with the door, outer faces at x = ±hw, z = ±hd).
+ *  The door is `doorHalf * 2` wide (8.4 m: room for the later giant machine). */
+export const HANGAR = { hw: 7, hd: 6, t: 0.25, wallH: 6, doorHalf: 4.2, doorH: 5 };
+const _qh0 = frameQuat(HANGAR_DIR, 0);
+const _htz = new THREE.Vector3(0, 0, 1).applyQuaternion(_qh0), _htx = new THREE.Vector3(1, 0, 0).applyQuaternion(_qh0);
+const _hawayRaw = new THREE.Vector3(0, 1, 0); // away from the pole = minus the direction toward it
+const _haway = _hawayRaw.clone().addScaledVector(HANGAR_DIR, -_hawayRaw.dot(HANGAR_DIR)).normalize().negate();
+export const HANGAR_SPIN = Math.atan2(_haway.dot(_htx), _haway.dot(_htz));
+const HANGAR_QUAT = frameQuat(HANGAR_DIR, HANGAR_SPIN), HANGAR_QUAT_INV = HANGAR_QUAT.clone().invert();
+/** Direction on the planet for the point (x, z) metres from the hangar's centre in its frame. */
+export function hangarPoint(x, z) {
+  _v.set(x, 0, z).applyQuaternion(HANGAR_QUAT).addScaledVector(HANGAR_DIR, R);
+  return _v.clone().normalize();
+}
+/** A position/direction in the hangar's frame {x, z} (metres; +z toward the front). */
+export function hangarLocal(p, out = { x: 0, z: 0 }) {
+  _v.set(p.x, p.y, p.z).normalize().multiplyScalar(R).addScaledVector(HANGAR_DIR, -R).applyQuaternion(HANGAR_QUAT_INV);
+  out.x = _v.x; out.z = _v.z; return out;
+}
+/** Is a player here inside the hangar (behind the front wall line, between the side walls)? */
+export function insideHangar(p) {
+  const l = hangarLocal(p);
+  return Math.abs(l.x) < HANGAR.hw - HANGAR.t && l.z > -(HANGAR.hd - HANGAR.t) && l.z < HANGAR.hd - HANGAR.t / 2;
+}
+/** The spot just outside the padlocked door where "Locked" / "E — unlock" shows. */
+export const HANGAR_DOOR_LOCAL = [0, HANGAR.hd + 0.8];
+export const HANGAR_DOOR_DIR = hangarPoint(...HANGAR_DOOR_LOCAL);
+/** The work counter inside at the back wall: E in front of it opens the hangar menu. */
+export const HANGAR_MENU_LOCAL = [0, -HANGAR.hd + 1.7];
+export const HANGAR_MENU_DIR = hangarPoint(...HANGAR_MENU_LOCAL);
 /** The spot just outside the closed door where "Locked" / "E — unlock" shows. */
 export const HUT_DOOR_LOCAL = [0, HUT.hd + 0.5];
 export const HUT_DOOR_DIR = hutPoint(...HUT_DOOR_LOCAL);

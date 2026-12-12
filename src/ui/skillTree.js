@@ -38,7 +38,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     #skilltree .grain { width: 18px; height: 18px; }
     #skilltree .coin { width: 18px; height: 18px; }
     #skilltree .bank.coins { display: none; }
-    #skilltree.wallbench .bank.coins { display: flex; }
+    #skilltree.wallbench .bank.coins, #skilltree.hangar .bank.coins { display: flex; }
     #skilltree .heads { display: flex; gap: 8px; }
     #skilltree .cost .coin { width: 13px; height: 13px; }
     #skilltree .msg { min-height: 16px; margin: -6px 0 6px; color: #fff3c4; font-size: 15px; }
@@ -95,6 +95,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     bankN.textContent = String(Math.floor(up.bank + 1e-6));
     coinN.textContent = String(Math.floor((wallet?.money || 0) + 1e-6));
     el.classList.toggle('wallbench', station === 'wallbench');
+    el.classList.toggle('hangar', station === 'hangar');
     const branches = STATIONS[station].columns.map((id) => BRANCHES.find((b) => b.id === id));
     cols.style.setProperty('--n', String(branches.length));
     cols.innerHTML = branches.map((b) => {
@@ -142,7 +143,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     show(upgrades, which = 'bench', w = null) {
       up = upgrades; wallet = w; station = which; el.style.display = 'grid';
       title.textContent = STATIONS[station].title;
-      hint.textContent = station === 'bench' ? "Bring sand here to pay for upgrades: press F at the bench to put in the sand you're holding." : station === 'wallbench' ? 'Walls are paid for with coins; sand upgrades use the workbench outside.' : 'Paid with the sand in the workbench outside.';
+      hint.textContent = station === 'bench' ? "Bring sand here to pay for upgrades: press F at the bench to put in the sand you're holding." : station === 'wallbench' ? 'Walls are paid for with coins; sand upgrades use the workbench outside.' : station === 'hangar' ? '' : 'Paid with the sand in the workbench outside.';
       render();
       say(station === 'bench' && up.bank < 3 ? 'Scoop sand at the hourglass, bring it here and press F to put it in.' : '');
     },

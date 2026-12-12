@@ -424,7 +424,9 @@ coins is the next slice; nothing spends them yet. No tutorial text: only a key p
 - **Admin (F3):** shows the tank level and the money.
 
 ### 7.18 Shop and hand pump (money loop, slice C)
-_Hangar key:_ a one-step card in the shop's Hangar row (`group: 'key'`, 2500 coins + 500 banked sand, `up.shop.hangarKey` = 1, shown Owned afterwards). Buying it puts the key in your pocket (`game/hangar.js`, same lock rules as the hut); the padlock use comes with the hangar building. Old saves: no key, hangar locked.
+_Hangar key:_ a one-step card in the shop's Hangar row (`group: 'key'`, 2500 coins + 500 banked sand, `up.shop.hangarKey` = 1, shown Owned afterwards). Buying it puts the key in your pocket (`game/hangar.js`, same lock rules as the hut); you use it at the hangar's padlock. Old saves: no key, hangar locked.
+
+_Hangar building:_ a large metal building (14 x 12 m, 6 m walls, barrel-vault roof) opposite the shop hut at 27 m from the pole, its wide roller door (`HANGAR.doorHalf * 2` = 8.4 m, for the later giant machine) facing the sea. It is solid like the hut (wall segments plus a door blocker `HANGAR_DOOR_ID`, off once unlocked and the door has rolled up). The door is chained and padlocked (`render/hangar.js`, same unlock animation as the hut, then the door rolls up); `E — unlock` within `HANGAR_DOOR_RANGE` (2.5 m) outside it. Inside, at the work counter on the back wall, `E — open the hangar` (`HANGAR_MENU_RANGE` 1.4 m) opens the `hangar` station menu (`STATIONS.hangar`, coins; the wheelbarrow joins it in a later step).
 Spend the coins: a shop **inside a wooden hut** (§7.22) on the island sells the next sand tools and the first pump. No tutorial text: key prompts at
 things, the shop cards, and small counters only. (It was an open market stall before the hut; the coin sign and striped awning moved onto the hut.)
 - **Counter:** inside the hut against the back wall (`SHOP_DIR`, hut-local (0, -1.65)); goods on it (a small shovel, a sack of sand, a bucket, a bell, a ledger).
