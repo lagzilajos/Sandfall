@@ -407,7 +407,7 @@ function buildTool(kind) {
     for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.006, 0.04, 0.17), STEEL, cx + sx * 0.024, FLOOR - 0.035, z0 - L - 0.085);  // fork
     spot.position.set(cx, FLOOR + 0.004, z0 - L / 2); r = 0.1;
     g.scale.setScalar(0.8);
-    hold = { dir: [-0.1, -0.06, -1], fore: [0.2, -0.8, 0.55], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.2, -0.8, 0.55] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
+    hold = { dir: [-0.1, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
@@ -430,8 +430,11 @@ function buildTool(kind) {
     qCam = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xt, yt, zt));
   }
   const qTool = qHand.clone().invert().multiply(qCam);
-  return { group: g, spot, r, kind, qHand, qTool, armLocal: qBend.clone().invert(), dir, two: hold.two || null, at: hold.at ? new THREE.Vector3(...hold.at) : null,
-    qLeft: hold.two ? handBasis(dir.clone().multiplyScalar(hold.flip ? -1 : 1), new THREE.Vector3(...hold.two.foreL)) : null, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat };
+  // `arm` / `two.armL` (camera space, optional): where each forearm runs from the wrist, turned independently of the fist's roll (the hand's own +z is the forearm axis)
+  const armTo = (q, v, mirror) => { const a = new THREE.Vector3(...v).normalize().applyQuaternion(q.clone().invert()); if (mirror) a.x = -a.x; return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), a); };
+  const qLeft = hold.two ? handBasis(dir.clone().multiplyScalar(hold.flip ? -1 : 1), new THREE.Vector3(...hold.two.foreL)) : null;
+  return { group: g, spot, r, kind, qHand, qTool, armLocal: hold.arm ? armTo(qHand, hold.arm, false) : qBend.clone().invert(), armLocalL: hold.two?.armL ? armTo(qLeft, hold.two.armL, true) : null, dir, two: hold.two || null, at: hold.at ? new THREE.Vector3(...hold.at) : null,
+    qLeft, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat };
 }
 
 /** The bailing scoop: a tin cup/jug (a little bigger than the clay mug, straight smooth sides, a rolled rim, light tin colour) with a loop handle
@@ -1096,6 +1099,7 @@ export function createHands() {
         bag.bag.rotation.set((sack ? 0.2 : 0.25) + Math.sin(bobT + 0.6) * bobAmp * 5, sack ? 0.35 : 0, Math.cos(bobT + 1) * bobAmp * 6);
         bag.setFill(Math.min(1, bagAmount / Math.max(1, bagMax)));
       }
+      L.arm.quaternion.copy(_qIdent); // (a two-handed tool may turn the left forearm below)
       if (shown === 'tool' && tool && tool.two) {
         // two-handed: the left hand grips the shaft partway up (the mirrored left rig); no bag in it
         leftRig.visible = true; heapL.visible = false; armL.visible = false;
@@ -1105,6 +1109,7 @@ export function createHands() {
         _w.copy(_G); _v.sub(_w).applyQuaternion(_qa).add(_w);
         _G.copy(tool.grip); _G.x = -_G.x; // the mirrored grip point
         leftRig.quaternion.copy(_qa).multiply(tool.qLeft);
+        L.arm.quaternion.copy(tool.armLocalL || _qIdent);
         leftRig.position.copy(_v).sub(_G.applyQuaternion(leftRig.quaternion));
         applyPoseTo(L, curL, POSES.fistAcross, Math.min(1, dt * 14));
       }
