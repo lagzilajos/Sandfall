@@ -721,7 +721,7 @@ function frame(now) {
   legs.update(dt, { player, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, swimming: !!player.swimming || surv.passedOut });
   updatePumpView(dt, pumping);
   hands.setPumpStroke(pumpStroke.on, pumpStroke.lever);
-  hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });
+  hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, pitch: player.pitch });
   renderAll(!surv.passedOut && !hands.isHidden());
   signalReady();
   fpsAcc += dt; fpsN++;

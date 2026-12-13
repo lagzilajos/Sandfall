@@ -454,7 +454,7 @@ function buildTool(kind) {
     g.userData.sand = { cut, mesh: sand, x: TCX, z: TCZ, y0: FLOOR, apex, sMin: TB + 0.05 }; // scale about the apex: 0.6 = a thin layer on the floor, 1 = full
     spot.position.set(TCX, FLOOR + 0.04, TCZ); r = 0.1; m.add(spot);
     g.scale.setScalar(0.8);
-    hold = { dir: [-0.1, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [0.14, -0.17, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
+    hold = { dir: [0, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [SIDE * 0.4, -0.17, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
@@ -566,6 +566,7 @@ export function createHands() {
   scene.add(new THREE.HemisphereLight('#fff4dc', '#7a6a50', 1.15));
   const sun = new THREE.DirectionalLight('#fff1d0', 1.1); sun.position.set(0.6, 1, 0.4); scene.add(sun);
 
+  let groundK = 0; // 0..1: how far the hands' camera follows your pitch (the wheelbarrow, see update)
   const rig = new THREE.Group(); // moves for bob / switch / throw / drink
   scene.add(rig);
   const { hand, fingers, thumb, thumbRoot, arm } = buildHand();
@@ -752,13 +753,17 @@ export function createHands() {
     /** E at the pond (mug) or at the water inside the wall (pail): dip down and forward, tip it in, lift it back. */
     scoopWater() { fillT = 0; },
     resize(aspect) { camera.aspect = aspect; camera.updateProjectionMatrix(); },
-    update(dt, { carried, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carried, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0 }) {
+    update(dt, { carried, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carried, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0, pitch = 0 }) {
       // switch: first half drops out of view, swap, second half comes back
       if (switchT < 1) { switchT = Math.min(1, switchT + dt / 0.36); if (switchT >= 0.5) shown = want; }
       const drop = switchT < 1 ? Math.sin(switchT * Math.PI) * 0.32 : 0;
       swimK += ((swimming ? 1 : 0) - swimK) * Math.min(1, dt * 8);
       if (!swimming && swimK < 0.005) swimK = 0; else if (swimming && swimK > 0.995) swimK = 1;
       scene.position.y = -swimK * 1.2;
+      // the wheelbarrow is pushed along the ground: its view turns against your look up / down (the hands' camera pitches with you), so looking up
+      // it stays down on the ground instead of tipping toward the sky; other tools stay fixed in view
+      groundK += ((shown === 'tool' && tool && tool.kind === 'barrow' ? 1 : 0) - groundK) * Math.min(1, dt * 8);
+      camera.rotation.x = groundK * Math.max(-0.9, pitch);
       throwT = Math.min(1, throwT + dt / 0.38);
       drinkK += ((drinking && shown === 'mug' ? 1 : 0) - drinkK) * Math.min(1, dt * 7);
       slurpT = Math.min(1, slurpT + dt / 0.4);
