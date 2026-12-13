@@ -124,7 +124,7 @@ added for the other menus). It sells:
 
 **Buying and parking:**
 - Bought in the hangar for **15 000 coins** (the builder may tune this).
-- It appears parked in front of the hangar.
+- It appears parked inside the hangar, facing the door.
 - Its position, heading, bed load and fuel are saved.
 
 **Getting in and out:**
@@ -136,7 +136,8 @@ added for the other menus). It sells:
 
 **Driving:**
 - W/S drive and A/D turn on the spot, with a top speed a bit faster than sprinting on foot.
-- It drives on land and in shallow water up to about **1.5 m** deep. Deeper water stops it, like the edge of a wall.
+- It drives on land only (designer, 2026-12-13): it stops at the waterline and never drives into the sea, so it can't leave the
+  hangar until there is land in front of it.
 - It collides with the island's solid things. It can't enter the hut; it can enter its own hangar.
 - When parked, it is a solid obstacle for the player.
 

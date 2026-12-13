@@ -19,7 +19,7 @@
 - Machine price **15000 coins**. Bed **300 → 600 → 1200 → 2400**, grab **20 → 35 → 60 → 100**, fuel tank **100 → 200 → 400 → 800**. Coins only, bought in the hangar menu.
 - Fuel: **1 fuel per 30 s** of driving or sucking sand, **0.1 fuel per grab**, nothing while idle; a grab, driving and sucking are refused with an empty tank.
 - Sucking sand **about 15 sand/s**; sucking fuel **about 5 fuel/s**; one grab **about 1 s**.
-- Driving: W/S forward/back, A/D turn on the spot; top speed a bit faster than sprinting (SPRINT_SPEED is 10); stops at water deeper than **1.5 m**.
+- Driving: W/S forward/back, A/D turn on the spot; top speed a bit faster than sprinting (SPRINT_SPEED is 10). **Designer's change (2026-12-13): the machine never drives into the water** — a move whose target (or any point of its circle's front edge) is below sea level stops it, so it can't leave the hangar until there is land in front of it. This replaces the spec's "shallow water up to 1.5 m".
 - Looks: collision radius **1.5 / 2.2 / 3.2 m**, reach **6 / 9 / 13 m**, cab eye height **about 2.5 m** in the small look and higher in the bigger ones.
 - Grab drop radius: **about 3 m at 20, 5 m at 100**; drop follows `canBuildAt` (all or nothing), like hand throwing.
 - Pile cap once the machine is owned: **max(300, bed size)**.
@@ -30,6 +30,7 @@
 ## Review Focus
 
 - Getting out next to the door when the door spot is blocked (water, hut wall, hangar wall): the player must land on a walkable, unblocked spot (try the other side, then behind), never inside a wall or in deep water. → Task 5 test `exitSpot`.
+- The machine at the shore: it must stop with its whole circle on land, never with its front in the sea, and reversing away still works.
 - Driving into the hangar and out again with the giant look: the 8.4 m door must let the 3.2 m circle through, and the hangar's walls must still stop it. → Task 3 test.
 - Old saves and odd saves: no `machine` key, a machine with NaN position or fuel above the tank, bed above the bed size after a sanitize. → Task 2 tests.
 - The pile cap with the machine: a 2400 bed and the pile above 300 must still render (full look, no overflow) and `putBack`/`scoop` keep working. → Task 1 test on `pileMax` and `tickPile`.
@@ -45,7 +46,7 @@
 
 **Interfaces:**
 - Produces:
-  - `MACHINE` in `src/config.js`: `{ price: 15000, bed: [300, 600, 1200, 2400], grab: [20, 35, 60, 100], tank: [100, 200, 400, 800], costs: { bed: [2000, 6000, 15000], grab: [2000, 6000, 15000], tank: [1500, 5000, 12000] }, looks: [{ radius: 1.5, reach: 6, eye: 2.5 }, { radius: 2.2, reach: 9, eye: 3.4 }, { radius: 3.2, reach: 13, eye: 4.6 }], lookAt: [3, 7], speed: 11, reverse: 5, turn: 1.4, burn: 1 / 30, grabFuel: 0.1, grabTime: 1, suckRate: 15, fuelRate: 5, maxDepth: 1.5, range: 6 }` (`lookAt`: the sum of the three ladder steps at which the medium and giant looks start; `range`: metres from the hourglass / cauldron where hold-E works, measured from the machine's centre minus its radius).
+  - `MACHINE` in `src/config.js`: `{ price: 15000, bed: [300, 600, 1200, 2400], grab: [20, 35, 60, 100], tank: [100, 200, 400, 800], costs: { bed: [2000, 6000, 15000], grab: [2000, 6000, 15000], tank: [1500, 5000, 12000] }, looks: [{ radius: 1.5, reach: 6, eye: 2.5 }, { radius: 2.2, reach: 9, eye: 3.4 }, { radius: 3.2, reach: 13, eye: 4.6 }], lookAt: [3, 7], speed: 11, reverse: 5, turn: 1.4, burn: 1 / 30, grabFuel: 0.1, grabTime: 1, suckRate: 15, fuelRate: 5, maxDepth: 0, range: 6 }` (`lookAt`: the sum of the three ladder steps at which the medium and giant looks start; `range`: metres from the hourglass / cauldron where hold-E works, measured from the machine's centre minus its radius).
   - Branches in `BRANCHES`: `machine` (levels `No machine`, `Big machine`; cost `[15000]`), `mbed`, `mgrab`, `mtank` (4 levels each: the start step that comes with the machine, then three bought steps). All `station: 'hangar'`, `currency: 'coins'`. `mbed` / `mgrab` / `mtank` are `locked` until `levels.machine >= 1`. `STATIONS.hangar.columns = ['barrow', 'machine', 'mbed', 'mgrab', 'mtank']`.
   - `machineStats(up)` in `src/game/upgrades.js` → `{ owned: bool, look: 0|1|2, bedMax, grab, fuelMax, radius, reach, eye, dropRadius }`; `dropRadius = 3 + 2 * (grab - 20) / 80`; `look` = 0 below `lookAt[0]`, 1 below `lookAt[1]`, else 2, from `levels.mbed + levels.mgrab + levels.mtank`.
   - `statsFor(up)` also returns `machine: machineStats(up)` and `pileMax`.
@@ -96,9 +97,9 @@
 - Produces:
   - `moveBlocked(from, to, feetAboveGround, obstacles = OBSTACLES, radius = PLAYER_RADIUS)` and `blocked(dir, feet, obstacles, radius = PLAYER_RADIUS)` — the mover's radius replaces `PLAYER_RADIUS` in `penetration` (default behaviour unchanged).
   - `MACHINE_ID = 'machine'` and `machineObstacle` — one circle entry `{ kind: 'circle', id: MACHINE_ID, dir: Vector3, radius, top: -Infinity }` in `OBSTACLES`; `setMachineObstacle(dir, radius, on)` copies `dir` into it and sets `top` (Infinity when on).
-  - `driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES)` → `{ moved: bool, reason?: 'nofuel'|'deep'|'blocked' }`: `input.moveX` turns the heading about the local up at `MACHINE.turn` rad/s (A/D, on the spot), `input.moveZ` moves along the heading at `MACHINE.speed` (forward) or `MACHINE.reverse` (back); the move is refused when the target's water depth `-hf.groundHeight(dir) > MACHINE.maxDepth` or `moveBlocked(..., ms.radius)` against `obstacles` without the machine's own entry; driving or turning burns `MACHINE.burn * dt`; nothing moves with `m.fuel <= 0`.
+  - `driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES)` → `{ moved: bool, reason?: 'nofuel'|'deep'|'blocked' }`: `input.moveX` turns the heading about the local up at `MACHINE.turn` rad/s (A/D, on the spot), `input.moveZ` moves along the heading at `MACHINE.speed` (forward) or `MACHINE.reverse` (back); the move is refused when the ground at the target centre, or at the front edge (`ms.radius` ahead along the move), is below sea level (`hf.groundHeight(dir) < -MACHINE.maxDepth`, with `maxDepth` 0) or `moveBlocked(..., ms.radius)` against `obstacles` without the machine's own entry; driving or turning burns `MACHINE.burn * dt`; nothing moves with `m.fuel <= 0`.
 
-- [ ] **Step 1: Write the failing tests** (flat test heightfield like the existing controller tests) — 1 s of W moves about 11 m along the heading and burns 1/30 fuel; S moves about 5 m back; A for 1 s turns the heading by 1.4 rad and doesn't move the position; no fuel → `'nofuel'`, nothing moves; a target 2 m deep → `'deep'`; a circle obstacle 3 m ahead stops a radius-1.5 machine before its edge (`'blocked'`); `blocked(dir, 0, obs, 3.2)` is true where `blocked(dir, 0, obs)` is false; the giant look (radius 3.2) driving straight through the hangar door from outside reaches the inside, and driving sideways into a hangar side wall is blocked; the hut stops it.
+- [ ] **Step 1: Write the failing tests** (flat test heightfield like the existing controller tests) — 1 s of W moves about 11 m along the heading and burns 1/30 fuel; S moves about 5 m back; A for 1 s turns the heading by 1.4 rad and doesn't move the position; no fuel → `'nofuel'`, nothing moves; a target 0.2 m under water → `'deep'`; land whose front edge (radius ahead) is sea → `'deep'`; a circle obstacle 3 m ahead stops a radius-1.5 machine before its edge (`'blocked'`); `blocked(dir, 0, obs, 3.2)` is true where `blocked(dir, 0, obs)` is false; the giant look (radius 3.2) driving straight through the hangar door from outside reaches the inside, and driving sideways into a hangar side wall is blocked; the hut stops it.
 - [ ] **Step 2: Run** `npx vitest run tests/machine_drive.test.js tests/collision.test.js` — expect FAIL.
 - [ ] **Step 3: Implement** the radius parameter, the machine obstacle and `driveMachine` (position kept on the unit sphere as a direction; heading re-projected onto the tangent plane after each move).
 - [ ] **Step 4: Run** `npx vitest run` — all PASS.
@@ -139,7 +140,7 @@
   - `exitSpot(m, hf, ms, obstacles)` in `src/game/machine.js` → a unit dir: the first of door side, other side, behind (each `ms.radius + 1` m from the centre) that is `hf.walkable(dir)` and not `blocked(dir, 0, obstacles)` (the machine's own entry included); falls back to the door side.
   - `createMachineBar()` → `{ setVisible(on), update({ bed, bedMax, grab, fuel, fuelMax }) }` — a small bottom bar with three readouts (bed load, grab size, fuel), shown instead of the hotbar while in the cab.
 - Behaviour in `main.js`:
-  - Buying `machine` in the hangar menu calls `parkMachine(machine, hangarPoint(0, HANGAR.hd + 6), <heading away from the hangar>, fuelMax)` and turns the obstacle on.
+  - Buying `machine` in the hangar menu calls `parkMachine(machine, hangarPoint(0, 0), <heading toward the door>, fuelMax)` (it stands inside the hangar, facing out) and turns the obstacle on.
   - Near the door on foot (`groundDistance(player.pos, doorWorld) <= 2`): `E — get in`. In the cab: `E — get out` puts the player at `exitSpot`. While in: `hotbar.setVisible(false)`, `machineBar.setVisible(true)`, hands hidden, no throw/scoop/items, thirst still ticks, the player's position follows the cab, mouse looks around from `cabWorld` (pitch and yaw relative to the heading), W/S/A/D go to `driveMachine` (sprint ignored), and the machine's obstacle is off while you drive and on when parked.
   - Hint text when driving is refused: `No fuel`; nothing for `'deep'` / `'blocked'` (it just stops).
   - Passing out in the cab: leave the cab first (obstacle on), then the usual respawn; bed and fuel unchanged.
@@ -151,7 +152,7 @@
 - [ ] **Step 2: Run** them — expect FAIL.
 - [ ] **Step 3: Implement** the bar, `interactHeld`, `exitSpot` and the `main.js` mode switch.
 - [ ] **Step 4: Run** `npx vitest run`, `npx vite build`, `pkill -f chromium; node scripts/perf-check.mjs` → PASS.
-- [ ] **Step 5:** Playwright: buy the machine (`__debug` coins), get in, drive 5 s, drive into the shallows until it stops, get out; screenshots `scratch/machine_cab.png`, `scratch/machine_parked.png`; check the player can't walk through the parked machine.
+- [ ] **Step 5:** Playwright: buy the machine (`__debug` coins), get in, drive out of the hangar 5 s, drive toward the sea until it stops at the waterline, get out; screenshots `scratch/machine_cab.png`, `scratch/machine_parked.png`; check the player can't walk through the parked machine.
 
 ### Task 6: Sucking sand, the crane grab and refuelling in the game
 
