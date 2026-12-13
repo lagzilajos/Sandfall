@@ -435,7 +435,7 @@ function frame(now) {
   if (benchOpen || shopOpen) {
     updateBenchLabel(false); updateEvapLabel(false);
     // At the workbench: the world keeps going (the pile grows) but you don't move and don't get thirsty.
-    tickPile(sand, dt, stats.pileRate);
+    tickPile(sand, dt, stats.pileRate, stats.pileMax);
     if (inp.interact) { if (benchOpen) closeBench(); else closeShop(); }
     // the screens sit on a see-through board: keep the money counter and the hotbar live (and the shop's own purse, which the furnace feeds)
     hud.update({ surv, hintText: '', swimming: false, money: wallet.money, showMoney: evap.used });
@@ -449,7 +449,7 @@ function frame(now) {
   let pumping = false; // working the placed hand pump's handle this frame
   saveTimer += dt;
   if (saveTimer > AUTOSAVE_SECONDS) { saveTimer = 0; save(); }
-  tickPile(sand, dt, stats.pileRate);
+  tickPile(sand, dt, stats.pileRate, stats.pileMax);
   field.update(player.pos); // the seabed's treasure around you is generated a few cells per frame (design §7.19)
   if (surv.passedOut) {
     // Fade out, then wake up at home.

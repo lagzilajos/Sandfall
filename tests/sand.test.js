@@ -253,3 +253,9 @@ test('putBack: out of reach nothing happens; at the cap it all still goes back (
   expect(putBack(s, atAngle(0.001))).toBe(3); expect(s.pile).toBe(PILE_MAX + 2); expect(s.carried).toBe(0);
   tickPile(s, 10); expect(s.pile).toBe(PILE_MAX + 2); // over the cap: no growth, nothing lost
 });
+
+test('the pile cap can be raised (the machine bed): growth up to max, none above the default cap', () => {
+  const a = { pile: 500 }; tickPile(a, 10, 1, 2400); expect(a.pile).toBe(510);
+  const b = { pile: 2395 }; tickPile(b, 10, 1, 2400); expect(b.pile).toBe(2400);
+  const c = { pile: 300 }; tickPile(c, 10, 1); expect(c.pile).toBe(300);
+});

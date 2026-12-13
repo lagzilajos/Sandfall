@@ -1,6 +1,6 @@
 // Workbench upgrades (the skill tree). Pure rules, no DOM. For now upgrades are paid with sand delivered to the
 // bench (the "bank"); money from the steam loop replaces that later.
-import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE } from '../config.js';
+import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE, PILE_MAX, MACHINE } from '../config.js';
 import { cauldronStats } from './cauldron.js';
 
 /** Each branch: levels[0] is what you start with; costs[i] buys levels[i + 1]. */
@@ -111,7 +111,25 @@ export const BRANCHES = [
     value: (l) => l.toolCarry || 0,
     show: (l) => (l.tool ? `carries ${l.toolCarry} · tips ${l.toolAmount} in ${l.toolRadius} m` : 'nothing to push yet'),
   },
+  {
+    // The big machine (hangar, coins): the machine itself, then three ladders. Step 0 of each ladder comes with the machine; the other three are bought.
+    // Their numbers live in config MACHINE and are read through `machineStats`, not copied into statsFor.
+    id: 'machine', title: 'Big machine', station: 'hangar', noStats: true,
+    levels: [{ name: 'No machine', v: 0 }, { name: 'Big machine', v: 1, currency: 'coins' }],
+    costs: [MACHINE.price],
+    value: (l) => l.v,
+    show: (l) => (l.v ? 'drive, suck sand, grab and drop' : 'nothing to drive yet'),
+  },
+  ...[['mbed', 'Bed', 'bed', ['Small bed', 'Bed 600', 'Bed 1200', 'Bed 2400'], 'sand'], ['mgrab', 'Grab', 'grab', ['Small grab', 'Grab 35', 'Grab 60', 'Grab 100'], 'sand per grab'], ['mtank', 'Fuel tank', 'tank', ['Small tank', 'Tank 200', 'Tank 400', 'Tank 800'], 'fuel']].map(([id, title, key, names, unit]) => ({
+    id, title: `Machine ${title.toLowerCase()}`, unit, station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
+    levels: names.map((name, i) => ({ name, v: MACHINE[key][i], ...(i > 0 ? { currency: 'coins' } : {}) })),
+    costs: MACHINE.costs[key],
+    value: (l) => l.v,
+    show: (l) => `${l.v} ${unit}`,
+  })),
 ];
+/** The machine's ladders (bed, grab, fuel tank) are only sold once you own the machine. */
+export function machineLocked(up) { return (up?.levels?.machine || 0) < 1; }
 /** The wheelbarrow is only sold once you own the shop's last sand-tool step, the Big sack. */
 export function barrowLocked(up) { return (up?.shop?.tool || 0) < SHOP_TOOLS.length; }
 /** Is branch `id` locked right now (its menu card shows 'Locked' and `buy` refuses)? */
@@ -134,7 +152,7 @@ export const STATIONS = {
   bench: { title: 'Workbench', columns: ['crack', 'tool', 'mug', 'wall'] }, // the Hut key is a small buy row at the bottom of this menu (skillTree.js), not a column
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
-  hangar: { title: 'Hangar', columns: ['barrow'] },
+  hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank'] },
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
 export const levelStation = (b, i) => b.levels[i]?.station || b.station || 'bench';
@@ -158,6 +176,7 @@ export function newUpgrades() {
 export function statsFor(up) {
   const s = {};
   for (const b of BRANCHES) {
+    if (b.noStats) continue; // the machine's ladders are read through machineStats
     const lvl = b.levels[Math.min(up.levels[b.id] || 0, b.levels.length - 1)];
     for (const [k, v] of Object.entries(lvl)) if (k !== 'name' && k !== 'soon' && k !== 'station' && k !== 'currency') s[k] = v;
   }
@@ -172,8 +191,22 @@ export function statsFor(up) {
   s.furnace = { size: up.shop?.furnace?.size || 0, speed: up.shop?.furnace?.speed || 0, money: up.shop?.furnace?.money || 0, reserve: up.shop?.furnace?.reserve || 0 };
   s.cauldronLevels = { size: 0, recipe: 0, can: 0, stir: 0, ...up.shop?.cauldron };
   s.cauldron = cauldronStats(up.shop?.cauldron); // { batch, recipe, canMax, auto, scale }: what the fuel cauldron does now
+  s.machine = machineStats(up);
+  s.pileMax = pileMax(up);
   return s;
 }
+
+/** The big machine's numbers from the levels: bed / grab / tank from the three ladders, the look from how many steps you bought in total. */
+export function machineStats(up) {
+  const lv = up?.levels || {}, owned = (lv.machine || 0) >= 1;
+  const step = (id) => Math.max(0, Math.min(3, lv[id] || 0));
+  const bed = step('mbed'), grab = step('mgrab'), tank = step('mtank'), sum = bed + grab + tank;
+  const look = sum < MACHINE.lookAt[0] ? 0 : sum < MACHINE.lookAt[1] ? 1 : 2;
+  const g = MACHINE.grab[grab];
+  return { owned, look, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80 };
+}
+/** How high the hourglass pile can grow: PILE_MAX, or the machine's bed size once you own the machine and it is bigger. */
+export function pileMax(up) { const m = machineStats(up); return m.owned ? Math.max(PILE_MAX, m.bedMax) : PILE_MAX; }
 
 /** Cost of the next level of a branch, or null if it's maxed. */
 export function nextCost(up, id) {
@@ -251,6 +284,7 @@ export function sanitizeUpgrades(d) {
       for (const k of Object.keys(up.shop.cauldron)) if (Number.isInteger(d.shop.cauldron[k])) up.shop.cauldron[k] = Math.max(0, Math.min(FUEL.upgrades[k].length, d.shop.cauldron[k]));
     }
   }
+  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = 0; // the machine's ladders only count on top of the machine
   if (up.levels.barrow >= 1 && barrowLocked(up)) up.levels.barrow = 0; // the wheelbarrow only counts on top of the Big sack
   return up;
 }

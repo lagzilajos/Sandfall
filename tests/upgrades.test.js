@@ -1,11 +1,11 @@
 import { test, expect } from 'vitest';
 import { cauldronStats } from '../src/game/cauldron.js';
-import { BRANCHES, STATIONS, SHOP_TOOLS, newUpgrades, stationLevels, levelStation, maxLevel, statsFor, nextCost, buy, deposit, sanitizeUpgrades, levelCurrency, hasSack, poolKey, barrowLocked, branchLocked } from '../src/game/upgrades.js';
-import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER } from '../src/config.js';
+import { BRANCHES, STATIONS, SHOP_TOOLS, newUpgrades, stationLevels, levelStation, maxLevel, statsFor, nextCost, buy, deposit, sanitizeUpgrades, levelCurrency, hasSack, poolKey, barrowLocked, branchLocked, machineStats, pileMax } from '../src/game/upgrades.js';
+import { PILE_MAX, PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER } from '../src/config.js';
 
 test('starting stats are the slow-start config values', () => {
   expect(statsFor(newUpgrades())).toEqual({ pileRate: PILE_RATE, carryMax: CARRY_MAX, carryLook: 'one', mugLook: 'mug', bootsLook: 'bare', glove: false, tool: null, handAmount: THROW_AMOUNT, handRadius: THROW_RADIUS,
-    toolAmount: 0, toolRadius: 0, toolCarry: 0, wadeDist: WADE_DIST, speedMult: 1, swimMult: 1, mugSips: MUG_SIPS, wall: null, wallRadius: 0, wallWater: 0, wallMaxDepth: 0, suit: null, hutKey: false, pump: false, pumpStep: 0, cauldronOn: false, netLevel: 0, bagMax: 1, furnace: { size: 0, reserve: 0, speed: 0, money: 0 }, cauldronLevels: { size: 0, recipe: 0, can: 0, stir: 0 }, cauldron: cauldronStats() });
+    toolAmount: 0, toolRadius: 0, toolCarry: 0, wadeDist: WADE_DIST, speedMult: 1, swimMult: 1, mugSips: MUG_SIPS, wall: null, wallRadius: 0, wallWater: 0, wallMaxDepth: 0, suit: null, hutKey: false, pump: false, pumpStep: 0, cauldronOn: false, netLevel: 0, bagMax: 1, furnace: { size: 0, reserve: 0, speed: 0, money: 0 }, cauldronLevels: { size: 0, recipe: 0, can: 0, stir: 0 }, cauldron: cauldronStats(), machine: machineStats(newUpgrades()), pileMax: PILE_MAX });
 });
 test('every branch gets better each level and costs go up', () => {
   for (const b of BRANCHES) {
@@ -15,7 +15,7 @@ test('every branch gets better each level and costs go up', () => {
   }
 });
 test('the first upgrade of every branch is cheap (a few minutes of sand)', () => {
-  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow')) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (not built yet) and the wheelbarrow (1500 coins) are bigger first purchases
+  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow' && !x.station?.startsWith('hangar'))) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (not built yet) and the wheelbarrow (1500 coins) are bigger first purchases
 });
 test('deposit moves the sand in your hand into the bank', () => {
   const up = newUpgrades(), sand = { pile: 0, carried: 2 };
@@ -279,7 +279,7 @@ test('the wheelbarrow: hangar, 1500 coins, only after the Big sack, carries and 
   expect(buy(up, 'barrow', 'hangar', wallet)).toEqual({ ok: false, reason: 'max' });
 });
 test('the wheelbarrow is sold at the hangar menu, for coins, and can be too dear', () => {
-  expect(STATIONS.hangar.columns).toEqual(['barrow']);
+  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank']);
   expect(levelCurrency('barrow', 1)).toBe('coins'); expect(stationLevels('barrow', 'hangar')).toEqual([0, 1]);
   expect(nextCost(newUpgrades(), 'barrow')).toBe(1500);
   const up = newUpgrades(); up.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1; up.shop.tool = 4;

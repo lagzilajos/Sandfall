@@ -8,8 +8,8 @@ const POLE = new THREE.Vector3(0, 1, 0);
 
 export function newSandState() { return { pile: PILE_START, carried: 0, sack: 0 }; } // sack: the sand in the sack (only with the sand sack, see upgrades.hasSack); carried: hands / tool
 
-export function tickPile(sand, dt, rate = PILE_RATE) {
-  if (sand.pile < PILE_MAX) sand.pile = Math.min(PILE_MAX, sand.pile + rate * dt); // it only grows up to the cap (sand put back can lie above it)
+export function tickPile(sand, dt, rate = PILE_RATE, max = PILE_MAX) {
+  if (sand.pile < max) sand.pile = Math.min(max, sand.pile + rate * dt); // it only grows up to the cap (`max`: the machine's bed size once you own it, see upgrades.pileMax) (sand put back can lie above it)
   return sand;
 }
 

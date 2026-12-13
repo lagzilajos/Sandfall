@@ -114,6 +114,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | Ladder | Steps | Cost (sand) |
 |---|---|---|
 | Hourglass crack | 8 → 15 → 27 → 45 → 72 → 120 sand/min (the hole and stream grow) | 4, 12, 30, 70, 150 |
+| Big machine (hangar counter) | 15000 coins; then bed 300 to 2400, grab 20 to 100, fuel tank 100 to 800 (3 coin steps each); the hourglass pile cap rises with the bed | see `MACHINE` in config |
 | Wheelbarrow (hangar counter) | No wheelbarrow → Wheelbarrow (carries 60, tips 60 in 4 m, walk at 80%), needs the Big sack | 1500 coins |
 | Sand tools | One hand (carry 2, throw 1) → Both hands (4, 2) → Work gloves (5, 3) → Spoon (6, 4) → Toy shovel (8, 5); then in the money shop: Shovel (10, 8) → Sand sack (20, 8) → Bucket (24, 12) → Big sack (sack 30, bucket stats) | 3, 6, 12, 25 sand; then 40, 90, 180, 400 coins |
 | Boots (sold at the closet in the hut) | wade 0.6 → 1.2 → 2 → 3 m out; you see them on your legs when you look down: bare feet → sandals → rubber boots → waders | 5, 18, 45 |
