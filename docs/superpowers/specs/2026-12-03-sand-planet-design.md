@@ -113,7 +113,7 @@ glowing outlines appear where water stations can be built there.
 - The player has a **water meter**. It drains while outside shade; faster on
   sand/desert, and faster the further from home.
 - On the home island's green grass the drain is halved (designer request).
-- Shade (under the hourglass, at stations with shade) stops the drain but does **not** refill it;
+- Shade (under the hourglass, inside the shop hut and the hangar, at stations with shade) stops the drain but does **not** refill it;
   only drinking (pond, mug) refills.
 - You drink from your **mug** (carried water). Fill the mug at the pond or at
   water stations.

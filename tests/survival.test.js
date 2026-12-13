@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { drainRate, tickSurvival, drink, slurp, SLURP, usePond, respawn, newSurvival, survivalContext } from '../src/game/survival.js';
-import { POND_DIR, dirFromPole } from '../src/world/landmarks.js';
+import { POND_DIR, dirFromPole, hutPoint, hangarPoint, HUT, HANGAR } from '../src/world/landmarks.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { spawnState } from '../src/player/controller.js';
 import { GRASS_MULT, WATER_MAX, DRAIN_BASE, PLAYER_SAND_MULT, MUG_SIPS, SIP_RESTORE, MAX_DT, PLANET_RADIUS as R, POND_RADIUS, SHADE_RADIUS } from '../src/config.js';
@@ -159,4 +159,12 @@ test('respawn clears the water state too', () => {
   const player = spawnState(heightfield); player.inWater = 'shallow';
   respawn({ player, sand: { carried: 1 }, surv: { ...newSurvival(), passedOut: true }, heightfield });
   expect(player.inWater).toBeNull();
+});
+
+test('survivalContext: inside the hut and the hangar is shade, just outside them is not', () => {
+  const hf = new Heightfield();
+  expect(survivalContext(hutPoint(0, 0).multiplyScalar(R), hf).inShade).toBe(true);
+  expect(survivalContext(hangarPoint(0, 0).multiplyScalar(R), hf).inShade).toBe(true);
+  expect(survivalContext(hutPoint(0, HUT.hd + 2).multiplyScalar(R), hf).inShade).toBe(false);
+  expect(survivalContext(hangarPoint(0, HANGAR.hd + 2).multiplyScalar(R), hf).inShade).toBe(false);
 });

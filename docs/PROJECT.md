@@ -25,7 +25,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
   - You can wade only right next to land (deeper water stops you and you slide along its edge), and you can jump over small ponds.
   - Palms, pillars and the bench are solid.
 - **Thirst:**
-  - A water bar drains in the sun: faster on thrown sand and further from home, at half speed on the island's grass, and not at all in the hourglass's shade.
+  - A water bar drains in the sun: faster on thrown sand and further from home, at half speed on the island's grass, and not at all in the hourglass's shade or inside the hut and the hangar.
   - Hold click with the mug out to drink, a slurp at a time. E at the pond refills the mug.
   - If the bar runs out you pass out and wake at home, losing the sand you were carrying and a quarter of your coins (shown under the faint message, e.g. "−12 coins").
 - **Falling in and swimming:**

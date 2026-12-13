@@ -3,7 +3,7 @@ import {
   WATER_MAX, DRAIN_BASE, PLAYER_SAND_MULT, GRASS_MULT, GRASS_HEIGHT, SHADE_RADIUS, POND_RADIUS, INTERACT_RANGE,
   MUG_SIPS, SIP_RESTORE, MAX_DT, HEALTH_MAX, SWIM_DAMAGE, SHALLOW_DAMAGE, HEALTH_REGEN, DEATH_MONEY_LOSS,
 } from '../config.js';
-import { HOURGLASS_DIR, POND_DIR, groundDistance } from '../world/landmarks.js';
+import { HOURGLASS_DIR, POND_DIR, groundDistance, insideHut, insideHangar } from '../world/landmarks.js';
 import { angleFromPole } from '../world/seabed.js';
 import { spawnState } from '../player/controller.js';
 
@@ -14,7 +14,7 @@ export function newSurvival() { return { water: WATER_MAX, mugSips: MUG_SIPS, he
 export function survivalContext(playerPos, heightfield) {
   const cell = heightfield.cellAt(playerPos), onPlayerSand = heightfield.isPlayerSand(cell);
   return {
-    inShade: groundDistance(playerPos, HOURGLASS_DIR) <= SHADE_RADIUS,
+    inShade: groundDistance(playerPos, HOURGLASS_DIR) <= SHADE_RADIUS || insideHut(playerPos) || insideHangar(playerPos), // the hourglass's shade, or under the roof of the hut or the hangar
     onPlayerSand,
     // the green part of the island (same rule as the terrain colour)
     onGrass: !onPlayerSand && heightfield.height(cell) > GRASS_HEIGHT,
