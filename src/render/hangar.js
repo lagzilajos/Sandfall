@@ -51,11 +51,12 @@ export function createHangar(scene, heightfield) {
     }
   }
   const cx = W - T / 2, cz = D - T / 2;
+  const DZ = cz - T / 2 - 0.22; // the roller door runs just inside the wall: clear of the wall, the jambs and the inner ribs
   // front wall: either side of the door, and the header above it
-  for (const [a0, a1] of [[-W, -DH], [DH, W]]) { panels('x', cz, a0, a1, Y0, H); ribs('x', cz, a0 + 0.2, a1 - 0.2, Y0 + 0.5, H); }
-  panels('x', cz, -DH, DH, DOORH, H); ribs('x', cz, -DH + 0.6, DH - 0.6, DOORH, H);
+  for (const [a0, a1] of [[-W, -DH], [DH, W]]) { panels('x', cz, a0, a1, Y0, H); ribs('x', cz, a0 + 0.55, a1 - 0.55, 0.5, H); }
+  panels('x', cz, -DH, DH, DOORH, H); ribs('x', cz, -DH + 0.6, DH - 0.6, DOORH + 0.35, H); // above the header beam, not through it
   // back wall
-  panels('x', -cz, -W, W, Y0, H); ribs('x', -cz, -W + 0.4, W - 0.4, Y0 + 0.5, H);
+  panels('x', -cz, -W, W, Y0, H); ribs('x', -cz, -W + 0.4, W - 0.4, 0.5, H);
   // side walls: a band of windows between two pillars-and-panels courses (two windows each)
   const WY0 = 3.4, WY1 = 4.7;
   const glassRuns = [[-4.3, -1.5], [1.5, 4.3]];
@@ -64,7 +65,7 @@ export function createHangar(scene, heightfield) {
     panels('z', x, -D, D, Y0, WY0); panels('z', x, -D, D, WY1, H);
     let a = -D;
     for (const [g0, g1] of [...glassRuns, [D, D]]) { if (g0 > a + 1e-3) panels('z', x, a, g0, WY0, WY1); a = g1; }
-    ribs('z', x, -D + 0.4, D - 0.4, Y0 + 0.5, WY0); ribs('z', x, -D + 0.4, D - 0.4, WY1, H);
+    ribs('z', x, -D + 0.4, D - 0.4, 0.5, WY0); ribs('z', x, -D + 0.4, D - 0.4, WY1, H);
     for (const [g0, g1] of glassRuns) {
       const gc = (g0 + g1) / 2, gl = g1 - g0;
       S.box(0.12, 0.1, gl + 0.2, K.base, x, WY0 - 0.02, gc); S.box(0.12, 0.1, gl + 0.2, K.base, x, WY1 + 0.02, gc); // sill and head
@@ -76,6 +77,7 @@ export function createHangar(scene, heightfield) {
   for (const [a0, a1] of [[-W, -DH], [DH, W]]) S.box(a1 - a0 + 0.05, 0.5, 0.1, K.base, (a0 + a1) / 2, 0.23, D + 0.02);
   for (const sx of [-1, 1]) S.box(0.3, DOORH + 0.3, T + 0.12, K.trim, sx * (DH + 0.15), (DOORH - 0.3) / 2 + 0.15 - 0.0, cz); // jambs
   S.box(2 * DH + 0.6, 0.3, T + 0.12, K.trim, 0, DOORH + 0.15, cz); // the header beam
+  S.cyl(0.19, 0.19, 2 * DH + 0.3, 10, K.base, 0, DOORH + 0.34, DZ - 0.1, 0, 0, Math.PI / 2); // the roll drum the door winds up into
   for (let i = 0; i < 7; i++) for (const sx of [-1, 1]) S.box(0.31, 0.18, T + 0.14, i % 2 ? K.trim : K.stripe, sx * (DH + 0.15), 0.15 + i * 0.36, cz); // the black and yellow hazard bands
   // roof: a barrel vault (arc across the width, along the length), with alternating tones and darker purlins
   const hwR = W + 0.25, vault = 2.4, R = (hwR * hwR + vault * vault) / (2 * vault), alpha = Math.asin(hwR / R), cy = H + vault - R, LZ = D + 0.35;
@@ -91,9 +93,9 @@ export function createHangar(scene, heightfield) {
   for (let i = 0; i < NS; i++) RB.add(strip(-alpha + 2 * alpha * i / NS, -alpha + 2 * alpha * (i + 1) / NS, -LZ, LZ, R), i % 2 ? K.roof2 : K.roof1);
   for (let k = 0; k <= 6; k++) { const z = -D + (2 * D) * k / 6; for (let i = 0; i < NS; i += 1) RB.add(strip(-alpha + 2 * alpha * i / NS, -alpha + 2 * alpha * (i + 1) / NS, z - 0.07, z + 0.07, R + 0.05), K.roofRib); }
   // the gable ends: the circle segment between the wall top and the roof, front and back
-  const rr = R - 0.07, beta = Math.asin(W / rr), segPts = [new THREE.Vector2(-W, H - 0.1)];
+  const rr = R - 0.07, beta = Math.asin(W / rr), segPts = [new THREE.Vector2(-W, H)];
   for (let i = 0; i <= 12; i++) { const a = -beta + 2 * beta * i / 12; segPts.push(new THREE.Vector2(rr * Math.sin(a), cy + rr * Math.cos(a))); }
-  segPts.push(new THREE.Vector2(W, H - 0.1));
+  segPts.push(new THREE.Vector2(W, H));
   const segGeo = new THREE.ExtrudeGeometry(new THREE.Shape(segPts), { depth: T, bevelEnabled: false });
   for (const [z, col] of [[D - T, K.wall1], [-D, K.wall2]]) S.add(segGeo, col, 0, 0, z);
   // the work counter against the back wall, a notice board and a hanging lamp above it
@@ -108,7 +110,7 @@ export function createHangar(scene, heightfield) {
     g.add(B); }
 
   // ---------- the roller door: slats hanging from the top of the doorway, rolling up into the header ----------
-  const leaf = new THREE.Group(); leaf.position.set(0, DOORH, cz); g.add(leaf);
+  const leaf = new THREE.Group(); leaf.position.set(0, DOORH, DZ); g.add(leaf);
   { const B = new Batch(), n = Math.round(DOORH / 0.25), h = DOORH / n;
     for (let i = 0; i < n; i++) B.box(2 * DH + 0.1, h - 0.03, 0.08, i % 2 ? K.door1 : K.door2, 0, -h * (i + 0.5), 0);
     B.box(2 * DH, 0.12, 0.14, K.base, 0, -DOORH + 0.06, 0.02); // the bottom bar

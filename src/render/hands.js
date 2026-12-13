@@ -391,23 +391,70 @@ function buildTool(kind) {
     spot.position.set(0, RIM - 0.08, 0); r = 0.04;
     hold = { rot: [0.55, 0.2, -0.9], bend: [0, 0], tilt: 0, grip: [0, -0.027, -0.072], face: [0, 1, 0.3], shift: 0, bail: true, lift: 0.07 };
   } else if (kind === 'barrow') {
-    // a one-wheeled barrow pushed with both hands: the right fist round the right handle at the origin, the left fist on the left handle `side` away,
-    // the handles running forward to the tray, the wheel out front. A heap of sand in the tray grows with the load (`flat`).
-    const STEEL = METAL, TIRE = BARROW_TIRE, TRAY = BARROW_TRAY;
-    const SIDE = 0.24, FLOOR = -0.05;
-    for (const x of [0, -SIDE]) { rod(0.0085, 0.42, WOOD, 0.05).position.x = x; add(new THREE.SphereGeometry(0.0105, 8, 6), WOOD, x, 0, 0.052); }
-    const cx = -SIDE / 2, z0 = -0.12, L = 0.3;
-    add(new THREE.BoxGeometry(0.2, 0.004, L), TRAY, cx, FLOOR, z0 - L / 2);
-    for (const sx of [-1, 1]) { const w = add(new THREE.BoxGeometry(0.004, 0.07, L), TRAY, cx + sx * 0.12, FLOOR + 0.03, z0 - L / 2); w.rotation.z = -sx * 0.25; } // flared sides
-    add(new THREE.BoxGeometry(0.2, 0.065, 0.004), TRAY, cx, FLOOR + 0.028, z0).rotation.x = -0.2; // back wall
-    const front = add(new THREE.BoxGeometry(0.2, 0.065, 0.004), TRAY, cx, FLOOR + 0.028, z0 - L); front.rotation.x = 0.35; // front wall, leaning out
-    for (const x of [0, -SIDE]) add(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 6), WOOD, x, FLOOR - 0.008, z0 - L - 0.015, Math.PI / 2); // handles run on under the tray to the fork
-    add(new THREE.CylinderGeometry(0.075, 0.075, 0.035, 14), TIRE, cx, FLOOR - 0.02, z0 - L - 0.17, 0, 0, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8), STEEL, cx, FLOOR - 0.02, z0 - L - 0.17, 0, 0, Math.PI / 2);
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.006, 0.04, 0.17), STEEL, cx + sx * 0.024, FLOOR - 0.035, z0 - L - 0.085);  // fork
-    spot.position.set(cx, FLOOR + 0.004, z0 - L / 2); r = 0.1;
+    // a one-wheeled barrow pushed with both hands (like a garden barrow): the right fist round the right handle at the origin, the left fist on the left
+    // handle `side` away. Galvanized grey tub with a lighter rolled rim, sloped sides and a rounded flared front, steel tube handles and legs, a black
+    // tyre with an orange hub. The load is ONE smooth sand mesh (heaped cap) built once; the hands loop only scales and moves it (see `sand`).
+    const SIDE = 0.24, FLOOR = -0.06, TH = 0.09, TB = 0.55, TCX = -SIDE / 2, TCZ = -0.44, WZ = -1.0, WY = 0.0, WR = 0.09;
+    const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, side: THREE.DoubleSide, ...o });
+    const GALV = mat('#8c969c'), GALV_RIM = mat('#c4ccd1'), TUBE = mat('#aab3b9'), GRIPM = mat('#26292c'), TYRE = mat('#1f2224'), HUB = mat('#e0781e'), SANDM = new THREE.MeshLambertMaterial({ color: '#e0c487' }), cut = { value: 0 };
+    // the part of the sand mesh that would sink below the tub's floor (when it is scaled down about the cone's apex) is cut away in the shader
+    SANDM.onBeforeCompile = (sh) => {
+      sh.uniforms.uCut = cut;
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying float vSandY;\nvoid main() {\n  vSandY = position.y;').replace('#include <begin_vertex>', '#include <begin_vertex>');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vSandY;\nuniform float uCut;\nvoid main() {\n  if (vSandY < uCut) discard;');
+    };
+    // the tub's rim outline (x, z about the tub centre): a rounded rectangle, back corners tight, front corners broad (a rounded front lip)
+    const HX = 0.15, HZ = 0.19, outline = [];
+    for (const [ccx, ccz, rad, a0] of [[HX - 0.1, -HZ + 0.1, 0.1, -Math.PI / 2], [HX - 0.03, HZ - 0.03, 0.03, 0], [-HX + 0.03, HZ - 0.03, 0.03, Math.PI / 2], [-HX + 0.1, -HZ + 0.1, 0.1, Math.PI]]) {
+      for (let i = 0; i <= 6; i++) { const t = a0 + (Math.PI / 2) * i / 6; outline.push([ccx + rad * Math.cos(t), ccz + rad * Math.sin(t)]); }
+    }
+    const N = outline.length;
+    /** A ring of the outline at height y, scaled by k about the tub centre. */
+    const ring = (y, k) => outline.map(([x, z]) => [x * k, y, z * k]);
+    const loft = (rings, close, fanTop) => {
+      const pos = [], idx = [];
+      for (const rg of rings) for (const v of rg) pos.push(...v);
+      for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = r * N + i, b = r * N + j, c = (r + 1) * N + i, d = (r + 1) * N + j; idx.push(a, c, b, b, c, d); }
+      if (close) { const c0 = pos.length / 3; pos.push(0, rings[0][0][1], 0); for (let i = 0; i < N; i++) idx.push(c0, i, (i + 1) % N); } // the floor
+      if (fanTop) { const c1 = pos.length / 3, last = rings.length - 1; pos.push(0, rings[last][0][1], 0); for (let i = 0; i < N; i++) idx.push(c1, last * N + (i + 1) % N, last * N + i); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+      return geo;
+    };
+    const m = new THREE.Group(); g.add(m); // the whole barrow, pitched a little about the grips so the tub rides level
+    m.rotation.x = 0.14;
+    const put = (geo, mt, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); m.add(o); return o; };
+    /** A steel tube from point a to point b. */
+    const tube = (a, b, r, mt) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 6), mt); o.position.copy(A).add(B).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); m.add(o); return o; };
+    // the tub: sloped sides (the bottom is the rim outline scaled down) with a floor, and a lighter rolled rim flaring out at the top
+    const tub = new THREE.Mesh(loft([ring(0, TB), ring(TH, 1)], true), GALV); tub.position.set(TCX, FLOOR, TCZ); m.add(tub);
+    const rim = new THREE.Mesh(loft([ring(TH - 0.004, 1), ring(TH + 0.006, 1.035), ring(TH + 0.002, 1.05)], false), GALV_RIM); rim.position.copy(tub.position); m.add(rim);
+    // handles: from the fists down to under the tub, on to the fork; short black grips where the fists are
+    const HY = FLOOR - 0.016, HZR = TCZ + 0.1, HZF = WZ + 0.02;
+    for (const x of [0, -SIDE]) {
+      tube([x, 0, 0.05], [x, HY, HZR], 0.0085, TUBE); tube([x, HY, HZR], [x, HY, HZF], 0.0085, TUBE);
+      put(new THREE.CylinderGeometry(0.0112, 0.0112, 0.12, 8), GRIPM, x, 0, -0.01, Math.PI / 2);
+      tube([x, HY, TCZ + 0.05], [x * 1.05 + (x ? 0.012 : -0.012), -0.17, TCZ + 0.03], 0.0075, TUBE); // the leg
+      put(new THREE.CylinderGeometry(0.009, 0.009, 0.05, 6), GRIPM, x * 1.05 + (x ? 0.012 : -0.012), -0.17, TCZ + 0.03, 0, 0, Math.PI / 2); // its rubber foot
+    }
+    tube([0, HY, TCZ - 0.17], [-SIDE, HY, TCZ - 0.17], 0.0075, TUBE); // cross-bar under the tub's front
+    tube([0, HY, TCZ + 0.04], [-SIDE, HY, TCZ + 0.04], 0.0075, TUBE); // and its rear
+    // the wheel: fork from the handle ends to the axle, a black tyre, an orange hub
+    for (const x of [TCX - 0.034, TCX + 0.034]) tube([x < TCX ? -SIDE : 0, HY, HZF], [x, WY, WZ], 0.0075, TUBE);
+    put(new THREE.TorusGeometry(WR - 0.026, 0.026, 6, 16), TYRE, TCX, WY, WZ, 0, Math.PI / 2, 0);
+    put(new THREE.CylinderGeometry(0.044, 0.044, 0.046, 10), HUB, TCX, WY, WZ, 0, 0, Math.PI / 2);
+    put(new THREE.CylinderGeometry(0.012, 0.012, 0.085, 6), TUBE, TCX, WY, WZ, 0, 0, Math.PI / 2);
+    // the sand: one solid heap, built for a full barrow (flat side walls = the tub's inside, slightly inset, then a domed cap peaking above the rim).
+    // The tub's inside is a cone about an apex (its walls shrink linearly to a point below the floor), so scaling this mesh uniformly about that apex keeps its
+    // sides exactly on the walls while the surface drops: footprint always follows the inside at that level.
+    const INSET = 0.985, PEAK = 0.04, KD = 5, rings = [ring(0, TB * INSET), ring(TH, INSET)];
+    for (let j = 1; j <= KD; j++) { const ph = (Math.PI / 2) * j / KD; rings.push(ring(TH + PEAK * Math.sin(ph), INSET * Math.cos(ph))); }
+    const sandGeo = loft(rings, true, true); sandGeo.computeVertexNormals();
+    const sand = new THREE.Mesh(sandGeo, SANDM); sand.visible = false; sand.frustumCulled = false; m.add(sand);
+    const apex = -TH * TB / (1 - TB); // height (above the tub floor) where the tub's cone closes to a point
+    g.userData.sand = { cut, mesh: sand, x: TCX, z: TCZ, y0: FLOOR, apex, sMin: TB + 0.05 }; // scale about the apex: 0.6 = a thin layer on the floor, 1 = full
+    spot.position.set(TCX, FLOOR + 0.04, TCZ); r = 0.1; m.add(spot);
     g.scale.setScalar(0.8);
-    hold = { dir: [-0.1, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
+    hold = { dir: [-0.1, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [0.14, -0.17, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
@@ -434,7 +481,7 @@ function buildTool(kind) {
   const armTo = (q, v, mirror) => { const a = new THREE.Vector3(...v).normalize().applyQuaternion(q.clone().invert()); if (mirror) a.x = -a.x; return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), a); };
   const qLeft = hold.two ? handBasis(dir.clone().multiplyScalar(hold.flip ? -1 : 1), new THREE.Vector3(...hold.two.foreL)) : null;
   return { group: g, spot, r, kind, qHand, qTool, armLocal: hold.arm ? armTo(qHand, hold.arm, false) : qBend.clone().invert(), armLocalL: hold.two?.armL ? armTo(qLeft, hold.two.armL, true) : null, dir, two: hold.two || null, at: hold.at ? new THREE.Vector3(...hold.at) : null,
-    qLeft, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat };
+    qLeft, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat, sand: g.userData.sand || null };
 }
 
 /** The bailing scoop: a tin cup/jug (a little bigger than the clay mug, straight smooth sides, a rolled rim, light tin colour) with a loop handle
@@ -818,8 +865,11 @@ export function createHands() {
           const t = throwT;
           const wind = t < 0.3 ? ease(t / 0.3) : 1 - ease((t - 0.3) / 0.7);
           const fling = t < 0.3 ? 0 : Math.sin(((t - 0.3) / 0.7) * Math.PI);
-          z += 0.03 * wind - 0.1 * fling; y += 0.05 * fling - 0.02 * wind; tPitch += -0.3 * wind + 0.8 * fling;
-          if (tool.kind === 'bucket') tPitch += 0.6 * fling; else if (tool.kind === 'barrow') tPitch += 0.5 * fling; else tRoll = 0.9 * fling; // bucket tips out, blades flick over
+          if (tool.kind === 'barrow') { y += 0.04 * fling - 0.01 * wind; z -= 0.02 * fling; tPitch += -0.22 * fling; } // the handles lift, the tub tips forward over the wheel
+          else {
+            z += 0.03 * wind - 0.1 * fling; y += 0.05 * fling - 0.02 * wind; tPitch += -0.3 * wind + 0.8 * fling;
+            if (tool.kind === 'bucket') tPitch += 0.6 * fling; else tRoll = 0.9 * fling; // bucket tips out, blades flick over
+          }
         }
       }
       if (shown === 'wall' && !wallPlaced) {
@@ -883,7 +933,12 @@ export function createHands() {
           tool.group.position.copy(rig.position).add(_v.copy(tool.grip).add(tool.back).applyQuaternion(rig.quaternion));
           const full = Math.min(1, carried / Math.max(1, toolMax)); // the tool's heap / bucket level follows what it can hold
           const showHeap = carried > 0 && !(throwT < 1 && throwT >= 0.4) && !(scoopT < 0.45);
-          toolHeap.visible = showHeap;
+          toolHeap.visible = showHeap && !tool.sand;
+          if (tool.sand) { // the barrow's load: one smooth mesh, scaled about the tub cone's apex so it fills the tub at that level
+            const sd = tool.sand, on = showHeap, sc = sd.sMin + (1 - sd.sMin) * full;
+            sd.mesh.visible = on;
+            if (on) { sd.cut.value = -sd.apex * (1 - sc) / sc; sd.mesh.scale.setScalar(sc); sd.mesh.position.set(sd.x, sd.y0 + sd.apex * (1 - sc), sd.z); }
+          }
           if (tool.group.userData.fill) {
             // bucket: the sand level rises inside
             const fill = tool.group.userData.fill;
@@ -891,7 +946,7 @@ export function createHands() {
             fill.position.y = tool.group.userData.fillY + 0.07 * full; tool.spot.position.y = fill.position.y;
             const s = 0.82 + 0.2 * full; fill.scale.set(s, s, 1);
           }
-          if (showHeap) {
+          if (showHeap && !tool.sand) {
             const n = Math.min(TGRAINS, Math.round(18 + (TGRAINS - 18) * full));
             toolHeap.count = n;
             const hs = tool.r * (0.7 + 0.3 * full);
