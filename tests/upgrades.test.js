@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { cauldronStats } from '../src/game/cauldron.js';
-import { BRANCHES, STATIONS, SHOP_TOOLS, newUpgrades, stationLevels, levelStation, maxLevel, statsFor, nextCost, buy, deposit, sanitizeUpgrades, levelCurrency, hasSack, poolKey } from '../src/game/upgrades.js';
+import { BRANCHES, STATIONS, SHOP_TOOLS, newUpgrades, stationLevels, levelStation, maxLevel, statsFor, nextCost, buy, deposit, sanitizeUpgrades, levelCurrency, hasSack, poolKey, barrowLocked, branchLocked } from '../src/game/upgrades.js';
 import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER } from '../src/config.js';
 
 test('starting stats are the slow-start config values', () => {
@@ -15,7 +15,7 @@ test('every branch gets better each level and costs go up', () => {
   }
 });
 test('the first upgrade of every branch is cheap (a few minutes of sand)', () => {
-  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit')) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60) and the suit (not built yet) are bigger first purchases
+  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow')) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (not built yet) and the wheelbarrow (1500 coins) are bigger first purchases
 });
 test('deposit moves the sand in your hand into the bank', () => {
   const up = newUpgrades(), sand = { pile: 0, carried: 2 };
@@ -263,4 +263,38 @@ test('boots: each level adds a smaller swim bonus (1, 1.06, 1.12, 1.18) and the 
   expect(got).toEqual([1, 1.06, 1.12, 1.18]);
   const b = BRANCHES.find((x) => x.id === 'boots');
   expect(b.show(b.levels[2])).toContain('+12% swim'); expect(b.show(b.levels[0])).not.toContain('swim');
+});
+
+test('the wheelbarrow: hangar, 1500 coins, only after the Big sack, carries and tips 60 in a 4 m circle', () => {
+  const up = newUpgrades(); up.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1;
+  up.shop.tool = 3; const wallet = { money: 5000 };
+  expect(barrowLocked(up)).toBe(true); expect(branchLocked(up, 'barrow')).toBe(true); expect(branchLocked(up, 'wall')).toBe(false);
+  expect(buy(up, 'barrow', 'hangar', wallet)).toEqual({ ok: false, reason: 'locked' });
+  expect(wallet.money).toBe(5000);
+  up.shop.tool = 4; expect(barrowLocked(up)).toBe(false);
+  expect(buy(up, 'barrow', 'bench', wallet).ok).toBe(false); // only the hangar sells it
+  expect(buy(up, 'barrow', 'hangar', wallet).ok).toBe(true); expect(wallet.money).toBe(3500);
+  const s = statsFor(up);
+  expect(s).toMatchObject({ tool: 'barrow', toolCarry: 60, toolAmount: 60, toolRadius: 4, carrySlow: 0.8, carryMax: 30 });
+  expect(buy(up, 'barrow', 'hangar', wallet)).toEqual({ ok: false, reason: 'max' });
+});
+test('the wheelbarrow is sold at the hangar menu, for coins, and can be too dear', () => {
+  expect(STATIONS.hangar.columns).toEqual(['barrow']);
+  expect(levelCurrency('barrow', 1)).toBe('coins'); expect(stationLevels('barrow', 'hangar')).toEqual([0, 1]);
+  expect(nextCost(newUpgrades(), 'barrow')).toBe(1500);
+  const up = newUpgrades(); up.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1; up.shop.tool = 4;
+  expect(buy(up, 'barrow', 'hangar', { money: 1499 })).toEqual({ ok: false, reason: 'poor' });
+});
+test('without the wheelbarrow nothing changes: no carrySlow, the bucket step stays', () => {
+  const up = newUpgrades(); up.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1; up.shop.tool = 4;
+  const s = statsFor(up);
+  expect(s.tool).toBe('bucket'); expect(s.carrySlow).toBeUndefined();
+});
+test('a save with a wheelbarrow but no Big sack loads without it', () => {
+  const d = JSON.parse(JSON.stringify(newUpgrades())); d.levels.barrow = 1; d.shop.tool = 2;
+  expect(sanitizeUpgrades(d).levels.barrow).toBe(0);
+  const e = JSON.parse(JSON.stringify(newUpgrades())); e.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1; e.shop.tool = 4; e.levels.barrow = 1;
+  expect(sanitizeUpgrades(e).levels.barrow).toBe(1);
+  e.levels.barrow = 7; expect(sanitizeUpgrades(e).levels.barrow).toBe(1);
+  expect(sanitizeUpgrades({ ...e, levels: { ...e.levels, barrow: undefined } }).levels.barrow).toBe(0); // an old save has no barrow field
 });

@@ -459,6 +459,7 @@ function frame(now) {
     faintTimer += dt;
     if (faintTimer > 2) { respawn({ player, sand, surv, heightfield }); surv.mugSips = stats.mugSips; faintTimer = 0; faintCharged = false; hud.setFaint(false); eyeH = EYE_HEIGHT; save(); }
   } else {
+    player.speedMult = (stats.speedMult ?? 1) * (held(inv) === 'tool' && stats.carrySlow && !player.inWater ? stats.carrySlow : 1); // the wheelbarrow slows you on land while it is out
     stepPlayer(player, inp, dt, heightfield);
     syncCamera(dt); // the camera follows the player NOW: everything below (throw ring, aim tests) reads this frame's eye, not last frame's
     const swimming = !!player.swimming;

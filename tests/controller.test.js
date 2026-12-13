@@ -386,3 +386,15 @@ test('swimMult speeds up swimming (normal and sprint) and defaults to 1', () => 
   expect(dist(1.18, false)).toBeGreaterThan(dist(0, false) * 1.12);
   expect(dist(1.18, true)).toBeGreaterThan(dist(0, true) * 1.12);
 });
+
+test('a slowed walker (speedMult 0.8, the wheelbarrow) covers 80% on land; swimming is unaffected', () => {
+  const a = spawnState(hf), b = spawnState(hf); b.speedMult = 0.8;
+  const a0 = a.pos.clone(), b0 = b.pos.clone();
+  run(a, { ...idle, moveZ: 1 }, 1); run(b, { ...idle, moveZ: 1 }, 1);
+  expect(b.pos.distanceTo(b0) / a.pos.distanceTo(a0)).toBeCloseTo(0.8, 2);
+  const h = pondWorld(), s1 = swimmerAtPond(h), s2 = swimmerAtPond(h); s2.speedMult = 0.8;
+  expect(s1.swimming && s2.swimming).toBe(true);
+  const p1 = s1.pos.clone(), p2 = s2.pos.clone();
+  run(s1, { ...idle, moveX: 1 }, 0.5, h, undefined, []); run(s2, { ...idle, moveX: 1 }, 0.5, h, undefined, []);
+  expect(s2.pos.distanceTo(p2)).toBeCloseTo(s1.pos.distanceTo(p1), 6);
+});

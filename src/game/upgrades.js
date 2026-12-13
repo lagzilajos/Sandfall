@@ -99,7 +99,23 @@ export const BRANCHES = [
     value: (l) => (l.hutKey ? 1 : 0),
     show: (l) => (l.hutKey ? 'opens the shop hut' : 'the shop hut is locked'),
   },
+  {
+    // The wheelbarrow (sold for coins at the hangar's work counter, only after the shop's Big sack): it replaces the sand tool in slot 3. Its tool fields override the
+    // shop tool's in statsFor; you walk at `carrySlow` while it is out on land.
+    id: 'barrow', title: 'Wheelbarrow', station: 'hangar', locked: (up) => barrowLocked(up),
+    levels: [
+      { name: 'No wheelbarrow' },
+      { name: 'Wheelbarrow', tool: 'barrow', toolCarry: 60, toolAmount: 60, toolRadius: 4, carrySlow: 0.8, currency: 'coins' },
+    ],
+    costs: [1500],
+    value: (l) => l.toolCarry || 0,
+    show: (l) => (l.tool ? `carries ${l.toolCarry} · tips ${l.toolAmount} in ${l.toolRadius} m` : 'nothing to push yet'),
+  },
 ];
+/** The wheelbarrow is only sold once you own the shop's last sand-tool step, the Big sack. */
+export function barrowLocked(up) { return (up?.shop?.tool || 0) < SHOP_TOOLS.length; }
+/** Is branch `id` locked right now (its menu card shows 'Locked' and `buy` refuses)? */
+export const branchLocked = (up, id) => !!byId[id]?.locked?.(up);
 /** The next steps of the sand-tool ladder, sold for money in the shop (src/game/shop.js; prices in config SHOP_PRICES).
  *  up.shop.tool says how many you own (0..4); they come after the workbench's last step, in order.
  *  Wheelbarrow, sand cannon, truck and the big machine follow later. */
@@ -118,7 +134,7 @@ export const STATIONS = {
   bench: { title: 'Workbench', columns: ['crack', 'tool', 'mug', 'wall'] }, // the Hut key is a small buy row at the bottom of this menu (skillTree.js), not a column
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
-  hangar: { title: 'Hangar', columns: [] }, // the wheelbarrow's 'barrow' column joins here in step 4
+  hangar: { title: 'Hangar', columns: ['barrow'] },
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
 export const levelStation = (b, i) => b.levels[i]?.station || b.station || 'bench';
@@ -147,6 +163,7 @@ export function statsFor(up) {
   }
   const st = up.shop?.tool || 0;
   if (st > 0) for (const [k, v] of Object.entries(SHOP_TOOLS[Math.min(st, SHOP_TOOLS.length) - 1])) if (k !== 'name') s[k] = v; // the shop's steps look and work like the last workbench step, but more
+  if ((up.levels?.barrow || 0) >= 1) for (const [k, v] of Object.entries(byId.barrow.levels[1])) if (k !== 'name' && k !== 'currency' && k !== 'station') s[k] = v; // the wheelbarrow replaces the shop tool's sand-tool fields (the sack stays)
   s.pumpStep = Math.max(0, Math.min(PUMPS.length, up.shop?.pump || 0)); // which pump of the ladder you own (0 = none)
   s.pump = s.pumpStep >= 1;
   s.cauldronOn = s.pumpStep >= 3; // the fuel cauldron stands in the work yard only once you own the motor pump (§7.21)
@@ -165,10 +182,11 @@ export function nextCost(up, id) {
 }
 
 /** Buy the next level of a branch with banked sand (the one shared bank, whichever station you stand at), or for coins from `wallet` when the level's currency is 'coins'. `station` (optional) is the station whose menu was used:
- *  a level sold at another station is refused. Returns {ok} or {ok:false, reason:'max'|'soon'|'station'|'poor'}. */
+ *  a level sold at another station is refused. Returns {ok} or {ok:false, reason:'max'|'locked'|'soon'|'station'|'poor'}. */
 export function buy(up, id, station = null, wallet = null) {
   const cost = nextCost(up, id);
   if (cost === null) return { ok: false, reason: 'max' };
+  if (branchLocked(up, id)) return { ok: false, reason: 'locked' };
   const b = byId[id], next = b.levels[up.levels[id] + 1];
   if (station && levelStation(b, up.levels[id] + 1) !== station) return { ok: false, reason: 'station' };
   if (next?.soon) return { ok: false, reason: 'soon' }; // not built yet
@@ -233,6 +251,7 @@ export function sanitizeUpgrades(d) {
       for (const k of Object.keys(up.shop.cauldron)) if (Number.isInteger(d.shop.cauldron[k])) up.shop.cauldron[k] = Math.max(0, Math.min(FUEL.upgrades[k].length, d.shop.cauldron[k]));
     }
   }
+  if (up.levels.barrow >= 1 && barrowLocked(up)) up.levels.barrow = 0; // the wheelbarrow only counts on top of the Big sack
   return up;
 }
 

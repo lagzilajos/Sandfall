@@ -1,7 +1,7 @@
 // The upgrade screens (skill tree): the workbench outside the hut, the wall bench and the closet inside it. One column per upgrade branch the
 // station sells, bottom to top. Owned levels are filled, the next one can be bought with the sand in the one shared bank (what you put in at the
 // workbench), later ones are shown greyed out; steps that aren't built yet say "soon" and can't be bought.
-import { BRANCHES, STATIONS, nextCost, stationLevels, levelCurrency } from '../game/upgrades.js';
+import { BRANCHES, STATIONS, nextCost, stationLevels, levelCurrency, branchLocked } from '../game/upgrades.js';
 import { COIN } from './shop.js';
 
 const ICONS = {
@@ -20,6 +20,8 @@ const ICONS = {
   suit: `<svg viewBox="0 0 32 32"><path d="M11 4h10l6 5-3 5-3-2v16h-4l-1-8-1 8H9V12l-3 2-3-5z" fill="#35557a" stroke="#1b2d44" stroke-width="1.4" stroke-linejoin="round"/><path d="M13 4c1 3 5 3 6 0" fill="none" stroke="#1b2d44" stroke-width="1.3"/><path d="M16 8v8" stroke="#9fd3e6" stroke-width="1.3"/></svg>`,
   // a brass key: ring bow, shaft, teeth
   key: `<svg viewBox="0 0 32 32"><g stroke="#6b4a12" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><circle cx="10" cy="10" r="6.200" fill="#e0b13a"/><circle cx="10" cy="10" r="2.400" fill="#a8774a"/><path d="M14.500 14.500L27 27" fill="none" stroke-width="4.600" stroke="#6b4a12"/><path d="M14.500 14.500L27 27" fill="none" stroke-width="2.600" stroke="#e0b13a"/><path d="M21 21l3-3M25 25l3-3" fill="none" stroke-width="2.600"/></g></svg>`,
+  // a one-wheeled barrow with a heap of sand
+  barrow: `<svg viewBox="0 0 32 32"><path d="M4 11l5 11h13l4-11z" fill="#3f8f6a" stroke="#1f4f3a" stroke-width="1.4" stroke-linejoin="round"/><path d="M5 11c4-4 16-4 21 0z" fill="#e9cf8f" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/><path d="M22 20l8 3M22 22l6 4" stroke="#a8743f" stroke-width="2.4" stroke-linecap="round"/><circle cx="8" cy="25" r="4.200" fill="#2c3033" stroke="#15181a" stroke-width="1.2"/><circle cx="8" cy="25" r="1.400" fill="#9aa5ac"/><path d="M8 25l5-3" stroke="#15181a" stroke-width="1.6"/></svg>`,
 };
 const GRAIN = `<svg class="grain" viewBox="0 0 16 16"><path d="M2 13c2-6 4-9 6-9s4 3 6 9z" fill="#f1d79a" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 
@@ -99,13 +101,14 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     const branches = STATIONS[station].columns.map((id) => BRANCHES.find((b) => b.id === id));
     cols.style.setProperty('--n', String(branches.length));
     cols.innerHTML = branches.map((b) => {
-      const lvl = up.levels[b.id], cost = nextCost(up, b.id), idx = stationLevels(b.id, station);
+      const lvl = up.levels[b.id], cost = nextCost(up, b.id), locked = branchLocked(up, b.id), idx = stationLevels(b.id, station);
       const nodes = idx.map((i) => {
         const l = b.levels[i], body = `<b>${l.name}</b><span>${b.show(l)}</span>`;
         if (i <= lvl) return `<div class="node owned">${body}</div>`;
         const icon = (n) => (levelCurrency(b.id, n) === 'coins' ? COIN : GRAIN), have = (n) => (levelCurrency(b.id, n) === 'coins' ? wallet?.money || 0 : up.bank);
         const price = `<div class="cost">${icon(i)}${b.costs[i - 1]}</div>`;
         if (l.soon) return `<div class="node soon"><b>${l.name}</b>${price}<i>Soon</i></div>`;
+        if (i === lvl + 1 && locked) return `<div class="node soon locked"><b>${l.name}</b>${price}<i>Locked</i></div>`; // not sold yet (the wheelbarrow before the Big sack)
         if (i === lvl + 1) {
           const poor = have(i) + 1e-9 < cost;
           return `<button class="node ${poor ? 'poor' : ''}" data-b="${b.id}">${body}<div class="cost${poor ? ' missing' : ''}">${icon(i)}${cost}</div></button>`;
@@ -113,7 +116,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
         return `<div class="node later">${body}${price}</div>`;
       }).join('');
       const owned = idx.filter((i) => i <= lvl).length;
-      const now = cost === null ? '&#10003; Fully upgraded' : owned === idx.length ? '&#10003; All bought here' : b.levels[lvl + 1].soon ? 'Coming soon' : `Level ${owned + 1} of ${idx.length}`;
+      const now = locked ? 'Locked' : cost === null ? '&#10003; Fully upgraded' : owned === idx.length ? '&#10003; All bought here' : b.levels[lvl + 1].soon ? 'Coming soon' : `Level ${owned + 1} of ${idx.length}`;
       return `<div class="col">${ICONS[b.id]}<h3>${b.title}</h3><div class="now">${now}</div><div class="nodes">${nodes}</div></div>`;
     }).join('');
     const offer = station === 'bench' && keyOffer();
@@ -128,7 +131,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     lastShape = shape();
   }
   // what render() depends on apart from the numbers: the levels, the station and whether the key row shows
-  const shape = () => `${station}|${BRANCHES.map((b) => up.levels[b.id]).join(',')}|${station === 'bench' && keyOffer()}`;
+  const shape = () => `${station}|${BRANCHES.map((b) => up.levels[b.id] + (branchLocked(up, b.id) ? 'L' : '')).join(',')}|${station === 'bench' && keyOffer()}`;
   let lastShape = '';
   const haveFor = (id, n) => (levelCurrency(id, n) === 'coins' ? wallet?.money || 0 : up.bank);
   function say(text) {
@@ -167,8 +170,9 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     hide() { el.style.display = 'none'; },
     /** After a buy attempt: redraw, or shake the bank when there isn't enough sand. */
     result(r, id) {
-      if (r.ok) { const b = BRANCHES.find((x) => x.id === id), l = b.levels[up.levels[id]]; say(id === 'key' ? 'Hut key: it is in your hand.' : `${b.title}: ${l.name}!${l.tool ? ' Press 3 to hold it.' : ''}`); }
+      if (r.ok) { const b = BRANCHES.find((x) => x.id === id), l = b.levels[up.levels[id]]; say(id === 'key' ? 'Hut key: it is in your hand.' : `${b.title === l.name ? l.name : `${b.title}: ${l.name}`}!${l.tool ? ' Press 3 to hold it.' : ''}`); }
       else if (r.reason === 'soon') say('Not built yet.');
+      else if (r.reason === 'locked') say('Locked.');
       else if (r.reason === 'poor') { say(levelCurrency(id, up.levels[id] + 1) === 'coins' ? 'Not enough coins yet.' : 'Not enough sand in the bench yet.'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
       render();
     },

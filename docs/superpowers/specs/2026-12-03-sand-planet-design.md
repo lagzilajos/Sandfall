@@ -136,7 +136,7 @@ crack upgrade. The pile is not drawn when empty.
 4. Toy shovel
 5. Real shovel
 6. Bucket
-7. Wheelbarrow
+7. Wheelbarrow — built: sold for 1500 coins at the hangar's work counter, only after the shop's Big sack. Carries 60, tips all 60 in one click in a 4 m circle (same `canBuildAt` rule), you walk at 80% speed while it is out on land (not in water). Replaces the bucket in slot 3; E at the hourglass fills it, F at the workbench banks its load. See §7.22
 8. Sand cannon — throws far
 9. Sand truck (the car) — drivable, throws sand
 10. **The big machine** — drivable; a digging arm at the front and a sand bed
@@ -258,7 +258,7 @@ Five branches, each a ladder (first step cheap, then steadily more expensive):
 - **Sand tools** (the §7.3 ladder with carrying merged in, designer request): each step carries more and throws more.
   On the workbench (paid with sand): One hand (carry 2, throw 1) → Both hands (4, 2) → Work gloves (5, 3) →
   Spoon (6, 4) → Toy shovel (8, 5); costs 3, 6, 12, 25. Then in the shop, paid with money (designer request):
-  Shovel (10, 8) → Sand sack (20, shovel 8) → Bucket (24, 12) → Big sack (30 in the sack, the bucket stays the tool), then wheelbarrow, cannon, truck, big machine. From the spoon on,
+  Shovel (10, 8) → Sand sack (20, shovel 8) → Bucket (24, 12) → Big sack (30 in the sack, the bucket stays the tool), then the wheelbarrow (sold at the hangar, see §7.22), cannon, truck, big machine. From the spoon on,
   the tool sits in hotbar slot 3 and is drawn in your hand with its own scoop and throw swing. **The carry limit follows what you hold** (`carryLimit(stats, held)`): with the sand tool out you carry only the tool's own
   capacity (`toolCarry`: spoon 6, toy shovel 8, shovel 10, sand sack's shovel 10, bucket 24, since the bucket is a container); with your hands
   out it is `carryMax`: bare hands top out at 5 (work gloves; the spoon, toy shovel and shovel steps keep it at 5), the sack's 20 once you own it. So a sack doesn't make the shovel carry more. **Without the sand sack sand is one pool** (`sand.carried`): if you hold more than the
@@ -426,7 +426,9 @@ coins is the next slice; nothing spends them yet. No tutorial text: only a key p
 ### 7.18 Shop and hand pump (money loop, slice C)
 _Hangar key:_ a one-step card in the shop's Hangar row (`group: 'key'`, 2500 coins + 500 banked sand, `up.shop.hangarKey` = 1, shown Owned afterwards). Buying it puts the key in your pocket (`game/hangar.js`, same lock rules as the hut); you use it at the hangar's padlock. Old saves: no key, hangar locked.
 
-_Hangar building:_ a large metal building (14 x 12 m, 6 m walls, barrel-vault roof) opposite the shop hut at 27 m from the pole, its wide roller door (`HANGAR.doorHalf * 2` = 8.4 m, for the later giant machine) facing the sea. It is solid like the hut (wall segments plus a door blocker `HANGAR_DOOR_ID`, off once unlocked and the door has rolled up). The door is chained and padlocked (`render/hangar.js`, same unlock animation as the hut, then the door rolls up); `E — unlock` within `HANGAR_DOOR_RANGE` (2.5 m) outside it. Inside, at the work counter on the back wall, `E — open the hangar` (`HANGAR_MENU_RANGE` 1.4 m) opens the `hangar` station menu (`STATIONS.hangar`, coins; the wheelbarrow joins it in a later step).
+_Hangar building:_ a large metal building (14 x 12 m, 6 m walls, barrel-vault roof) opposite the shop hut at 27 m from the pole, its wide roller door (`HANGAR.doorHalf * 2` = 8.4 m, for the later giant machine) facing the sea. It is solid like the hut (wall segments plus a door blocker `HANGAR_DOOR_ID`, off once unlocked and the door has rolled up). The door is chained and padlocked (`render/hangar.js`, same unlock animation as the hut, then the door rolls up); `E — unlock` within `HANGAR_DOOR_RANGE` (2.5 m) outside it. Inside, at the work counter on the back wall, `E — open the hangar` (`HANGAR_MENU_RANGE` 1.4 m) opens the `hangar` station menu (`STATIONS.hangar`, coins).
+
+_Wheelbarrow:_ branch `barrow` of `game/upgrades.js`, station `hangar`, one coin level (1500) after `No wheelbarrow`. It is locked until the Big sack is owned (`barrowLocked(up)`: `up.shop.tool < SHOP_TOOLS.length`): the hangar menu shows the card as `Locked`, `buy` returns `reason: 'locked'`, and `sanitizeUpgrades` loads a `barrow` level without the Big sack as 0 (old saves have none). Owned, `statsFor` lets its fields override the shop tool's (`tool: 'barrow'`, `toolCarry` 60, `toolAmount` 60, `toolRadius` 4) and adds `carrySlow` 0.8; the sack (`carryMax` 30) is unchanged. It is hotbar slot 3's tool (cart icon, load badge). In first person you push a one-wheel barrow with both hands (`hands.js` `buildTool('barrow')`), its sand heap grows with the load and the barrow tips forward on a throw. `main.js` sets `player.speedMult = stats.speedMult * carrySlow` each frame only while the tool is held and the player is not in water (wading or swimming), so walking on land is 80% speed and swimming/wading is unchanged. Sea cells accept sand only up to the beach height, so a tip into deep shallows may leave part of the load in the barrow.
 Spend the coins: a shop **inside a wooden hut** (§7.22) on the island sells the next sand tools and the first pump. No tutorial text: key prompts at
 things, the shop cards, and small counters only. (It was an open market stall before the hut; the coin sign and striped awning moved onto the hut.)
 - **Counter:** inside the hut against the back wall (`SHOP_DIR`, hut-local (0, -1.65)); goods on it (a small shovel, a sack of sand, a bucket, a bell, a ledger).

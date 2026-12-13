@@ -74,6 +74,7 @@ export const TOOL_ICONS = {
   toyShovel: `<svg viewBox="0 0 32 32"><path d="M6 27L17 15" stroke="#e5483b" stroke-width="3.2" stroke-linecap="round"/><path d="M15 12l7-7 6 6-7 7z" fill="#2f8fdc" stroke="#174e7a" stroke-width="1.3" stroke-linejoin="round"/><path d="M14.5 15.5l3-3 2 2-3 3z" fill="#f5c933"/></svg>`,
   shovel: `<svg viewBox="0 0 32 32"><path d="M5 28L18 15" stroke="#a8743f" stroke-width="2.8" stroke-linecap="round"/><path d="M3 27l3 3M3.5 30.5l3-3" stroke="#6b4524" stroke-width="2" stroke-linecap="round"/><path d="M16 13l6-6c2-2 6-2 7 1s-1 5-3 7l-6 6z" fill="#c4ccd1" stroke="#5f6a70" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
   bucket: `<svg viewBox="0 0 32 32"><path d="M8 13c0-9 16-9 16 0" fill="none" stroke="#8d969c" stroke-width="1.6"/><path d="M6 12h20l-2.4 15a2 2 0 0 1-2 1.7H10.4a2 2 0 0 1-2-1.7z" fill="#3f9b6a" stroke="#1f5a3a" stroke-width="1.4" stroke-linejoin="round"/><ellipse cx="16" cy="12" rx="10" ry="2.2" fill="#e9cf8f" stroke="#1f5a3a" stroke-width="1.2"/></svg>`,
+  barrow: `<svg viewBox="0 0 32 32"><path d="M4 11l5 11h13l4-11z" fill="#3f8f6a" stroke="#1f4f3a" stroke-width="1.4" stroke-linejoin="round"/><path d="M5 11c4-4 16-4 21 0z" fill="#e9cf8f" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/><path d="M22 20l8 3M22 22l6 4" stroke="#a8743f" stroke-width="2.4" stroke-linecap="round"/><circle cx="8" cy="25" r="4.2" fill="#2c3033" stroke="#15181a" stroke-width="1.2"/><circle cx="8" cy="25" r="1.4" fill="#9aa5ac"/></svg>`,
 };
 
 export function createHotbar() {

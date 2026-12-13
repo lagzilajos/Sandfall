@@ -52,6 +52,8 @@ const TOY_YELLOW = new THREE.MeshLambertMaterial({ color: '#f5c933', flatShading
 const PUMP_RED = new THREE.MeshLambertMaterial({ color: '#d93a2f', flatShading: true });
 const PUMP_BLACK = new THREE.MeshLambertMaterial({ color: '#25282b', flatShading: true });
 const PUMP_SILVER = new THREE.MeshLambertMaterial({ color: '#c9d1d6', flatShading: true });
+const BARROW_TIRE = new THREE.MeshLambertMaterial({ color: '#2a2d30', flatShading: true });
+const BARROW_TRAY = new THREE.MeshLambertMaterial({ color: '#c0562f', flatShading: true, side: THREE.DoubleSide });
 const PAIL = new THREE.MeshLambertMaterial({ color: '#3f9b6a', flatShading: true, side: THREE.DoubleSide });
 const TIN = new THREE.MeshLambertMaterial({ color: '#c3cbd1', emissive: '#4a5258', flatShading: true, side: THREE.DoubleSide });
 const TIN_DARK = new THREE.MeshLambertMaterial({ color: '#8d98a0', emissive: '#2c3338', flatShading: true });
@@ -388,6 +390,24 @@ function buildTool(kind) {
     g.userData.fill = fill; g.userData.fillY = RIM - 0.085;
     spot.position.set(0, RIM - 0.08, 0); r = 0.04;
     hold = { rot: [0.55, 0.2, -0.9], bend: [0, 0], tilt: 0, grip: [0, -0.027, -0.072], face: [0, 1, 0.3], shift: 0, bail: true, lift: 0.07 };
+  } else if (kind === 'barrow') {
+    // a one-wheeled barrow pushed with both hands: the right fist round the right handle at the origin, the left fist on the left handle `side` away,
+    // the handles running forward to the tray, the wheel out front. A heap of sand in the tray grows with the load (`flat`).
+    const STEEL = METAL, TIRE = BARROW_TIRE, TRAY = BARROW_TRAY;
+    const SIDE = 0.24, FLOOR = -0.05;
+    for (const x of [0, -SIDE]) { rod(0.0085, 0.42, WOOD, 0.05).position.x = x; add(new THREE.SphereGeometry(0.0105, 8, 6), WOOD, x, 0, 0.052); }
+    const cx = -SIDE / 2, z0 = -0.12, L = 0.3;
+    add(new THREE.BoxGeometry(0.2, 0.004, L), TRAY, cx, FLOOR, z0 - L / 2);
+    for (const sx of [-1, 1]) { const w = add(new THREE.BoxGeometry(0.004, 0.07, L), TRAY, cx + sx * 0.12, FLOOR + 0.03, z0 - L / 2); w.rotation.z = -sx * 0.25; } // flared sides
+    add(new THREE.BoxGeometry(0.2, 0.065, 0.004), TRAY, cx, FLOOR + 0.028, z0).rotation.x = -0.2; // back wall
+    const front = add(new THREE.BoxGeometry(0.2, 0.065, 0.004), TRAY, cx, FLOOR + 0.028, z0 - L); front.rotation.x = 0.35; // front wall, leaning out
+    for (const x of [0, -SIDE]) add(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 6), WOOD, x, FLOOR - 0.008, z0 - L - 0.015, Math.PI / 2); // handles run on under the tray to the fork
+    add(new THREE.CylinderGeometry(0.075, 0.075, 0.035, 14), TIRE, cx, FLOOR - 0.02, z0 - L - 0.17, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8), STEEL, cx, FLOOR - 0.02, z0 - L - 0.17, 0, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.006, 0.04, 0.17), STEEL, cx + sx * 0.024, FLOOR - 0.035, z0 - L - 0.085);  // fork
+    spot.position.set(cx, FLOOR + 0.004, z0 - L / 2); r = 0.1;
+    g.scale.setScalar(0.8);
+    hold = { dir: [-0.1, -0.06, -1], fore: [0.5, -0.55, 0.65], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.5, -0.55, 0.65] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
@@ -411,7 +431,7 @@ function buildTool(kind) {
   }
   const qTool = qHand.clone().invert().multiply(qCam);
   return { group: g, spot, r, kind, qHand, qTool, armLocal: qBend.clone().invert(), dir, two: hold.two || null, at: hold.at ? new THREE.Vector3(...hold.at) : null,
-    qLeft: hold.two ? handBasis(dir.clone(), new THREE.Vector3(...hold.two.foreL)) : null, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0 };
+    qLeft: hold.two ? handBasis(dir.clone(), new THREE.Vector3(...hold.two.foreL)) : null, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat };
 }
 
 /** The bailing scoop: a tin cup/jug (a little bigger than the clay mug, straight smooth sides, a rolled rim, light tin colour) with a loop handle
@@ -795,7 +815,7 @@ export function createHands() {
           const wind = t < 0.3 ? ease(t / 0.3) : 1 - ease((t - 0.3) / 0.7);
           const fling = t < 0.3 ? 0 : Math.sin(((t - 0.3) / 0.7) * Math.PI);
           z += 0.03 * wind - 0.1 * fling; y += 0.05 * fling - 0.02 * wind; tPitch += -0.3 * wind + 0.8 * fling;
-          if (tool.kind === 'bucket') tPitch += 0.6 * fling; else tRoll = 0.9 * fling; // bucket tips out, blades flick over
+          if (tool.kind === 'bucket') tPitch += 0.6 * fling; else if (tool.kind === 'barrow') tPitch += 0.5 * fling; else tRoll = 0.9 * fling; // bucket tips out, blades flick over
         }
       }
       if (shown === 'wall' && !wallPlaced) {
@@ -873,6 +893,7 @@ export function createHands() {
             const hs = tool.r * (0.7 + 0.3 * full);
             for (let i = 0; i < n; i++) {
               _v.copy(toolOffsets[i]).multiplyScalar(hs);
+              if (tool.flat) _v.y *= 0.3 + 0.9 * full; // a barrow's heap rises with its load
               toolHeap.setMatrixAt(i, _m.makeTranslation(_v.x, _v.y, _v.z));
             }
             toolHeap.instanceMatrix.needsUpdate = true;
@@ -1080,7 +1101,7 @@ export function createHands() {
         leftRig.visible = true; heapL.visible = false; armL.visible = false;
         if (bag) bag.bag.visible = false;
         leftRig.scale.setScalar(1);
-        _v.set(x, y, z).addScaledVector(tool.dir, tool.two.dist); // left grip before the tip
+        _v.set(x, y, z).addScaledVector(tool.dir, tool.two.dist); _v.x -= tool.two.side || 0; // left grip before the tip (a barrow's other handle is `side` over to the left)
         _w.copy(_G); _v.sub(_w).applyQuaternion(_qa).add(_w);
         _G.copy(tool.grip); _G.x = -_G.x; // the mirrored grip point
         leftRig.quaternion.copy(_qa).multiply(tool.qLeft);
