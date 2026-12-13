@@ -394,7 +394,7 @@ function buildTool(kind) {
     // a one-wheeled barrow pushed with both hands (like a garden barrow): the right fist round the right handle at the origin, the left fist on the left
     // handle `side` away. Galvanized grey tub with a lighter rolled rim, sloped sides and a rounded flared front, steel tube handles and legs, a black
     // tyre with an orange hub. The load is ONE smooth sand mesh (heaped cap) built once; the hands loop only scales and moves it (see `sand`).
-    const SIDE = 0.24, FLOOR = -0.06, TH = 0.09, TB = 0.55, TCX = -SIDE / 2, TCZ = -0.44, WZ = -1.0, WY = 0.0, WR = 0.09;
+    const SIDE = 0.24, FLOOR = -0.06, TH = 0.09, TB = 0.55, TCX = -SIDE / 2, TCZ = -0.44, WZ = -0.75, WY = -0.3, WR = 0.09;
     const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, side: THREE.DoubleSide, ...o });
     const GALV = mat('#8c969c'), GALV_RIM = mat('#c4ccd1'), TUBE = mat('#aab3b9'), GRIPM = mat('#26292c'), TYRE = mat('#1f2224'), HUB = mat('#e0781e'), SANDM = new THREE.MeshLambertMaterial({ color: '#e0c487' }), cut = { value: 0 };
     // the part of the sand mesh that would sink below the tub's floor (when it is scaled down about the cone's apex) is cut away in the shader
@@ -429,7 +429,7 @@ function buildTool(kind) {
     const tub = new THREE.Mesh(loft([ring(0, TB), ring(TH, 1)], true), GALV); tub.position.set(TCX, FLOOR, TCZ); m.add(tub);
     const rim = new THREE.Mesh(loft([ring(TH - 0.004, 1), ring(TH + 0.006, 1.035), ring(TH + 0.002, 1.05)], false), GALV_RIM); rim.position.copy(tub.position); m.add(rim);
     // handles: from the fists down to under the tub, on to the fork; short black grips where the fists are
-    const HY = FLOOR - 0.016, HZR = TCZ + 0.1, HZF = WZ + 0.02;
+    const HY = FLOOR - 0.016, HZR = TCZ + 0.1, HZF = TCZ - 0.17; // the handles run under the tub to its front, then the fork slopes down to the axle under the front lip
     for (const x of [0, -SIDE]) {
       tube([x, 0, 0.05], [x, HY, HZR], 0.0085, TUBE); tube([x, HY, HZR], [x, HY, HZF], 0.0085, TUBE);
       put(new THREE.CylinderGeometry(0.0112, 0.0112, 0.12, 8), GRIPM, x, 0, -0.01, Math.PI / 2);
