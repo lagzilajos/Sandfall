@@ -407,7 +407,7 @@ function buildTool(kind) {
     for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.006, 0.04, 0.17), STEEL, cx + sx * 0.024, FLOOR - 0.035, z0 - L - 0.085);  // fork
     spot.position.set(cx, FLOOR + 0.004, z0 - L / 2); r = 0.1;
     g.scale.setScalar(0.8);
-    hold = { dir: [-0.1, -0.06, -1], fore: [0.5, -0.55, 0.65], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.5, -0.55, 0.65] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true };
+    hold = { dir: [-0.1, -0.06, -1], fore: [0.8, -0.35, 0.5], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.8, -0.35, 0.5] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
