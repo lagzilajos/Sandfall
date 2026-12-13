@@ -613,7 +613,8 @@ export function createHands() {
   const findMesh = new THREE.Mesh(modelGeometry('shell'), MODEL_MAT); findMesh.visible = false; scene.add(findMesh);
   // the Hut key (bought at the workbench): rests in the same empty right hand, in place of any find, until you use it at the hut door
   const keyMesh = new THREE.Mesh(keyGeometry(), KEY_MAT); keyMesh.visible = false; scene.add(keyMesh);
-  let keyHeld = false;
+  let keyHeld = false, keyOnTop = false; // keyOnTop: the key came after the last find picked up, so it is the one in the hand
+  const showKey = () => keyHeld && (keyOnTop || !findKind); // whichever you picked up last rests in the hand
   let findKind = null, findScale = 1, flyT = 1, grabT = 1, findSpin = 0;
   const flyFrom = new THREE.Vector3(), _hp = new THREE.Vector3(), findCentre = new THREE.Vector3();
   function setFindKind(kind) {
@@ -682,10 +683,10 @@ export function createHands() {
     /** The treasure kind in your hand (the last one in the bag), or null for a bare hand. */
     setFind(kind) { setFindKind(kind || null); },
     /** You carry the Hut key (drawn in the empty hand while slot 1 is out and no sand is in it). It slides in from below when you get it. */
-    setKey(on) { on = !!on; if (on && !keyHeld) { flyT = 0; grabT = 0; flyFrom.set(0.05, -0.3, -0.5); } keyHeld = on; },
+    setKey(on) { on = !!on; if (on && !keyHeld) { flyT = 0; grabT = 0; flyFrom.set(0.05, -0.3, -0.5); keyOnTop = true; } keyHeld = on; },
     /** You just took a find (from the seabed or the shelf): it flies from `from` (a point in the hand camera's space, or null: from below) into the hand. */
     pickupFly(kind, from = null) {
-      setFindKind(kind); flyT = 0; grabT = 0;
+      setFindKind(kind); flyT = 0; grabT = 0; keyOnTop = false; // a fresh find goes on top of the key
       if (from) flyFrom.copy(from); else flyFrom.set(0.05, -0.3, -0.5);
     },
     /** Working the placed pump's handle (hold click next to it): the fist goes up and down with the handle (lever -1 top .. 1 bottom). */
@@ -742,7 +743,7 @@ export function createHands() {
       else if (carried > 0) target = POSES.pinch;
       const holding = shown === 'hands' && !pairHands && carried <= 0 && (!!findKind || keyHeld); // a treasure find (or the key) rests in the hand
       flyT = Math.min(1, flyT + dt / FIND_FLY); grabT = Math.min(1, grabT + dt / 0.5);
-      if (holding) target = keyHeld ? POSES.keyPinch : POSES.cradle;
+      if (holding) target = showKey() ? POSES.keyPinch : POSES.cradle;
       if (shown === 'hands' && throwT < 1) target = throwT < 0.35 ? POSES.pinch : POSES.open;
       if (shown === 'hands' && scoopT < 1) target = scoopT < 0.45 ? POSES.reach : POSES.pinch;
       if (pairHands) {
@@ -972,8 +973,8 @@ export function createHands() {
       {
         const flying = flyT < 1 && shown === 'hands' && !pairHands;
         const resting = shown === 'hands' && !pairHands && (flying || (carried <= 0 && throwT >= 1 && scoopT >= 1));
-        keyMesh.visible = keyHeld && resting;
-        findMesh.visible = !!findKind && !keyHeld && resting;
+        keyMesh.visible = showKey() && resting;
+        findMesh.visible = !!findKind && !showKey() && resting;
         if (keyMesh.visible) {
           rig.updateMatrixWorld(true);
           // the bow sits at the pinch: between the thumb tip and the side of the index's middle joint
