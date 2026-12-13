@@ -407,17 +407,17 @@ function buildTool(kind) {
     for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.006, 0.04, 0.17), STEEL, cx + sx * 0.024, FLOOR - 0.035, z0 - L - 0.085);  // fork
     spot.position.set(cx, FLOOR + 0.004, z0 - L / 2); r = 0.1;
     g.scale.setScalar(0.8);
-    hold = { dir: [-0.1, -0.06, -1], fore: [0.2, -0.8, 0.55], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.2, -0.8, 0.55] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true };
+    hold = { dir: [-0.1, -0.06, -1], fore: [0.2, -0.8, 0.55], at: [0.14, -0.14, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.2, -0.8, 0.55] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
   // rot = the arm (like the empty hand); `bend` = the wrist bent against it (flex, side), which turns the fist so the tool can point ahead
   const qBend = new THREE.Quaternion().setFromEuler(new THREE.Euler((hold.bend || [0, 0])[0], (hold.bend || [0, 0])[1], 0, 'XYZ'));
   const qHand = hold.dir
-    ? handBasis(new THREE.Vector3(...hold.dir).negate(), new THREE.Vector3(...hold.fore)) // dir / fore given directly (camera space): the handle axis along `dir`
+    ? handBasis(new THREE.Vector3(...hold.dir).multiplyScalar(hold.flip ? 1 : -1), new THREE.Vector3(...hold.fore)) // dir / fore given directly (camera space): the handle axis along `dir` (`flip`: the fist turned round on the handle, fingers wrapping from the other side)
     : new THREE.Quaternion().setFromEuler(new THREE.Euler(hold.rot[0], hold.rot[1], hold.rot[2], 'XYZ')).multiply(qBend);
   // toward the index side = toward the scoop (a little toward the fingertips: `tilt`), camera space
-  const dh = new THREE.Vector3(-Math.cos(hold.tilt || 0), 0, -Math.sin(hold.tilt || 0)); // the handle's direction in hand space
+  const dh = new THREE.Vector3(-Math.cos(hold.tilt || 0) * (hold.flip ? -1 : 1), 0, -Math.sin(hold.tilt || 0)); // the handle's direction in hand space
   const dir = dh.clone().applyQuaternion(qHand);
   const face = new THREE.Vector3(...hold.face);
   let qCam;
@@ -431,7 +431,7 @@ function buildTool(kind) {
   }
   const qTool = qHand.clone().invert().multiply(qCam);
   return { group: g, spot, r, kind, qHand, qTool, armLocal: qBend.clone().invert(), dir, two: hold.two || null, at: hold.at ? new THREE.Vector3(...hold.at) : null,
-    qLeft: hold.two ? handBasis(dir.clone(), new THREE.Vector3(...hold.two.foreL)) : null, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat };
+    qLeft: hold.two ? handBasis(dir.clone().multiplyScalar(hold.flip ? -1 : 1), new THREE.Vector3(...hold.two.foreL)) : null, grip: new THREE.Vector3(...hold.grip), back: dh.clone().multiplyScalar(-hold.shift), lift: hold.lift || 0, flat: !!hold.flat };
 }
 
 /** The bailing scoop: a tin cup/jug (a little bigger than the clay mug, straight smooth sides, a rolled rim, light tin colour) with a loop handle
