@@ -34,6 +34,7 @@ import { newUpgrades, statsFor, buy, deposit, carryLimit, hasSack, poolKey } fro
 import { WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAULDRON_DIR, EVAP_TANK_DIR, HUT_DOOR_DIR, HUT, hutLocal, insideHut, HANGAR, HANGAR_DOOR_DIR, HANGAR_MENU_DIR, hangarLocal, insideHangar, groundDistance } from './world/landmarks.js';
 import { createHut } from './render/hut.js';
 import { createHangar } from './render/hangar.js';
+import { createMachineView } from './render/machine.js'; // TEMP (task 4): debug-only view
 import { newHangar } from './game/hangar.js';
 import { newMachine } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
@@ -171,6 +172,7 @@ const machine = newMachine(); // the big machine's state (bought in the hangar)
 const hangar = newHangar(); // the hangar's lock : whether you carry its key and whether it is open for good
 const hutView = createHut(scene, heightfield);
 const hangarView = createHangar(scene, heightfield);
+const machineView = createMachineView(scene, heightfield); machineView.group.visible = false; // TEMP (task 4): hidden until task 5 wires it; shown from window.__debug.machineView
 const shelf = createShelf(hutView.group); // the trophy shelf stands inside the hut (§7.22)
 const pumpStation = createPumpStation(scene, heightfield);
 const cauldronView = createCauldron(scene, heightfield);
@@ -325,7 +327,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { machineView, hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
