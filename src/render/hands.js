@@ -763,7 +763,7 @@ export function createHands() {
       // the wheelbarrow is pushed along the ground: its view turns against your look up / down (the hands' camera pitches with you), so looking up
       // it stays down on the ground instead of tipping toward the sky; other tools stay fixed in view
       groundK += ((shown === 'tool' && tool && tool.kind === 'barrow' ? 1 : 0) - groundK) * Math.min(1, dt * 8);
-      camera.rotation.x = groundK * Math.max(-0.9, pitch);
+      camera.rotation.x = groundK * Math.max(-0.3, pitch); // looking down it rises into view only so far (designer: it shouldn't come up high)
       throwT = Math.min(1, throwT + dt / 0.38);
       drinkK += ((drinking && shown === 'mug' ? 1 : 0) - drinkK) * Math.min(1, dt * 7);
       slurpT = Math.min(1, slurpT + dt / 0.4);
