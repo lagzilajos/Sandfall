@@ -865,7 +865,11 @@ export function createHands() {
         // same wrist spot as the empty hand; the tool is placed into the fist (see buildTool)
         x = REST.x; y = REST.y + tool.lift - drop + Math.abs(Math.sin(bobT)) * bobAmp; z = REST.z;
         if (tool.at) { x = tool.at.x; y = tool.at.y - drop + Math.abs(Math.sin(bobT)) * bobAmp; z = tool.at.z; } // the shovel: x/y/z = where the right grip is
-        if (scoopT < 1) { const k = bell(scoopT, 0.35, 0.55); y -= 0.07 * k; z -= 0.05 * k; x -= 0.03 * k; tPitch -= 0.7 * k; }
+        if (scoopT < 1) {
+          const k = bell(scoopT, 0.35, 0.55);
+          if (tool.kind === 'barrow') { y += 0.04 * k; z -= 0.02 * k; tPitch -= 0.22 * k; } // the barrow tips forward only a little, like tipping its load out
+          else { y -= 0.07 * k; z -= 0.05 * k; x -= 0.03 * k; tPitch -= 0.7 * k; }
+        }
         if (throwT < 1) {
           const t = throwT;
           const wind = t < 0.3 ? ease(t / 0.3) : 1 - ease((t - 0.3) / 0.7);
