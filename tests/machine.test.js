@@ -1,0 +1,103 @@
+import { test, expect } from 'vitest';
+import * as THREE from 'three';
+import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab } from '../src/game/machine.js';
+import { Heightfield } from '../src/world/heightfield.js';
+import { dirFromPole } from '../src/world/landmarks.js';
+import { MACHINE, PLANET_RADIUS as R } from '../src/config.js';
+
+const ms = { bedMax: 300, fuelMax: 100, grab: 20, reach: 6, dropRadius: 3 };
+const mk = (o = {}) => Object.assign(newMachine(), { fuel: 10 }, o);
+
+test('suck sand moves 15/s and burns fuel', () => {
+  const m = mk(), sand = { pile: 100 };
+  const r = suckSand(m, sand, 1, ms);
+  expect(r).toMatchObject({ ok: true, taken: 15 });
+  expect(m.bed).toBeCloseTo(15); expect(sand.pile).toBeCloseTo(85);
+  expect(m.fuel).toBeCloseTo(10 - 1 / 30);
+});
+test('suck sand stops at a full bed', () => {
+  const m = mk({ bed: 295 }), sand = { pile: 100 };
+  expect(suckSand(m, sand, 1, ms).taken).toBeCloseTo(5);
+  expect(suckSand(m, sand, 1, ms)).toMatchObject({ ok: false, taken: 0, reason: 'full' });
+});
+test('suck sand needs fuel and pile', () => {
+  expect(suckSand(mk({ fuel: 0 }), { pile: 100 }, 1, ms)).toMatchObject({ ok: false, taken: 0, reason: 'nofuel' });
+  expect(suckSand(mk(), { pile: 0 }, 1, ms)).toMatchObject({ ok: false, reason: 'empty' });
+});
+test('suck fuel takes the pot, then empty', () => {
+  const m = mk({ fuel: 0 }), c = { fuel: 3, can: 0 };
+  expect(suckFuel(m, c, 1, ms).taken).toBeCloseTo(3);
+  expect(m.fuel).toBeCloseTo(3); expect(c.fuel).toBe(0);
+  expect(suckFuel(m, c, 1, ms)).toMatchObject({ ok: false, reason: 'empty' });
+  expect(suckFuel(mk({ fuel: 100 }), { fuel: 3 }, 1, ms)).toMatchObject({ ok: false, reason: 'full' });
+});
+test('pour can stops at the tank size', () => {
+  const m = mk({ fuel: 95 }), c = { fuel: 0, can: 20 };
+  expect(pourCan(m, c, ms).added).toBeCloseTo(5);
+  expect(m.fuel).toBeCloseTo(100); expect(c.can).toBeCloseTo(15);
+  expect(pourCan(m, c, ms).ok).toBe(false);
+});
+test('burn never goes below 0', () => {
+  const m = mk({ fuel: 0.01 }); burn(m, 100); expect(m.fuel).toBe(0);
+});
+
+const land = () => { const hf = new Heightfield(); const dir = dirFromPole(40, 1); expect(hf.groundHeight(dir)).toBeGreaterThan(0); return { hf, dir }; };
+test('grabBlock reasons', () => {
+  const { hf, dir } = land();
+  const m = mk({ pos: dir.clone() });
+  expect(grabBlock(m, hf, dir, ms)).toBe('empty');
+  m.bed = 50; m.fuel = 0.05;
+  expect(grabBlock(m, hf, dir, ms)).toBe('nofuel');
+  m.fuel = 5;
+  expect(grabBlock(m, hf, dir, ms)).toBeNull();
+  m.grabT = 0.5; expect(grabBlock(m, hf, dir, ms)).toBe('busy');
+});
+test('grabBlock reach: target 7 m away with reach 6', () => {
+  const { hf, dir } = land();
+  const m = mk({ pos: dir.clone(), bed: 50 });
+  const far = new THREE.Vector3().copy(dir).applyAxisAngle(new THREE.Vector3(0, 0, 1), 7 / R);
+  expect(grabBlock(m, hf, far, ms)).toBe('reach');
+});
+test('grabBlock build: deep water refuses', () => {
+  const hf = new Heightfield();
+  const sea = dirFromPole(500, 1);
+  const m = mk({ pos: sea.clone(), bed: 50 });
+  expect(grabBlock(m, hf, sea, { ...ms, reach: 10 })).toBe('build');
+});
+test('startGrab takes fuel; finishGrab drops min(grab, bed)', () => {
+  const hf = new Heightfield(), dir = dirFromPole(100, 1); // shallow water: lots of room for sand
+  const m = mk({ pos: dir.clone(), bed: 50, fuel: 5 });
+  startGrab(m, ms);
+  expect(m.fuel).toBeCloseTo(5 - MACHINE.grabFuel); expect(m.grabT).toBe(MACHINE.grabTime);
+  expect(finishGrab(m, hf, dir, ms).used).toBeCloseTo(20);
+  expect(m.bed).toBeCloseTo(30);
+  m.bed = 8; expect(finishGrab(m, hf, dirFromPole(100, 2), ms).used).toBeCloseTo(8); expect(m.bed).toBe(0);
+});
+
+test('save: invalid is unplaced', () => {
+  expect(machineFromSave(undefined, ms).placed).toBe(false);
+  expect(machineFromSave({ placed: true, pos: [NaN, 1, 0], heading: [1, 0, 0] }, ms).placed).toBe(false);
+  expect(machineFromSave({ placed: true, pos: [0, 0, 0], heading: [1, 0, 0] }, ms).placed).toBe(false);
+});
+test('save: clamps bed and fuel', () => {
+  const m = machineFromSave({ placed: true, pos: [0, 1, 0], heading: [1, 0, 0], bed: 5000, fuel: 9999 }, ms);
+  expect(m.placed).toBe(true); expect(m.bed).toBe(300); expect(m.fuel).toBe(100);
+  const n = machineFromSave({ placed: true, pos: [0, 1, 0], heading: [1, 0, 0], bed: -5, fuel: NaN }, ms);
+  expect(n.bed).toBe(0); expect(n.fuel).toBe(0);
+});
+test('park fills the tank on the first purchase only', () => {
+  const m = newMachine();
+  parkMachine(m, new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), 100);
+  expect(m.placed).toBe(true); expect(m.fuel).toBe(100);
+  m.fuel = 3; parkMachine(m, new THREE.Vector3(1, 1, 0), new THREE.Vector3(0, 0, 1), 100);
+  expect(m.fuel).toBe(3);
+});
+test('machineToSave / FromSave round trip', () => {
+  const m = newMachine();
+  parkMachine(m, new THREE.Vector3(0.3, 0.9, 0.1), new THREE.Vector3(1, 0, 0), 100);
+  m.bed = 123; m.fuel = 45;
+  const b = machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms);
+  expect(b.pos.distanceTo(m.pos)).toBeLessThan(1e-9);
+  expect(b.heading.distanceTo(m.heading)).toBeLessThan(1e-9);
+  expect(b.bed).toBe(123); expect(b.fuel).toBe(45);
+});

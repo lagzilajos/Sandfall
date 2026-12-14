@@ -202,3 +202,19 @@ test('the hangar lock survives save and load; an old save loads it locked', () =
   const old = JSON.parse(str); delete old.hangar;
   expect(deserialize(JSON.stringify(old), new Heightfield()).hangar).toEqual({ key: false, unlocked: false });
 });
+
+test('machine round trip, and old saves load with an unplaced machine', async () => {
+  const { newMachine, parkMachine } = await import('../src/game/machine.js');
+  const g = makeGame();
+  g.upgrades = { bank: 0, levels: { machine: 1 }, shop: {} };
+  const machine = newMachine();
+  parkMachine(machine, new (await import('three')).Vector3(0.3, 0.9, 0.1), new (await import('three')).Vector3(1, 0, 0), 100);
+  machine.bed = 77; machine.fuel = 12;
+  const back = deserialize(serialize({ ...g, machine }), new Heightfield());
+  expect(back.machine.placed).toBe(true);
+  expect(back.machine.pos.distanceTo(machine.pos)).toBeLessThan(1e-9);
+  expect(back.machine.heading.distanceTo(machine.heading)).toBeLessThan(1e-9);
+  expect(back.machine.bed).toBe(77); expect(back.machine.fuel).toBe(12);
+  const old = JSON.parse(serialize(g)); delete old.machine;
+  expect(deserialize(JSON.stringify(old), new Heightfield()).machine.placed).toBe(false);
+});

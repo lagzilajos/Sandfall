@@ -35,6 +35,7 @@ import { WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAU
 import { createHut } from './render/hut.js';
 import { createHangar } from './render/hangar.js';
 import { newHangar } from './game/hangar.js';
+import { newMachine } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -166,6 +167,7 @@ const pail = newPail(); // the scoop pail: seawater from inside the wall
 const handSea = newHandSea(); // seawater cupped in your hands (slot 1, transient)
 const cauldron = newCauldron(); // the fuel cauldron's pot and your fuel can (design §7.21)
 const hut = newHut(); // the shop hut's lock: whether you carry its key and whether its door is open for good
+const machine = newMachine(); // the big machine's state (bought in the hangar)
 const hangar = newHangar(); // the hangar's lock : whether you carry its key and whether it is open for good
 const hutView = createHut(scene, heightfield);
 const hangarView = createHangar(scene, heightfield);
@@ -235,7 +237,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar };
+const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -254,7 +256,7 @@ function applyLoaded(l) {
   player.pos.copy(l.player.pos); player.forward.copy(l.player.forward); player.pitch = l.player.pitch;
   player.lastSafe.copy(l.player.lastSafe); player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0; // never load into the water
   Object.assign(sand, l.sand); Object.assign(surv, l.surv); Object.assign(upgrades, l.upgrades);
-  Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); wallet.money = l.money;
+  Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); Object.assign(machine, l.machine); wallet.money = l.money;
   shelf.sync(treasure.shelf);
   hutView.setUnlocked(hut.unlocked);
   hangarView.setUnlocked(hangar.unlocked);
