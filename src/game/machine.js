@@ -1,8 +1,9 @@
 // The big machine's pure rules (hangar, phase 3): state, save, sucking sand and fuel, fuel burn, the crane grab. No rendering, no input.
 import * as THREE from 'three';
-import { MACHINE } from '../config.js';
+import { MACHINE, PLANET_RADIUS as R } from '../config.js';
 import { throwSand, canBuildAt } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
+import { moveBlocked, machineObstacle, OBSTACLES } from '../world/collision.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
@@ -91,4 +92,53 @@ export function startGrab(m, ms) { m.grabT = MACHINE.grabTime; m.fuel = Math.max
 export function finishGrab(m, hf, targetDir, ms, wall = null) {
   const { used } = throwSand(m, targetDir, hf, ms.grab, ms.dropRadius, wall, 'bed');
   return { used };
+}
+
+const _d = new THREE.Vector3(), _h = new THREE.Vector3(), _e = new THREE.Vector3();
+/** Great-circle step of `ang` radians from unit `pos` along unit tangent `h`: writes the new position to outP and the carried heading to outH. */
+function arc(pos, h, ang, outP, outH) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  outP.copy(pos).multiplyScalar(c).addScaledVector(h, s).normalize();
+  outH.copy(h).multiplyScalar(c).addScaledVector(pos, -s);
+}
+/** One driving step: input.moveX turns on the spot (A = left = negative), input.moveZ drives (W forward). Never into water, never into a solid thing;
+ *  burns fuel while turning or driving; nothing at all with an empty tank. */
+export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
+  if (m.fuel <= 0) return { moved: false, reason: 'nofuel' };
+  const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0));
+  let used = false;
+  if (mx) { // turn about the local up (right = clockwise from above)
+    m.heading.applyAxisAngle(m.pos, -mx * MACHINE.turn * dt);
+    m.heading.addScaledVector(m.pos, -m.heading.dot(m.pos)).normalize();
+    used = true;
+  }
+  let result = { moved: false };
+  if (mz) {
+    const dist = Math.abs(mz) * (mz > 0 ? MACHINE.speed : MACHINE.reverse) * dt, sgn = mz > 0 ? 1 : -1;
+    _h.copy(m.heading).multiplyScalar(sgn);
+    arc(m.pos, _h, dist / R, _d, _e); // _d: target centre
+    let reason = null;
+    if (hf.groundHeight(_d) < -MACHINE.maxDepth) reason = 'deep';
+    else {
+      arc(m.pos, _h, (dist + ms.radius) / R, _e, _h); // _e: front edge (_h is free to reuse now)
+      if (hf.groundHeight(_e) < -MACHINE.maxDepth) reason = 'deep';
+    }
+    if (!reason) { // the machine's own entry never blocks itself
+      const top = machineObstacle.top; machineObstacle.top = -Infinity;
+      const hit = moveBlocked(m.pos, _d, 0, obstacles, ms.radius);
+      machineObstacle.top = top;
+      if (hit) reason = 'blocked';
+    }
+    if (reason) result = { moved: false, reason };
+    else {
+      _h.copy(m.heading).multiplyScalar(sgn);
+      arc(m.pos, _h, dist / R, _d, _e);
+      m.pos.copy(_d);
+      m.heading.copy(sgn > 0 ? _e : _e.negate());
+      m.heading.addScaledVector(m.pos, -m.heading.dot(m.pos)).normalize();
+      result = { moved: true }; used = true;
+    }
+  }
+  if (used) burn(m, dt);
+  return result;
 }

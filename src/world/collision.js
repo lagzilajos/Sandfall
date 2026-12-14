@@ -21,6 +21,14 @@ export const OBSTACLES = [
   ...hangarObstacles(),
 ];
 
+export const MACHINE_ID = 'machine';
+/** The big machine: one moving circle (off until it is placed). main keeps it in step with the machine's position and look. */
+export const machineObstacle = { kind: 'circle', id: MACHINE_ID, dir: new THREE.Vector3(0, 1, 0), radius: 1.5, top: -Infinity };
+OBSTACLES.push(machineObstacle);
+export function setMachineObstacle(dir, radius, on) {
+  machineObstacle.dir.copy(dir); machineObstacle.radius = radius; machineObstacle.top = on ? Infinity : -Infinity;
+}
+
 /** A solid wall: the line from local point (x1, z1) to (x2, z2) of the hut, `radius` metres thick each side. `dir` (its middle) and `radius`
  *  (a circle around the whole thing) let it be treated like any obstacle for distance checks; `id` lets setObstacleEnabled find it. */
 export function segmentObstacle(a, b, radius, id = null) {
@@ -74,34 +82,34 @@ function segmentDistance(dir, o) {
 }
 
 /** Is a player standing at dir (feet this high above the ground) inside an obstacle? */
-export function blocked(dir, feetAboveGround, obstacles = OBSTACLES) {
+export function blocked(dir, feetAboveGround, obstacles = OBSTACLES, radius = PLAYER_RADIUS) {
   for (const o of obstacles) {
     if (feetAboveGround >= o.top) continue;
     if (o.kind === 'circle') {
-      if (groundDistance(dir, o.dir) < o.radius + PLAYER_RADIUS) return true;
+      if (groundDistance(dir, o.dir) < o.radius + radius) return true;
     } else if (o.kind === 'segment') {
-      if (segmentDistance(dir, o) < o.thick + PLAYER_RADIUS) return true;
+      if (segmentDistance(dir, o) < o.thick + radius) return true;
     } else {
       const d = groundDistance(dir, POLE);
-      if (d > o.inner - PLAYER_RADIUS && d < o.outer + PLAYER_RADIUS) return true;
+      if (d > o.inner - radius && d < o.outer + radius) return true;
     }
   }
   return false;
 }
 
 /** How far inside obstacle `o` the position is, in metres (<= 0: outside it). */
-function penetration(dir, o) {
-  if (o.kind === 'circle') return o.radius + PLAYER_RADIUS - groundDistance(dir, o.dir);
-  if (o.kind === 'segment') return o.thick + PLAYER_RADIUS - segmentDistance(dir, o);
+function penetration(dir, o, radius = PLAYER_RADIUS) {
+  if (o.kind === 'circle') return o.radius + radius - groundDistance(dir, o.dir);
+  if (o.kind === 'segment') return o.thick + radius - segmentDistance(dir, o);
   const d = groundDistance(dir, POLE);
-  return Math.min(d - (o.inner - PLAYER_RADIUS), o.outer + PLAYER_RADIUS - d);
+  return Math.min(d - (o.inner - radius), o.outer + radius - d);
 }
 const SWEEP_STEP = 0.2; // metres: shorter than half the thinnest solid zone (a wall: 2 * (0.06 + 0.35) = 0.82 m), so no step can hop over one
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _s0 = new THREE.Vector3(), _s1 = new THREE.Vector3();
 /** Is the move from dir `from` to dir `to` stopped by a solid thing? The move is swept in small pieces (a long step at sprint speed or a low frame rate
  *  would otherwise jump clean over a thin wall), and each obstacle is judged on its own: you may never go deeper into one, but if you are already inside
  *  one (old save, landing on a ring, standing in the overlap of two) you can still walk out of it — without that freeing you from every other wall. */
-export function moveBlocked(from, to, feetAboveGround, obstacles = OBSTACLES) {
+export function moveBlocked(from, to, feetAboveGround, obstacles = OBSTACLES, radius = PLAYER_RADIUS) {
   _a.copy(from).normalize(); _b.copy(to).normalize(); // (callers pass positions of any length)
   const n = Math.max(1, Math.ceil(_a.angleTo(_b) * R / SWEEP_STEP));
   _s0.copy(_a);
@@ -109,8 +117,8 @@ export function moveBlocked(from, to, feetAboveGround, obstacles = OBSTACLES) {
     _s1.copy(_a).lerp(_b, i / n).normalize();
     for (const o of obstacles) {
       if (feetAboveGround >= o.top) continue;
-      const d1 = penetration(_s1, o);
-      if (d1 > 0 && d1 > penetration(_s0, o) + 1e-6) return true;
+      const d1 = penetration(_s1, o, radius);
+      if (d1 > 0 && d1 > penetration(_s0, o, radius) + 1e-6) return true;
     }
     _s0.copy(_s1);
   }
