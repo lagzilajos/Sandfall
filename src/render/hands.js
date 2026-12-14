@@ -454,7 +454,7 @@ function buildTool(kind) {
     g.userData.sand = { cut, mesh: sand, x: TCX, z: TCZ, y0: FLOOR, apex, sMin: TB + 0.05 }; // scale about the apex: 0.6 = a thin layer on the floor, 1 = full
     spot.position.set(TCX, FLOOR + 0.04, TCZ); r = 0.1; m.add(spot);
     g.scale.setScalar(0.8);
-    hold = { dir: [0, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [SIDE * 0.4, -0.27, -0.36], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
+    hold = { dir: [0, -0.06, -1], fore: [0.87, -0.5, 0], arm: [0.5, -0.6, 0.6], at: [SIDE * 0.4, -0.34, -0.4], two: { dist: 0, side: SIDE * 0.8, foreL: [-0.87, -0.5, 0], armL: [-0.5, -0.6, 0.6] }, grip: [0, -0.027, -0.072], face: [0, 1, 0.15], shift: 0, flat: true, flip: true };
   }
   g.add(spot);
   // the hand keeps the empty hand's orientation (tipped forward a bit); the tool's orientation in view follows from it
