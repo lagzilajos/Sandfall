@@ -45,18 +45,20 @@ export function createHangar(scene, heightfield) {
     for (let i = 0; i <= n; i++) {
       const c = a0 + (a1 - a0) * i / n;
       for (const side of [-1, 1]) {
-        const o = side * (T / 2 + 0.03);
-        if (axis === 'x') S.box(0.14, y1 - y0, 0.07, K.rib, c, (y0 + y1) / 2, fixed + o); else S.box(0.07, y1 - y0, 0.14, K.rib, fixed + o, (y0 + y1) / 2, c);
+        const o = side * (T / 2 + 0.005), top = y1 - 0.04, bot = y0 + 0.04; // sunk 0.03 into the panel face, proud by 0.04, and starting/ending 0.04 inside the panel's own top and bottom (no coplanar top or bottom face)
+        if (axis === 'x') S.box(0.14, top - bot, 0.07, K.rib, c, (bot + top) / 2, fixed + o); else S.box(0.07, top - bot, 0.14, K.rib, fixed + o, (bot + top) / 2, c);
       }
     }
   }
   const cx = W - T / 2, cz = D - T / 2;
   const DZ = cz - T / 2 - 0.22; // the roller door runs just inside the wall: clear of the wall, the jambs and the inner ribs
-  // front wall: either side of the door, and the header above it
-  for (const [a0, a1] of [[-W, -DH], [DH, W]]) { panels('x', cz, a0, a1, Y0, H); ribs('x', cz, a0 + 0.55, a1 - 0.55, 0.5, H); }
-  panels('x', cz, -DH, DH, DOORH, H); ribs('x', cz, -DH + 0.6, DH - 0.6, DOORH + 0.35, H); // above the header beam, not through it
+  // front/back walls run between the side walls (x = +-(W - T)); the side walls own the corners, so no two panels share a corner face.
+  // front wall: either side of the door (their inner ends sunk 0.15 into the yellow jambs), and the part above the door (its foot sunk 0.15 into the header beam)
+  const WI = W - T, JE = DH + 0.15;
+  for (const [a0, a1] of [[-WI, -JE], [JE, WI]]) { panels('x', cz, a0, a1, Y0, H); ribs('x', cz, a0 + 0.55, a1 - 0.55, 0.5, H); }
+  panels('x', cz, -JE, JE, DOORH + 0.15, H); ribs('x', cz, -DH + 0.6, DH - 0.6, DOORH + 0.35, H); // above the header beam, not through it
   // back wall
-  panels('x', -cz, -W, W, Y0, H); ribs('x', -cz, -W + 0.4, W - 0.4, 0.5, H);
+  panels('x', -cz, -WI, WI, Y0, H); ribs('x', -cz, -WI + 0.4, WI - 0.4, 0.5, H);
   // side walls: a band of windows between two pillars-and-panels courses (two windows each)
   const WY0 = 3.4, WY1 = 4.7;
   const glassRuns = [[-4.3, -1.5], [1.5, 4.3]];
@@ -69,16 +71,20 @@ export function createHangar(scene, heightfield) {
     for (const [g0, g1] of glassRuns) {
       const gc = (g0 + g1) / 2, gl = g1 - g0;
       S.box(0.12, 0.1, gl + 0.2, K.base, x, WY0 - 0.02, gc); S.box(0.12, 0.1, gl + 0.2, K.base, x, WY1 + 0.02, gc); // sill and head
-      S.box(0.12, WY1 - WY0, 0.08, K.base, x, (WY0 + WY1) / 2, gc); // the mullion between the panes
+      S.box(0.1, WY1 - WY0, 0.08, K.base, x, (WY0 + WY1) / 2, gc); // the mullion between the panes (slimmer than the sill and head, so their side faces are not coplanar)
     }
   }
   // plinth strip round the foot of the walls, door jambs and the yellow trim round the doorway
-  S.box(2 * W + 0.1, 0.5, 0.1, K.base, 0, 0.23, -D - 0.02); S.box(0.1, 0.5, 2 * D + 0.1, K.base, -W - 0.02, 0.23, 0); S.box(0.1, 0.5, 2 * D + 0.1, K.base, W + 0.02, 0.23, 0);
-  for (const [a0, a1] of [[-W, -DH], [DH, W]]) S.box(a1 - a0 + 0.05, 0.5, 0.1, K.base, (a0 + a1) / 2, 0.23, D + 0.02);
-  for (const sx of [-1, 1]) S.box(0.3, DOORH + 0.3, T + 0.12, K.trim, sx * (DH + 0.15), (DOORH - 0.3) / 2 + 0.15 - 0.0, cz); // jambs
-  S.box(2 * DH + 0.6, 0.3, T + 0.12, K.trim, 0, DOORH + 0.15, cz); // the header beam
+  // (the front/back strips are 0.5 tall with their tops at 0.48, the side strips top at 0.46 and bottom at -0.04: no coplanar faces where they cross at the corners)
+  S.box(2 * W + 0.1, 0.5, 0.1, K.base, 0, 0.23, -D - 0.02); S.box(0.1, 0.5, 2 * D + 0.1, K.base, -W - 0.02, 0.21, 0); S.box(0.1, 0.5, 2 * D + 0.1, K.base, W + 0.02, 0.21, 0);
+  for (const [a0, a1] of [[-W - 0.02, -JE], [JE, W + 0.02]]) S.box(a1 - a0, 0.5, 0.09, K.base, (a0 + a1) / 2, 0.23, D - 0.005); // front strips: sunk 0.05 into the wall, proud 0.04, ending inside the jambs
+  // the yellow door frame: two jambs standing on the floor up to the header beam, which sits on top of them (face to face, same outline front and back)
+  for (const sx of [-1, 1]) S.box(0.3, DOORH + 0.15, T + 0.12, K.trim, sx * (DH + 0.15), (DOORH - 0.15) / 2, cz); // jambs: y -0.15 .. DOORH
+  S.box(2 * DH + 0.6, 0.3, T + 0.12, K.trim, 0, DOORH + 0.15, cz); // the header beam: y DOORH .. DOORH + 0.3
   S.cyl(0.19, 0.19, 2 * DH + 0.3, 10, K.base, 0, DOORH + 0.34, DZ - 0.1, 0, 0, Math.PI / 2); // the roll drum the door winds up into
-  for (let i = 0; i < 7; i++) for (const sx of [-1, 1]) S.box(0.31, 0.18, T + 0.14, i % 2 ? K.trim : K.stripe, sx * (DH + 0.15), 0.15 + i * 0.36, cz); // the black and yellow hazard bands
+  for (const sx of [-1, 1]) S.box(0.12, 0.35, 0.2, K.base, sx * (DH + 0.05), DOORH + 0.425, DZ + 0.04 + 0.0 + 0.1); // brackets holding the drum ends to the wall (on top of the header)
+  // the black and yellow hazard bands wrap the jambs, 0.03 proud of the inner/outer faces and the front/back faces
+  for (let i = 0; i < 7; i++) for (const sx of [-1, 1]) S.box(0.36, 0.18, T + 0.18, i % 2 ? K.trim : K.stripe, sx * (DH + 0.15), 0.15 + i * 0.36, cz);
   // roof: a barrel vault (arc across the width, along the length), with alternating tones and darker purlins
   const hwR = W + 0.25, vault = 2.4, R = (hwR * hwR + vault * vault) / (2 * vault), alpha = Math.asin(hwR / R), cy = H + vault - R, LZ = D + 0.35;
   const RB = new Batch();
@@ -100,10 +106,11 @@ export function createHangar(scene, heightfield) {
   for (const [z, col] of [[D - T, K.wall1], [-D, K.wall2]]) S.add(segGeo, col, 0, 0, z);
   // the work counter against the back wall, a notice board and a hanging lamp above it
   S.box(3.2, 1.0, 0.6, K.counter, 0, 0.5, -cz + 0.5); S.box(3.4, 0.08, 0.8, K.counterTop, 0, 1.04, -cz + 0.45);
-  for (const x of [-1, 0, 1]) S.box(0.9, 0.5, 0.03, K.base, x, 0.55, -cz + 0.82); // drawer fronts
-  S.box(2.6, 1.3, 0.06, K.board, 0, 2.5, -cz + 0.08); S.box(0.7, 0.9, 0.02, K.paper, -0.75, 2.5, -cz + 0.12); S.box(1.2, 0.5, 0.02, K.paper, 0.5, 2.7, -cz + 0.12);
-  S.box(1.0, 0.05, 0.02, K.trim, 0.5, 2.3, -cz + 0.12);
-  S.cyl(0.02, 0.02, 1.4, 4, K.base, 0, 5.1, -cz + 1.7); S.cyl(0.1, 0.4, 0.3, 8, K.lamp, 0, 4.3, -cz + 1.7);
+  for (const x of [-1, 0, 1]) S.box(0.9, 0.5, 0.05, K.base, x, 0.55, -cz + 0.815); // drawer fronts (sunk 0.01, proud 0.04)
+  // the notice board stands 0.08 proud of the wall face (its front clears the inner ribs, which are proud by 0.04), the papers 0.025 proud of the board
+  S.box(2.6, 1.3, 0.1, K.board, 0, 2.5, -cz + 0.155); S.box(0.7, 0.9, 0.06, K.paper, -0.75, 2.5, -cz + 0.2); S.box(1.2, 0.5, 0.06, K.paper, 0.5, 2.7, -cz + 0.2);
+  S.box(1.0, 0.05, 0.06, K.trim, 0.5, 2.3, -cz + 0.2);
+  S.cyl(0.02, 0.02, 5.75, 4, K.base, 0, 7.275, -cz + 1.7); S.cyl(0.1, 0.4, 0.3, 8, K.lamp, 0, 4.3, -cz + 1.7); // the lamp's cord now reaches the roof (it used to hang from nothing)
   g.add(S.mesh(MAT)); g.add(RB.mesh(ROOF));
   { const B = new THREE.Group();
     for (const sx of [-1, 1]) for (const [g0, g1] of glassRuns) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, WY1 - WY0, g1 - g0), GLASS); m.position.set(sx * cx, (WY0 + WY1) / 2, (g0 + g1) / 2); B.add(m); }
@@ -113,7 +120,7 @@ export function createHangar(scene, heightfield) {
   const leaf = new THREE.Group(); leaf.position.set(0, DOORH, DZ); g.add(leaf);
   { const B = new Batch(), n = Math.round(DOORH / 0.25), h = DOORH / n;
     for (let i = 0; i < n; i++) B.box(2 * DH + 0.1, h - 0.03, 0.08, i % 2 ? K.door1 : K.door2, 0, -h * (i + 0.5), 0);
-    B.box(2 * DH, 0.12, 0.14, K.base, 0, -DOORH + 0.06, 0.02); // the bottom bar
+    B.box(2 * DH, 0.12, 0.14, K.base, 0, -DOORH + 0.08, 0.02); // the bottom bar (its top 0.02 above the slab, not level with it)
     for (const x of [-1.2, 1.2]) B.box(0.16, 0.3, 0.14, K.base, x, -DOORH + 0.4, 0.04); // lift handles
     leaf.add(B.mesh(MAT)); }
 
@@ -136,8 +143,9 @@ export function createHangar(scene, heightfield) {
   }
   const CK = DOORH / 5; // the chains and the padlock were drawn for a 5 m door: they spread over the taller doorway
   const chains = [chain(-px, 0.9 * CK, px, 3.9 * CK, 0.06), chain(px, 0.9 * CK, -px, 3.9 * CK, 0.06), chain(-px, 2.4 * CK, px, 2.4 * CK, 0.3)];
-  { const B = new Batch(); for (const sx of [-1, 1]) for (const y of [0.9 * CK, 2.4 * CK, 3.9 * CK]) B.box(0.22, 0.22, 0.07, C.iron, sx * px, y, CZ - 0.04);
-    g.add(B.mesh(MAT)); }
+  // the chain anchor plates are bolted on the jambs' front faces for the chains only: they go away with the chains (otherwise they poke out past the jamb when seen from inside)
+  const anchors = (() => { const B = new Batch(); for (const sx of [-1, 1]) for (const y of [0.9 * CK, 2.4 * CK, 3.9 * CK]) B.box(0.2, 0.22, 0.12, C.iron, sx * (DH + 0.15), y, CZ - 0.04);
+    const m = B.mesh(MAT); g.add(m); return m; })();
   const LS = 2.6; // the padlock is the hut's padlock, scaled up
   const lock = new THREE.Group(); lock.position.set(0, 2.15 * CK, CZ + 0.1); lock.scale.setScalar(LS); chainRoot.add(lock);
   { const B = new Batch(); B.box(0.17, 0.2, 0.08, C.brass, 0, 0, 0); B.box(0.19, 0.05, 0.09, C.goldDark, 0, -0.09, 0); B.box(0.02, 0.05, 0.012, C.iron, 0, -0.02, 0.043); B.add(new THREE.SphereGeometry(0.014, 6, 4), C.iron, 0, 0.01, 0.043);
@@ -163,11 +171,11 @@ export function createHangar(scene, heightfield) {
   const setRise = (r) => { rise = r; leaf.scale.y = Math.max(0.02, 1 - r); leaf.visible = r < 0.985; };
   function resetLocked() {
     phase = 'locked'; t = 0; setRise(0);
-    chainRoot.visible = true; key.visible = false; FADE.opacity = 1; FADE.transparent = false; keyMat.opacity = 1; keyMat.transparent = false;
+    chainRoot.visible = true; anchors.visible = true; key.visible = false; FADE.opacity = 1; FADE.transparent = false; keyMat.opacity = 1; keyMat.transparent = false;
     for (const f of fall) { f.c.position.set(f.x0, f.y0, CZ); f.c.rotation.set(0, 0, 0); }
     lock.position.set(0, lockY0, CZ + 0.1); lock.rotation.set(0, 0, 0); shackle.position.set(-0.052, 0.1, 0); shackle.rotation.set(0, 0, 0); key.scale.setScalar(1); key.parent !== lock && lock.add(key);
   }
-  function setOpen() { phase = 'open'; setRise(1); chainRoot.visible = false; key.visible = false; }
+  function setOpen() { phase = 'open'; setRise(1); chainRoot.visible = false; anchors.visible = false; key.visible = false; }
   resetLocked();
 
   function applyAnim() {
@@ -191,7 +199,7 @@ export function createHangar(scene, heightfield) {
         const tt = Math.max(0, tau - f.delay);
         f.c.position.y = f.y0 - drop(tt, f.y0); f.c.rotation.x = f.tilt * Math.min(1, tt * 2.2); f.c.rotation.z = f.spin * Math.min(1, tt * 1.5);
       }
-      if (op <= 0) { chainRoot.visible = false; key.visible = false; }
+      if (op <= 0) { chainRoot.visible = false; anchors.visible = false; key.visible = false; }
     }
     if (t > T_DOOR) setRise(ease((t - T_DOOR) / (T_END - T_DOOR)));
   }
