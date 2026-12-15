@@ -29,7 +29,7 @@ export function createInput(canvas) {
         sprint: k('ShiftLeft') || k('ShiftRight'),
         jump: k('Space'),
         lookDX: dx * SENSITIVITY, lookDY: dy * SENSITIVITY,
-        interact, deposit, throw: throwing, fireHeld, admin, slot, slotDelta: wheel,
+        interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, admin, slot, slotDelta: wheel,
       };
       dx = dy = 0; interact = deposit = throwing = admin = false; slot = -1; wheel = 0;
       return out;

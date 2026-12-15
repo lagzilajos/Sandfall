@@ -101,3 +101,57 @@ test('machineToSave / FromSave round trip', () => {
   expect(b.heading.distanceTo(m.heading)).toBeLessThan(1e-9);
   expect(b.bed).toBe(123); expect(b.fuel).toBe(45);
 });
+
+// ---- exitSpot / ensureParked (task 5) ----
+import { exitSpot, ensureParked } from '../src/game/machine.js';
+import { segmentObstacle, machineObstacle, setMachineObstacle } from '../src/world/collision.js';
+import { groundDistance } from '../src/world/landmarks.js';
+
+const NORTH = new THREE.Vector3(0, 1, 0);
+const parkedAt = (heading = new THREE.Vector3(0, 0, 1)) => { const m = newMachine(); parkMachine(m, NORTH, heading, 100); return m; };
+const msx = { radius: 1.5 };
+const allWalkable = { walkable: () => true };
+// the door side is the machine's right: heading z, up y -> heading x up (= right-handed: forward x up)
+const doorSide = (m) => new THREE.Vector3().crossVectors(m.heading, m.pos).normalize();
+const dist = (a, b) => groundDistance(a, b);
+
+test('exitSpot: door side free -> the door side, radius + 1 m from the centre', () => {
+  const m = parkedAt();
+  const s = exitSpot(m, allWalkable, msx, []);
+  expect(dist(s, m.pos)).toBeCloseTo(2.5, 1);
+  expect(s.length()).toBeCloseTo(1, 6);
+  expect(s.dot(doorSide(m))).toBeGreaterThan(0.99 * Math.sin(2.5 / R));
+  expect(s.clone().sub(m.pos).normalize().dot(doorSide(m))).toBeGreaterThan(0.99);
+});
+test('exitSpot: door side in deep water -> the other side', () => {
+  const m = parkedAt(), right = doorSide(m);
+  const hf = { walkable: (d) => d.clone().sub(m.pos).dot(right) < 0 };
+  const s = exitSpot(m, hf, msx, []);
+  expect(s.clone().sub(m.pos).normalize().dot(right)).toBeLessThan(-0.99);
+});
+test('exitSpot: both sides walled off -> behind', () => {
+  const m = parkedAt(), right = doorSide(m);
+  const at = (sgn) => m.pos.clone().multiplyScalar(Math.cos(2.5 / R)).addScaledVector(right, sgn * Math.sin(2.5 / R)).normalize();
+  const wall = (sgn) => segmentObstacle(at(sgn).clone().addScaledVector(m.heading, -3 / R).normalize(), at(sgn).clone().addScaledVector(m.heading, 3 / R).normalize(), 0.3);
+  const s = exitSpot(m, allWalkable, msx, [wall(1), wall(-1)]);
+  expect(s.clone().sub(m.pos).normalize().dot(m.heading)).toBeLessThan(-0.99);
+});
+test('exitSpot: nothing free -> falls back to the door side; the machine own obstacle is not in the way', () => {
+  const m = parkedAt(), right = doorSide(m);
+  const s = exitSpot(m, { walkable: () => false }, msx, []);
+  expect(s.clone().sub(m.pos).normalize().dot(right)).toBeGreaterThan(0.99);
+  setMachineObstacle(m.pos, 1.5, true);
+  const s2 = exitSpot(m, allWalkable, msx, [machineObstacle]);
+  expect(s2.clone().sub(m.pos).normalize().dot(right)).toBeGreaterThan(0.99);
+  setMachineObstacle(m.pos, 1.5, false);
+});
+test('ensureParked: an owned but unplaced machine is parked (tank filled) once; unowned or placed ones are left alone', () => {
+  const m = newMachine(), heading = new THREE.Vector3(0, 0, 1);
+  expect(ensureParked(m, { owned: false, fuelMax: 100 }, NORTH, heading)).toBe(false);
+  expect(m.placed).toBe(false);
+  expect(ensureParked(m, { owned: true, fuelMax: 100 }, NORTH, heading)).toBe(true);
+  expect(m.placed).toBe(true); expect(m.fuel).toBe(100);
+  m.fuel = 40;
+  expect(ensureParked(m, { owned: true, fuelMax: 100 }, new THREE.Vector3(1, 0, 0), heading)).toBe(false);
+  expect(m.fuel).toBe(40); expect(m.pos.y).toBeCloseTo(1);
+});

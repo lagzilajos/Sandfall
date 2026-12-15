@@ -176,6 +176,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `game/evaporator.js` | The evaporator's rules: pouring (with overflow into the reserve tank), furnace ladder stats and look stage, boiling into coins, catch-up for time away, save data |
 | `game/pail.js` | The bailing scoop (file keeps the old name `pail`): scoop seawater (4 sips), pour into the evaporator, save data |
 | `game/handwater.js` | Seawater cupped in the bare hands (1 sip, transient): scoop rules and block reasons, open-sea aim test, spill |
+| `game/machine.js` (also) | `ensureParked` (an owned machine that stands nowhere goes into the hangar, also for saves bought before it could be placed) and `exitSpot` (where you land when you get out: door side, other side, behind) |
 | `game/hangar.js` | The hangar lock (same `{ key, unlocked }` rules as the hut's, via `game/hut.js`), its save data and `hangarKeyOwned` |
 | `render/hangar.js` | The hangar: one merged vertex-coloured mesh (corrugated walls, ribs, floor slab, counter), the barrel roof, the roller door, and the chains and padlock with the unlock animation |
 | `game/hut.js` | The hut lock's rules: key, unlock, door prompt, old-save migration (any shop purchase = already open), save data |
@@ -224,6 +225,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `ui/benchLabel.js`, `ui/evapLabel.js` | The floating sand counter at the workbench and the tank level at the evaporator |
 | `ui/hud.js`, `ui/hud.css` | Coin counter, water and health bars, red/swim vignettes, key prompts (E / F at things), pass-out fade |
 | `ui/hotbar.js` | Hotbar slots (six, centred), icons, sip dots (grey-green for seawater), sand carry counter (left), treasure counter (right) |
+| `ui/machineBar.js` | The little bar shown instead of the hotbar while you sit in the machine's cab: bed load, grab size, fuel |
 | `ui/skillTree.js` | The upgrade screen for the workbench, the wall bench, the closet and the hangar (locked cards show "Locked") (only what that station sells; finished branches show "Fully upgraded", unbuilt steps "Soon") |
 | `ui/shop.js` | The shop screen: cards with icons, coin prices, Buy / Owned / locked |
 | `ui/adminPanel.js` | The F3 numbers panel and the layer list |

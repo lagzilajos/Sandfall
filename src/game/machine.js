@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS as R } from '../config.js';
 import { throwSand, canBuildAt } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
-import { moveBlocked, machineObstacle, OBSTACLES } from '../world/collision.js';
+import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
@@ -24,6 +24,13 @@ export function parkMachine(m, dir, heading, fuelMax) {
   m.placed = true; m.grabT = 0;
   if (first) m.fuel = fuelMax;
   return m;
+}
+
+/** The machine is owned (bought, or bought in an older save) but not standing anywhere yet: put it down (first park fills the tank). True if it was parked now. */
+export function ensureParked(m, ms, dir, heading) {
+  if (!ms.owned || m.placed) return false;
+  parkMachine(m, dir, heading, ms.fuelMax);
+  return true;
 }
 
 export function machineToSave(m) {
@@ -141,4 +148,18 @@ export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
   }
   if (used) burn(m, dt);
   return result;
+}
+
+const _x = new THREE.Vector3(), _cand = new THREE.Vector3(), _dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+/** Where the player stands after getting out: the first of the door side (the machine's right), the other side, behind - each `ms.radius + 1` m from the centre -
+ *  that is walkable and not inside a solid thing; the door side if none is. Returns a unit direction (written to `out`). */
+export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3()) {
+  _x.crossVectors(m.heading, m.pos).normalize(); // forward x up = the right-hand side
+  const a = (ms.radius + 1) / R, c = Math.cos(a), s = Math.sin(a);
+  _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate();
+  for (let i = 0; i < 3; i++) {
+    _cand.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[i], s).normalize();
+    if (hf.walkable(_cand) && !blocked(_cand, 0, obstacles)) return out.copy(_cand);
+  }
+  return out.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[0], s).normalize();
 }
