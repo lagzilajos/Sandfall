@@ -105,7 +105,7 @@ test('machineToSave / FromSave round trip', () => {
 // ---- exitSpot / ensureParked (task 5) ----
 import { exitSpot, ensureParked } from '../src/game/machine.js';
 import { segmentObstacle, machineObstacle, setMachineObstacle } from '../src/world/collision.js';
-import { groundDistance } from '../src/world/landmarks.js';
+import { groundDistance, HANGAR, hangarPoint, hangarLocal } from '../src/world/landmarks.js';
 
 const NORTH = new THREE.Vector3(0, 1, 0);
 const parkedAt = (heading = new THREE.Vector3(0, 0, 1)) => { const m = newMachine(); parkMachine(m, NORTH, heading, 100); return m; };
@@ -136,14 +136,50 @@ test('exitSpot: both sides walled off -> behind', () => {
   const s = exitSpot(m, allWalkable, msx, [wall(1), wall(-1)]);
   expect(s.clone().sub(m.pos).normalize().dot(m.heading)).toBeLessThan(-0.99);
 });
-test('exitSpot: nothing free -> falls back to the door side; the machine own obstacle is not in the way', () => {
+test('exitSpot: nothing free (all in the sea) -> null; the machine own obstacle is not in the way', () => {
   const m = parkedAt(), right = doorSide(m);
-  const s = exitSpot(m, { walkable: () => false }, msx, []);
-  expect(s.clone().sub(m.pos).normalize().dot(right)).toBeGreaterThan(0.99);
+  expect(exitSpot(m, { walkable: () => false }, msx, [])).toBe(null);
   setMachineObstacle(m.pos, 1.5, true);
   const s2 = exitSpot(m, allWalkable, msx, [machineObstacle]);
   expect(s2.clone().sub(m.pos).normalize().dot(right)).toBeGreaterThan(0.99);
   setMachineObstacle(m.pos, 1.5, false);
+});
+test('exitSpot: a wall between the cab and the door-side spot (spot itself is free) -> the other side', () => {
+  const m = parkedAt(), right = doorSide(m);
+  const at = (r, sgn) => m.pos.clone().multiplyScalar(Math.cos(r / R)).addScaledVector(right, sgn * Math.sin(r / R)).normalize();
+  const wall = segmentObstacle(at(1.9, 1).addScaledVector(m.heading, -4 / R).normalize(), at(1.9, 1).addScaledVector(m.heading, 4 / R).normalize(), 0.08); // between the cab and the spot at 2.5 m
+  const s = exitSpot(m, allWalkable, msx, [wall]);
+  expect(s.clone().sub(m.pos).normalize().dot(right)).toBeLessThan(-0.99);
+});
+test('exitSpot: giant look parked against the hangar side wall from inside -> you land inside, not beyond the wall', () => {
+  const st = { radius: 3.2 }, cx = HANGAR.hw - HANGAR.t / 2, cz = HANGAR.hd - HANGAR.t / 2;
+  const seg = (x1, z1, x2, z2) => segmentObstacle(hangarPoint(x1, z1), hangarPoint(x2, z2), 0.08);
+  const walls = [seg(-cx, cz, -cx, -cz), seg(cx, cz, cx, -cz), seg(-cx, -cz, cx, -cz)];
+  for (const sx of [1, -1]) {
+    const pos = hangarPoint(sx * (cx - 3.3), 0), toZ = hangarPoint(sx * (cx - 3.3), 1).sub(pos);
+    for (const sgn of [1, -1]) { // heading +z or -z, so the door side faces the wall for one of them
+      const m = newMachine(); parkMachine(m, pos, toZ.clone().multiplyScalar(sgn), 100);
+      const s = exitSpot(m, allWalkable, st, walls);
+      expect(s).not.toBe(null);
+      expect(Math.abs(hangarLocal(s).x)).toBeLessThan(cx);
+    }
+  }
+});
+
+import { cabAim } from '../src/game/machine.js';
+import { throwTarget } from '../src/game/sand.js';
+test('cabAim: giant look, eye 4.6, pitched slightly down -> the target is near the reach; level -> capped at the reach; steeply down -> close', () => {
+  const m = parkedAt(), gi = { reach: 13 }, flat = { groundHeight: () => 0 };
+  const eye = m.pos.clone().multiplyScalar(R + 4.6);
+  const view = (deg) => { const a = (deg * Math.PI) / 180; return m.heading.clone().multiplyScalar(Math.cos(a)).addScaledVector(m.pos, Math.sin(a)); };
+  const out = new THREE.Vector3();
+  expect(groundDistance(m.pos, cabAim(m, eye, view(-20), flat, gi, out))).toBeGreaterThan(11.5); // 4.6 / tan 20 = 12.6
+  expect(groundDistance(m.pos, cabAim(m, eye, view(-20), flat, gi, out))).toBeLessThanOrEqual(13 + 1e-3);
+  expect(groundDistance(m.pos, cabAim(m, eye, view(0), flat, gi, out))).toBeCloseTo(13, 1);
+  expect(groundDistance(m.pos, cabAim(m, eye, view(10), flat, gi, out))).toBeCloseTo(13, 1);
+  expect(groundDistance(m.pos, cabAim(m, eye, view(-60), flat, gi, out))).toBeCloseTo(4.6 / Math.tan(1.0472), 0);
+  // the old 3.5 m march never got further than this
+  expect(groundDistance(m.pos, throwTarget(eye, view(-20), flat))).toBeLessThan(3.6);
 });
 test('ensureParked: an owned but unplaced machine is parked (tank filled) once; unowned or placed ones are left alone', () => {
   const m = newMachine(), heading = new THREE.Vector3(0, 0, 1);

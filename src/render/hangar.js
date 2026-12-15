@@ -134,11 +134,12 @@ export function createHangar(scene, heightfield) {
     const m = B.mesh(FADE), grp = new THREE.Group(); grp.add(m); grp.position.set(mx, my, CZ); chainRoot.add(grp);
     return grp;
   }
-  const chains = [chain(-px, 0.9, px, 3.9, 0.06), chain(px, 0.9, -px, 3.9, 0.06), chain(-px, 2.4, px, 2.4, 0.3)];
-  { const B = new Batch(); for (const sx of [-1, 1]) for (const y of [0.9, 2.4, 3.9]) B.box(0.22, 0.22, 0.07, C.iron, sx * px, y, CZ - 0.04);
+  const CK = DOORH / 5; // the chains and the padlock were drawn for a 5 m door: they spread over the taller doorway
+  const chains = [chain(-px, 0.9 * CK, px, 3.9 * CK, 0.06), chain(px, 0.9 * CK, -px, 3.9 * CK, 0.06), chain(-px, 2.4 * CK, px, 2.4 * CK, 0.3)];
+  { const B = new Batch(); for (const sx of [-1, 1]) for (const y of [0.9 * CK, 2.4 * CK, 3.9 * CK]) B.box(0.22, 0.22, 0.07, C.iron, sx * px, y, CZ - 0.04);
     g.add(B.mesh(MAT)); }
   const LS = 2.6; // the padlock is the hut's padlock, scaled up
-  const lock = new THREE.Group(); lock.position.set(0, 2.15, CZ + 0.1); lock.scale.setScalar(LS); chainRoot.add(lock);
+  const lock = new THREE.Group(); lock.position.set(0, 2.15 * CK, CZ + 0.1); lock.scale.setScalar(LS); chainRoot.add(lock);
   { const B = new Batch(); B.box(0.17, 0.2, 0.08, C.brass, 0, 0, 0); B.box(0.19, 0.05, 0.09, C.goldDark, 0, -0.09, 0); B.box(0.02, 0.05, 0.012, C.iron, 0, -0.02, 0.043); B.add(new THREE.SphereGeometry(0.014, 6, 4), C.iron, 0, 0.01, 0.043);
     lock.add(B.mesh(FADE)); }
   const shackle = new THREE.Group(); shackle.position.set(-0.052, 0.1, 0); lock.add(shackle);

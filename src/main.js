@@ -37,7 +37,7 @@ import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
-import { newMachine, ensureParked, driveMachine, exitSpot, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, capReach, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, driveMachine, exitSpot, clearWalk, cabAim, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -180,11 +180,13 @@ const machineBar = createMachineBar(); // bed / grab / fuel, shown instead of th
 let inCab = false, cabYaw = 0, cabPitch = 0, cabHint = '', cabCtx = null, cabCtxT = 0; // cabYaw / cabPitch: where you look, relative to the machine's heading
 const _cabPos = new THREE.Vector3(), _cabFwd = new THREE.Vector3(), _cabRight = new THREE.Vector3(), _cabM = new THREE.Matrix4(), _cabQ = new THREE.Quaternion(), _AXIS_X = new THREE.Vector3(1, 0, 0);
 const _exit = new THREE.Vector3(), _mDoor = new THREE.Vector3(), _savePos = new THREE.Vector3(), _saveLast = new THREE.Vector3();
+const _noDrive = { moved: false, reason: undefined }, _cabHud = { surv: null, hintText: '', swimming: false, money: 0, showMoney: false }; // reused every frame in the cab
+let cabNote = '', cabNoteT = 0; // a short message that stays for a moment ("Can't get out here")
 const _mvArgs = { bedFill: 0, grab: null, hose: null, driving: 0 }, _barArgs = { bed: 0, bedMax: 1, grab: 0, fuel: 0, fuelMax: 1 };
 const _hose = { at: new THREE.Vector3(), kind: 'sand' }, _grab = { t: 0, from: new THREE.Vector3(), to: new THREE.Vector3() }; // reused every frame (machineView.update)
 const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = new THREE.Vector3(), _cabView = new THREE.Vector3();
 const _eHold = { t: 0, wait: false }; // E in a suck range: a tap gets out, a hold sucks (game/machine.js tapHold)
-let suckSaveTick = 0, sucking = false, suckRefused = false, grabbing = false; // sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
+let wasSucking = false, sucking = false, suckRefused = false, grabbing = false; // sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
 const MACHINE_POUR_RANGE = 3; // metres from the machine's edge where F pours the jerrycan into its tank
 const MACHINE_DOOR_RANGE = 2; // metres from the cab door where E gets you in
 /** Keep the machine's picture, look and solid circle in step with its state (the circle is off while you drive it). */
@@ -211,11 +213,15 @@ function enterCab() {
   syncMachine();
 }
 /** Climb out: next to the door when that is free, else the other side, else behind (see exitSpot). */
-function leaveCab() {
-  exitSpot(machine, heightfield, stats.machine, OBSTACLES, _exit);
+function leaveCab(force = false) {
+  if (!exitSpot(machine, heightfield, stats.machine, OBSTACLES, _exit)) { // every spot is in the sea or behind a wall
+    if (!force) { cabNote = "Can't get out here"; cabNoteT = 1.6; return false; }
+    _exit.copy(machine.pos); // passing out / loading a save: you leave anyway
+  }
   inCab = false; cabHint = ''; sucking = false; marker.visible = false;
   putPlayerAt(_exit); player.pitch = 0; player.lastSafe.copy(player.pos);
   syncMachine(); // the circle is solid again
+  return true;
 }
 /** One frame in the cab: look around, drive, the player follows the machine, the camera sits at the cab eye. */
 function cabFrame(inp, dt) {
@@ -226,8 +232,8 @@ function cabFrame(inp, dt) {
   const spot = glassIn || potIn ? (glassIn && (!potIn || groundDistance(machine.pos, HOURGLASS_DIR) <= groundDistance(machine.pos, CAULDRON_DIR)) ? 'sand' : 'fuel') : null;
   let hold = null;
   if (spot) hold = tapHold(_eHold, inp.interactHeld, dt); else { _eHold.t = 0; if (!inp.interactHeld) _eHold.wait = false; }
-  if (spot ? hold === 'tap' : inp.interact) { leaveCab(); return; }
-  const r = driveMachine(machine, inp, dt, heightfield, ms);
+  if (spot ? hold === 'tap' : inp.interact) { if (leaveCab()) return; }
+  const r = hold === 'hold' ? _noDrive : driveMachine(machine, inp, dt, heightfield, ms); // (holding E to suck: the machine stands still, so nothing burns twice)
   _mvArgs.driving = r.moved ? (inp.moveZ > 0 ? 8 : -8) : (inp.moveX && machine.fuel > 0 ? 4 : 0);
   cabHint = r.reason === 'nofuel' && (inp.moveX || inp.moveZ) ? 'No fuel' : '';
   let suckHint = spot === 'sand' ? 'Hold E — suck sand' : spot === 'fuel' ? 'Hold E — suck fuel' : '';
@@ -247,7 +253,9 @@ function cabFrame(inp, dt) {
   } else suckRefused = false;
   if (suckHint && !cabHint) cabHint = suckHint;
   _mvArgs.hose = sucking ? _hose : null;
-  if (sucking) { _mvArgs.driving = 0; if (++suckSaveTick >= 60) { suckSaveTick = 0; save(); } }
+  if (sucking) _mvArgs.driving = 0;
+  if (wasSucking && !sucking) save(); // the suck stopped (released, or the bed / tank / pile ran out): one save, not one a second
+  wasSucking = sucking;
   syncMachine();
   putPlayerAt(machine.pos); player.pitch = cabPitch; player.lastSafe.copy(player.pos);
   machineView.cabWorld(_cabPos);
@@ -258,8 +266,7 @@ function cabFrame(inp, dt) {
   camera.position.copy(_cabPos); // straight from the model's cab eye (going through player.pos + EYE_HEIGHT would sit ~0.8 m too low)
   // the crane's aim ring: where the view ray lands, pulled back to the reach; red when the grab would be refused for the sea or the distance; click drops the sand
   _cabView.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  throwTarget(camera.position, _cabView, heightfield, _aim);
-  capReach(machine, _aim, ms.reach, _aimCap);
+  cabAim(machine, camera.position, _cabView, heightfield, ms, _aimCap);
   const why = grabBlock(machine, heightfield, _aimCap, ms, heightfield.wall);
   marker.visible = machine.bed > 0 && !grabbing;
   if (marker.visible) {
@@ -277,7 +284,9 @@ function cabFrame(inp, dt) {
   tickSurvival(surv, cabCtx, dt);
   _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax;
   machineBar.update(_barArgs);
-  hud.update({ surv, hintText: cabHint || 'E — get out', swimming: false, money: wallet.money, showMoney: evap.used });
+  if (cabNoteT > 0) cabNoteT -= dt;
+  _cabHud.surv = surv; _cabHud.hintText = cabHint || (cabNoteT > 0 ? cabNote : 'E — get out'); _cabHud.money = wallet.money; _cabHud.showMoney = evap.used;
+  hud.update(_cabHud);
 }
 const shelf = createShelf(hutView.group); // the trophy shelf stands inside the hut (§7.22)
 const pumpStation = createPumpStation(scene, heightfield);
@@ -363,13 +372,15 @@ const save = () => {
   if (!gameStarted || resetting) return;
   if (!inCab) { saveGame(game); return; }
   // sitting in the cab: the save has you standing next to the machine
-  exitSpot(machine, heightfield, stats.machine, OBSTACLES, _exit);
+  if (!exitSpot(machine, heightfield, stats.machine, OBSTACLES, _exit)) _exit.copy(machine.pos);
   _savePos.copy(player.pos); _saveLast.copy(player.lastSafe);
   putPlayerAt(_exit); player.lastSafe.copy(player.pos);
   saveGame(game);
   player.pos.copy(_savePos); player.lastSafe.copy(_saveLast);
 };
 function applyLoaded(l) {
+  if (inCab) leaveCab(true); // every load starts on foot
+  grabbing = false; // (a grab in progress belongs to the machine that was replaced)
   player.pos.copy(l.player.pos); player.forward.copy(l.player.forward); player.pitch = l.player.pitch;
   player.lastSafe.copy(l.player.lastSafe); player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0; // never load into the water
   Object.assign(sand, l.sand); Object.assign(surv, l.surv); Object.assign(upgrades, l.upgrades);
@@ -571,7 +582,7 @@ function frame(now) {
   tickPile(sand, dt, stats.pileRate, stats.pileMax);
   field.update(player.pos); // the seabed's treasure around you is generated a few cells per frame (design §7.19)
   if (surv.passedOut) {
-    if (inCab) leaveCab(); // out of the cab first (the machine stays where it was, solid again); bed and fuel stay
+    if (inCab) leaveCab(true); // out of the cab first (the machine stays where it was, solid again); bed and fuel stay
     // Fade out, then wake up at home.
     if (!faintCharged) { faintCharged = true; faintLoss = loseCoins(wallet); } // passing out costs a quarter of your coins
     hud.setFaint(true, surv.faintCause || 'heat', faintLoss);
@@ -594,7 +605,7 @@ function frame(now) {
     const nearDoor = !hut.unlocked && !inHut && hutLocal(player.pos).z > HUT.hd - 0.3 && doorDist <= HUT_DOOR_RANGE && doorDist < benchDist;
     const hangarDoorDist = groundDistance(player.pos, HANGAR_DOOR_DIR);
     const nearHangarDoor = !hangar.unlocked && !insideHangar(player.pos) && hangarLocal(player.pos).z > HANGAR.hd - 0.3 && hangarDoorDist <= HANGAR_DOOR_RANGE; // the padlocked hangar door (outside it only)
-    const nearMachineDoor = machine.placed && !swimming && groundDistance(player.pos, machineView.doorWorld(_mDoor)) <= MACHINE_DOOR_RANGE; // the cab door of the parked machine
+    const nearMachineDoor = machine.placed && !swimming && groundDistance(player.pos, machineView.doorWorld(_mDoor)) <= MACHINE_DOOR_RANGE && clearWalk(player.pos, _mDoor, OBSTACLES); // the cab door of the parked machine
     const nearMachinePour = machine.placed && !swimming && cauldron.can > 1e-6 && machine.fuel < stats.machine.fuelMax - 1e-6 && groundDistance(player.pos, machine.pos) - stats.machine.radius <= MACHINE_POUR_RANGE; // fuel in the jerrycan and the parked machine close by
     const nearHangarMenu = insideHangar(player.pos) && groundDistance(player.pos, HANGAR_MENU_DIR) <= HANGAR_MENU_RANGE; // the work counter inside the hangar
     const nearBench = !inHut && !nearDoor && benchDist <= BENCH_RANGE; // (not through the hut's front wall)
@@ -675,6 +686,7 @@ function frame(now) {
         heightfield.setWall(r.wall); wallView.sync(r.wall); hands.throwFlick(); save();
       } else refuse(r.reason);
     }
+    const machineDoorE = nearMachineDoor && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper); // (the hint order: a find, the shelf and the cauldron come before the cab door)
     if (inp.interact && !swimming) {
       if (nearDoor) {
         if (unlock(hut).ok) { camera.updateMatrixWorld(); hutView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
@@ -682,7 +694,7 @@ function frame(now) {
       else if (nearHangarDoor) {
         if (unlock(hangar).ok) { camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
-      else if (nearMachineDoor) enterCab();
+      else if (machineDoorE) enterCab();
       else if (nearHangarMenu) openBench('hangar');
       else if (nearBench) openBench();
       else if (nearShop) openShop();
@@ -852,7 +864,7 @@ function frame(now) {
   legs.update(dt, { player, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, swimming: !!player.swimming || surv.passedOut || inCab });
   updatePumpView(dt, pumping);
   hands.setPumpStroke(pumpStroke.on, pumpStroke.lever);
-  hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, pitch: player.pitch });
+  hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });
   if (machine.placed) { // the machine's picture: its pose is already set in the cab; the bed heap shows the load
     if (!inCab) { syncMachine(); _mvArgs.driving = 0; _mvArgs.hose = null; }
     if (machine.grabT > 0) { // the crane swings; at the end the grab lets go at the spot you clicked

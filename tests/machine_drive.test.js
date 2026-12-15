@@ -1,8 +1,8 @@
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
-import { newMachine, parkMachine, driveMachine } from '../src/game/machine.js';
+import { newMachine, parkMachine, driveMachine, wetPoints, clearWalk } from '../src/game/machine.js';
 import { machineStats } from '../src/game/upgrades.js';
-import { OBSTACLES, MACHINE_ID, machineObstacle, setMachineObstacle, setObstacleEnabled, HANGAR_DOOR_ID, blocked } from '../src/world/collision.js';
+import { segmentObstacle, OBSTACLES, MACHINE_ID, machineObstacle, setMachineObstacle, setObstacleEnabled, HANGAR_DOOR_ID, blocked } from '../src/world/collision.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { hangarPoint, hangarLocal, HANGAR, hutPoint, HUT, groundDistance } from '../src/world/landmarks.js';
 import { PLANET_RADIUS as R, MACHINE } from '../src/config.js';
@@ -125,4 +125,50 @@ test('the hut stops the machine', () => {
   for (let t = 0; t < 120; t++) last = driveMachine(m, { moveX: 0, moveZ: 1 }, 1 / 30, hf, ms(1.5), OBSTACLES);
   expect(last.reason).toBe('blocked');
   expect(groundDistance(m.pos, hutPoint(0, HUT.hd))).toBeGreaterThan(1.5);
+});
+
+// ---- review fix I1: the whole circle stays on land ----
+const mx_ = (d) => (d.x / d.y) * R, mz_ = (d) => (d.z / d.y) * R; // metres east / north of the north pole spot (small distances)
+test('driving parallel to a shoreline that creeps in stops before the side goes over the sea', () => {
+  const m = mk(north(), new THREE.Vector3(0, 0, 1), 100);
+  const hf = { groundHeight: (d) => (mx_(d) < 3 - 0.02 * mz_(d) ? 0.5 : -1) }; // land to the right up to 3 m, the shore comes in 2 cm per metre
+  const last = run(m, { moveX: 0, moveZ: 1 }, 20, hf, ms(1.5));
+  expect(last.moved).toBe(false); expect(last.reason).toBe('deep');
+  expect(mz_(m.pos)).toBeGreaterThan(30); // it drove a good way first
+  expect(wetPoints(m.pos, m.heading, 1.5, hf)).toBe(0);
+  expect(mx_(m.pos) + 1.5).toBeLessThanOrEqual(3 - 0.02 * mz_(m.pos) + 0.05);
+});
+test('coming in at 45 degrees stops with the whole circle on land', () => {
+  const m = mk(north(), new THREE.Vector3(0, 0, 1), 100);
+  const hf = { groundHeight: (d) => ((mx_(d) + mz_(d)) / Math.SQRT2 < 20 ? 0.5 : -1) };
+  const last = run(m, { moveX: 0, moveZ: 1 }, 5, hf, ms(1.5));
+  expect(last).toEqual({ moved: false, reason: 'deep' });
+  expect(wetPoints(m.pos, m.heading, 1.5, hf)).toBe(0);
+  expect(mz_(m.pos)).toBeGreaterThan(20 / Math.SQRT2 * 0); // moved
+  expect((mx_(m.pos) + mz_(m.pos)) / Math.SQRT2).toBeGreaterThan(20 - 1.5 - 0.3); // and stopped close to the shore, not far from it
+  expect(run(m, { moveX: 0, moveZ: -1 }, 0.5, hf, ms(1.5)).moved).toBe(true); // reversing away works
+});
+test('a turn that swings the circle over the sea is undone', () => {
+  const m = mk(north(), new THREE.Vector3(0, 0, 1), 100), h0 = m.heading.clone();
+  const a = (22.5 * Math.PI) / 180, cx = 1.5 * Math.sin(a), cz = 1.5 * Math.cos(a); // a small pool between the 0 and 45 degree rim points
+  const hf = { groundHeight: (d) => (Math.hypot(mx_(d) - cx, mz_(d) - cz) < 0.2 ? -1 : 0.5) };
+  expect(wetPoints(m.pos, m.heading, 1.5, hf)).toBe(0);
+  const last = run(m, { moveX: 1, moveZ: 0 }, 0.5, hf, ms(1.5));
+  expect(last.reason).toBe('deep');
+  expect(wetPoints(m.pos, m.heading, 1.5, hf)).toBe(0);
+  expect(h0.angleTo(m.heading)).toBeLessThan(a);
+});
+test('wetPoints counts the centre and 8 rim points', () => {
+  const m = mk(north(), new THREE.Vector3(0, 0, 1));
+  expect(wetPoints(m.pos, m.heading, 2, { groundHeight: () => -1 })).toBe(9);
+  expect(wetPoints(m.pos, m.heading, 2, { groundHeight: () => 1 })).toBe(0);
+});
+// ---- review fix I2: walls between the cab and the door ----
+test('clearWalk: a wall between is a no; the machine own circle never counts', () => {
+  const a = north(-3 / R), b = north(3 / R);
+  const wall = segmentObstacle(new THREE.Vector3(-2 / R, 1, -2 / R).normalize(), new THREE.Vector3(2 / R, 1, 2 / R).normalize(), 0.08); // across the way
+  expect(clearWalk(a, b, [])).toBe(true);
+  expect(clearWalk(a, b, [wall])).toBe(false);
+  setMachineObstacle(north(), 1.5, true);
+  try { expect(clearWalk(a, b, [machineObstacle])).toBe(true); expect(machineObstacle.top).toBe(Infinity); } finally { setMachineObstacle(north(), 1.5, false); }
 });

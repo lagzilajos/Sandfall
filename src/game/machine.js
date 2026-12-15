@@ -1,7 +1,7 @@
 // The big machine's pure rules (hangar, phase 3): state, save, sucking sand and fuel, fuel burn, the crane grab. No rendering, no input.
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS as R } from '../config.js';
-import { throwSand, canBuildAt } from './sand.js';
+import { throwSand, canBuildAt, throwTarget } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
 import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
 
@@ -55,24 +55,27 @@ export function machineFromSave(d, ms) {
 /** Burn fuel for `seconds` of driving or sucking. */
 export function burn(m, seconds) { m.fuel = Math.max(0, m.fuel - MACHINE.burn * seconds); }
 
+const _sr = { ok: false, taken: 0, reason: undefined }; // one result object per function, reused (nothing allocated per frame in the cab); read it before the next call
+const res = (o, ok, taken, reason) => { o.ok = ok; o.taken = taken; o.reason = reason; return o; };
 /** Suck sand from the pile onto the bed (burns fuel). */
 export function suckSand(m, sand, dt, ms) {
-  if (m.fuel <= EPS) return { ok: false, taken: 0, reason: 'nofuel' };
-  if (m.bed >= ms.bedMax - EPS) return { ok: false, taken: 0, reason: 'full' };
-  if (sand.pile <= EPS) return { ok: false, taken: 0, reason: 'empty' };
+  if (m.fuel <= EPS) return res(_sr, false, 0, 'nofuel');
+  if (m.bed >= ms.bedMax - EPS) return res(_sr, false, 0, 'full');
+  if (sand.pile <= EPS) return res(_sr, false, 0, 'empty');
   const taken = Math.min(MACHINE.suckRate * dt, sand.pile, ms.bedMax - m.bed);
   sand.pile -= taken; m.bed += taken;
   burn(m, dt);
-  return { ok: taken > 0, taken };
+  return res(_sr, taken > 0, taken, undefined);
 }
 
 /** Suck finished fuel out of the cauldron's pot into the tank (burns nothing). */
+const _fr = { ok: false, taken: 0, reason: undefined };
 export function suckFuel(m, cauldron, dt, ms) {
-  if (m.fuel >= ms.fuelMax - EPS) return { ok: false, taken: 0, reason: 'full' };
-  if (cauldron.fuel <= EPS) return { ok: false, taken: 0, reason: 'empty' };
+  if (m.fuel >= ms.fuelMax - EPS) return res(_fr, false, 0, 'full');
+  if (cauldron.fuel <= EPS) return res(_fr, false, 0, 'empty');
   const taken = Math.min(MACHINE.fuelRate * dt, cauldron.fuel, ms.fuelMax - m.fuel);
   cauldron.fuel = Math.max(0, cauldron.fuel - taken); m.fuel += taken;
-  return { ok: taken > 0, taken };
+  return res(_fr, taken > 0, taken, undefined);
 }
 
 /** Pour the jerrycan into the tank, up to the tank size; the rest stays in the can. */
@@ -101,67 +104,91 @@ export function finishGrab(m, hf, targetDir, ms, wall = null) {
   return { used };
 }
 
-const _d = new THREE.Vector3(), _h = new THREE.Vector3(), _e = new THREE.Vector3();
+const _d = new THREE.Vector3(), _h = new THREE.Vector3(), _e = new THREE.Vector3(), _th = new THREE.Vector3();
+const _lp = new THREE.Vector3(), _lt = new THREE.Vector3(), _lo = new THREE.Vector3();
+const _dr = { moved: false, reason: undefined }; // the result of driveMachine, reused
+const dres = (moved, reason) => { _dr.moved = moved; _dr.reason = reason; return _dr; };
 /** Great-circle step of `ang` radians from unit `pos` along unit tangent `h`: writes the new position to outP and the carried heading to outH. */
 function arc(pos, h, ang, outP, outH) {
   const c = Math.cos(ang), s = Math.sin(ang);
   outP.copy(pos).multiplyScalar(c).addScaledVector(h, s).normalize();
   outH.copy(h).multiplyScalar(c).addScaledVector(pos, -s);
 }
-/** One driving step: input.moveX turns on the spot (A = left = negative), input.moveZ drives (W forward). Never into water, never into a solid thing;
- *  burns fuel while turning or driving; nothing at all with an empty tank. */
+const RIM_POINTS = 8;
+/** How many of the machine circle's points (the centre and 8 round the rim at `radius`) are under water, for a machine at unit `pos` with unit tangent `heading`. */
+export function wetPoints(pos, heading, radius, hf) {
+  let n = hf.groundHeight(pos) < -MACHINE.maxDepth ? 1 : 0;
+  for (let k = 0; k < RIM_POINTS; k++) {
+    _lt.copy(heading).applyAxisAngle(pos, k * Math.PI * 2 / RIM_POINTS);
+    arc(pos, _lt, radius / R, _lp, _lo);
+    if (hf.groundHeight(_lp) < -MACHINE.maxDepth) n++;
+  }
+  return n;
+}
+/** One driving step: input.moveX turns on the spot (A = left = negative), input.moveZ drives (W forward). Never into water (the whole circle must stay on land,
+ *  unless the move gets it out of the water), never into a solid thing; burns fuel while turning or driving; nothing at all with an empty tank.
+ *  The returned object is reused: read it before the next call. */
 export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
-  if (m.fuel <= 0) return { moved: false, reason: 'nofuel' };
+  if (m.fuel <= 0) return dres(false, 'nofuel');
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0));
-  let used = false;
-  if (mx) { // turn about the local up (right = clockwise from above)
+  let used = false, reason = null;
+  if (mx) { // turn about the local up (right = clockwise from above); a turn that would swing the circle over the sea is undone
+    _th.copy(m.heading);
+    const before = wetPoints(m.pos, m.heading, ms.radius, hf);
     m.heading.applyAxisAngle(m.pos, -mx * (ms.turn || MACHINE.turn) * dt);
     m.heading.addScaledVector(m.pos, -m.heading.dot(m.pos)).normalize();
-    used = true;
+    const after = wetPoints(m.pos, m.heading, ms.radius, hf);
+    if (after > 0 && after > before) { m.heading.copy(_th); reason = 'deep'; } else used = true;
   }
-  let result = { moved: false };
+  let moved = false;
   if (mz) {
     const dist = Math.abs(mz) * (mz > 0 ? MACHINE.speed : MACHINE.reverse) * dt, sgn = mz > 0 ? 1 : -1;
     _h.copy(m.heading).multiplyScalar(sgn);
     arc(m.pos, _h, dist / R, _d, _e); // _d: target centre
-    let reason = null;
-    if (hf.groundHeight(_d) < -MACHINE.maxDepth) reason = 'deep';
-    else {
-      arc(m.pos, _h, (dist + ms.radius) / R, _e, _h); // _e: front edge (_h is free to reuse now)
-      if (hf.groundHeight(_e) < -MACHINE.maxDepth) reason = 'deep';
-    }
-    if (!reason) { // the machine's own entry never blocks itself
+    let why = null;
+    const wet = wetPoints(_d, _e, ms.radius, hf);
+    if (wet > 0 && (wet > wetPoints(m.pos, m.heading, ms.radius, hf) || hf.groundHeight(_d) < -MACHINE.maxDepth)) why = 'deep'; // (stuck with a wet rim: any move that wets nothing more is fine, but never the centre into the sea)
+    if (!why) { // the machine's own entry never blocks itself
       const top = machineObstacle.top; machineObstacle.top = -Infinity;
       const hit = moveBlocked(m.pos, _d, 0, obstacles, ms.radius);
       machineObstacle.top = top;
-      if (hit) reason = 'blocked';
+      if (hit) why = 'blocked';
     }
-    if (reason) result = { moved: false, reason };
+    if (why) reason = why;
     else {
       _h.copy(m.heading).multiplyScalar(sgn);
       arc(m.pos, _h, dist / R, _d, _e);
       m.pos.copy(_d);
       m.heading.copy(sgn > 0 ? _e : _e.negate());
       m.heading.addScaledVector(m.pos, -m.heading.dot(m.pos)).normalize();
-      result = { moved: true }; used = true;
+      moved = true; used = true;
     }
   }
   if (used) burn(m, dt);
-  return result;
+  return dres(moved, moved ? undefined : reason);
 }
 
-const _x = new THREE.Vector3(), _cand = new THREE.Vector3(), _dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-/** Where the player stands after getting out: the first of the door side (the machine's right), the other side, behind - each `ms.radius + 1` m from the centre -
- *  that is walkable and not inside a solid thing; the door side if none is. Returns a unit direction (written to `out`). */
+/** Is the straight walk from `from` to `to` (player-sized, on foot) free of walls and solid things? The machine's own circle never counts. */
+export function clearWalk(from, to, obstacles = OBSTACLES) {
+  const top = machineObstacle.top; machineObstacle.top = -Infinity;
+  const hit = moveBlocked(from, to, 0, obstacles);
+  machineObstacle.top = top;
+  return !hit;
+}
+
+const _x = new THREE.Vector3(), _cand = new THREE.Vector3(), _dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+/** Where the player stands after getting out: the first of the door side (the machine's right), the other side, behind, in front - each `ms.radius + 1` m from the centre -
+ *  that is walkable (not in the sea), not inside a solid thing and reached from the cab without crossing a wall. Returns a unit direction (written to `out`),
+ *  or null when there is no such spot (the caller says "Can't get out here"). */
 export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3()) {
   _x.crossVectors(m.heading, m.pos).normalize(); // forward x up = the right-hand side
   const a = (ms.radius + 1) / R, c = Math.cos(a), s = Math.sin(a);
-  _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate();
-  for (let i = 0; i < 3; i++) {
+  _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate(); _dirs[3].copy(m.heading);
+  for (let i = 0; i < 4; i++) {
     _cand.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[i], s).normalize();
-    if (hf.walkable(_cand) && !blocked(_cand, 0, obstacles)) return out.copy(_cand);
+    if (hf.walkable(_cand) && !blocked(_cand, 0, obstacles) && clearWalk(m.pos, _cand, obstacles)) return out.copy(_cand);
   }
-  return out.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[0], s).normalize();
+  return null;
 }
 
 /** Is a point (the hourglass, the cauldron) within hold-E suck range of the machine? Measured from the machine's edge. */
@@ -175,6 +202,15 @@ export function capReach(m, target, reach, out = new THREE.Vector3()) {
   const a = d / R, c = reach / R, sa = Math.sin(a);
   _cap.copy(target).addScaledVector(m.pos, -Math.cos(a)).divideScalar(sa); // unit tangent at pos towards the target
   return out.copy(m.pos).multiplyScalar(Math.cos(c)).addScaledVector(_cap, Math.sin(c)).normalize();
+}
+
+const _ca = new THREE.Vector3();
+/** Where the crane aims from the cab: the view ray from the eye meets the ground (marched far enough to matter for the machine's reach, at any eye height), then the
+ *  point is pulled back to `ms.reach` from the machine's centre. Looking level or up (no ground hit) aims at `reach` along the view's ground direction. Writes to `out`. */
+export function cabAim(m, eyePos, viewDir, hf, ms, out = new THREE.Vector3()) {
+  const eyeH = Math.max(1, eyePos.length() - R);
+  throwTarget(eyePos, viewDir, hf, _ca, ms.reach + eyeH * 3);
+  return capReach(m, _ca, ms.reach, out);
 }
 
 /** E in a suck range: a hold of `hold` seconds sucks, a shorter press that ends is a tap (get out). `st` = { t, wait }; `wait` swallows the press that got you in.

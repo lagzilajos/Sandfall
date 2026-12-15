@@ -40,10 +40,10 @@ export function putBack(sand, playerPos, key = 'carried') {
 const _p = new THREE.Vector3(), _up = new THREE.Vector3(), _h = new THREE.Vector3();
 
 /** Where thrown sand lands: first point where the view ray meets ground/sea within range, else max range ahead. */
-export function throwTarget(eyePos, viewDir, heightfield, out = null) {
+export function throwTarget(eyePos, viewDir, heightfield, out = null, range = THROW_RANGE) {
   const v = (out ? _tv.copy(viewDir) : viewDir.clone()).normalize();
   const ret = (p) => (out ? out.copy(p) : p.clone());
-  for (let t = 0.25; t <= THROW_RANGE; t += 0.25) {
+  for (let t = 0.25; t <= range; t += 0.25) {
     _p.copy(eyePos).addScaledVector(v, t);
     const surface = R + Math.max(0, heightfield.groundHeight(_p));
     if (_p.length() <= surface) {
@@ -61,7 +61,7 @@ export function throwTarget(eyePos, viewDir, heightfield, out = null) {
   _h.copy(v).addScaledVector(_up, -v.dot(_up));
   if (_h.lengthSq() < 1e-6) return ret(_up);
   _h.normalize();
-  return ret(_p.copy(eyePos).addScaledVector(_h, THROW_RANGE).normalize());
+  return ret(_p.copy(eyePos).addScaledVector(_h, range).normalize());
 }
 
 /** Throw up to `amount` at targetDir, spread over `radius`. Sand that can't land stays in hand. */

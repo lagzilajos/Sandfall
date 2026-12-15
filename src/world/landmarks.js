@@ -76,8 +76,8 @@ export const SHELF_DIR = hutPoint(...HUT_INSIDE.shelf.stand);
 export const HANGAR_SPOT = [27, HUT_SPOT[1] + Math.PI];
 export const HANGAR_DIR = dirFromPole(...HANGAR_SPOT);
 /** The hangar, in its own frame like the hut (origin at its centre on the ground, +z the front with the door, outer faces at x = ±hw, z = ±hd).
- *  The door is `doorHalf * 2` wide (8.4 m: room for the later giant machine). */
-export const HANGAR = { hw: 7, hd: 6, t: 0.25, wallH: 6, doorHalf: 4.2, doorH: 5 };
+ *  The door is `doorHalf * 2` wide (8.4 m wide and 6.8 m high: room for the giant machine, whose top is 6.3 m). */
+export const HANGAR = { hw: 7, hd: 6, t: 0.25, wallH: 7.8, doorHalf: 4.2, doorH: 6.8 };
 const _qh0 = frameQuat(HANGAR_DIR, 0);
 const _htz = new THREE.Vector3(0, 0, 1).applyQuaternion(_qh0), _htx = new THREE.Vector3(1, 0, 0).applyQuaternion(_qh0);
 const _hawayRaw = new THREE.Vector3(0, 1, 0); // away from the pole = minus the direction toward it
