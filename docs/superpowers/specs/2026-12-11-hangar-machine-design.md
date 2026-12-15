@@ -255,3 +255,21 @@ The phase-4 ladders also count toward the machine's look.
 - Every phase passes the project checks: `npx vitest run`, `npx vite build`, `node scripts/perf-check.mjs` → PASS, and Playwright
   screenshots looked at before sign-off.
 - Docs: update the main spec, README (controls) and docs/PROJECT.md as each phase lands.
+
+## Designer changes (2026-12-15): crane bench, crane seat, get in from any side
+
+- **Crane bench in the hangar:** a workbench with a crane arm and an engine on it, standing inside the hangar (its own
+  station, E opens its menu). Four ladders, coins, each with a start step and three bought steps, only sold once you own the
+  machine key:
+  - **Arm reach:** 6 → 9 → 13 → 18 m (2000 / 6000 / 15000). The reach no longer depends on the machine's look.
+  - **Crane speed:** one grab-and-drop 1 → 0.7 → 0.5 → 0.35 s (1500 / 5000 / 12000).
+  - **Engine:** top speed 11 → 13 → 15 → 17 m/s (2000 / 6000 / 15000), reverse scales with it.
+  - **Suction:** 15 → 25 → 40 → 60 sand/s, fuel suction scales with it (1500 / 5000 / 12000).
+  They count toward the machine's look like the bed / grab / tank ladders.
+- **Get in from any side:** `E — get in` works anywhere within about 1.5 m of the machine's circle (not only at the cab door),
+  as long as no wall is between you and the machine.
+- **The crane seat:** the sand comes off the bed only from the crane seat at the back of the machine (the cab no longer
+  aims or clicks). Get out, walk to the back, `E — crane` gets you into the seat. There: **W** pushes the arm out, **S** pulls
+  it in, **A / D** swing it left / right, the ring on the ground shows where the grab hangs (red where the sand can't go or
+  the bed is empty), **left click** drops a grab-load there (the grab dips to the bed, swings back over the ring and opens).
+  `E` gets you out again. The mouse looks around from the seat; the view sits a little above and behind the crane.
