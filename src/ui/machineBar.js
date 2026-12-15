@@ -15,6 +15,8 @@ export function createMachineBar() {
     #machinebar .meter i { display: block; height: 100%; width: 0; }
     #machinebar .bed i { background: #e2c47d; } #machinebar .fuel i { background: #f0a020; }
     #machinebar .fuel.low .val { color: #ff8a70; }
+    #machinebar.shake .cell { animation: mb-shake .3s; }
+    @keyframes mb-shake { 25% { transform: translate(-3px,-4px); } 75% { transform: translate(3px,-4px); } }
   </style>
   <div class="cell bed"><div class="lbl">Bed</div><div class="val"><span class="n">0</span> <small>/ 0</small></div><div class="meter"><i></i></div></div>
   <div class="cell grab"><div class="lbl">Grab</div><div class="val"><span class="n">0</span></div></div>
@@ -27,8 +29,11 @@ export function createMachineBar() {
   const fuelN = fuel.querySelector('.n'), fuelMaxEl = fuel.querySelector('small'), fuelI = fuel.querySelector('i');
   const prev = { bed: -1, bedMax: -1, grab: -1, fuel: -1, fuelMax: -1 };
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  let shakeTimer = 0;
   return {
     el,
+    /** Little shake when a grab or a suck is refused (like the hotbar's). */
+    shake() { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); clearTimeout(shakeTimer); shakeTimer = setTimeout(() => el.classList.remove('shake'), 320); },
     setVisible(on) { el.style.display = on ? 'flex' : 'none'; },
     /** Only touches the page when a shown number changes (called every frame in the cab). */
     update({ bed: b, bedMax: bm, grab, fuel: f, fuelMax: fm }) {

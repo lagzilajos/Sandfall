@@ -155,3 +155,33 @@ test('ensureParked: an owned but unplaced machine is parked (tank filled) once; 
   expect(ensureParked(m, { owned: true, fuelMax: 100 }, new THREE.Vector3(1, 0, 0), heading)).toBe(false);
   expect(m.fuel).toBe(40); expect(m.pos.y).toBeCloseTo(1);
 });
+
+import { inSuckRange, capReach, tapHold } from '../src/game/machine.js';
+import { HOURGLASS_DIR } from '../src/world/landmarks.js';
+
+test('tapHold: a short press is a tap, a long one holds, the entering press is swallowed', () => {
+  const st = { t: 0, wait: false };
+  expect(tapHold(st, true, 0.1)).toBe(null);
+  expect(tapHold(st, false, 0.1)).toBe('tap');
+  expect(tapHold(st, true, 0.2)).toBe(null);
+  expect(tapHold(st, true, 0.1)).toBe('hold');
+  expect(tapHold(st, true, 0.1)).toBe('hold');
+  expect(tapHold(st, false, 0.1)).toBe(null); // a hold's release is not a tap
+  const w = { t: 0, wait: true };
+  expect(tapHold(w, true, 0.5)).toBe(null);
+  expect(tapHold(w, false, 0.1)).toBe(null);
+  expect(tapHold(w, true, 0.3)).toBe('hold');
+});
+
+test('inSuckRange measures from the machine edge; capReach pulls a far target back to the reach', () => {
+  const m = newMachine();
+  const ms = { radius: 2 };
+  m.pos.copy(dirFromPole(MACHINE.range + 2 - 0.5, 0.3));
+  expect(inSuckRange(m, ms, HOURGLASS_DIR)).toBe(true);
+  m.pos.copy(dirFromPole(MACHINE.range + 2 + 0.5, 0.3));
+  expect(inSuckRange(m, ms, HOURGLASS_DIR)).toBe(false);
+  const far = dirFromPole(30, 0.3), near = dirFromPole(MACHINE.range + 2 + 0.5, 0.3 + 0.0);
+  const out = capReach(m, far, 6);
+  expect(groundDistance(m.pos, out)).toBeCloseTo(6, 1);
+  expect(capReach(m, near, 100).distanceTo(near)).toBeLessThan(1e-9);
+});

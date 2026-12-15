@@ -163,3 +163,25 @@ export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vecto
   }
   return out.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[0], s).normalize();
 }
+
+/** Is a point (the hourglass, the cauldron) within hold-E suck range of the machine? Measured from the machine's edge. */
+export function inSuckRange(m, ms, dir) { return groundDistance(m.pos, dir) - ms.radius <= MACHINE.range; }
+
+const _cap = new THREE.Vector3();
+/** Pull a target direction back to at most `reach` metres from the machine's centre (along the ground); writes to `out`. */
+export function capReach(m, target, reach, out = new THREE.Vector3()) {
+  const d = groundDistance(m.pos, target);
+  if (d <= reach || d < 1e-6) return out.copy(target);
+  const a = d / R, c = reach / R, sa = Math.sin(a);
+  _cap.copy(target).addScaledVector(m.pos, -Math.cos(a)).divideScalar(sa); // unit tangent at pos towards the target
+  return out.copy(m.pos).multiplyScalar(Math.cos(c)).addScaledVector(_cap, Math.sin(c)).normalize();
+}
+
+/** E in a suck range: a hold of `hold` seconds sucks, a shorter press that ends is a tap (get out). `st` = { t, wait }; `wait` swallows the press that got you in.
+ *  Returns 'hold' (suck now), 'tap' (released early) or null. */
+export function tapHold(st, held, dt, hold = 0.25) {
+  if (!held) { const was = st.t; st.t = 0; st.wait = false; return was > 0 && was < hold ? 'tap' : null; }
+  if (st.wait) return null;
+  st.t += dt;
+  return st.t >= hold ? 'hold' : null;
+}

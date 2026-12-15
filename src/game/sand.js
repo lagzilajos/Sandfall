@@ -5,6 +5,7 @@ import { inside, onBand, level, distanceToOutline, insideCells } from './wall.js
 
 export const PILE_START = 0;
 const POLE = new THREE.Vector3(0, 1, 0);
+const _tv = new THREE.Vector3(); // throwTarget's view-direction temp (the `out` form allocates nothing)
 
 export function newSandState() { return { pile: PILE_START, carried: 0, sack: 0 }; } // sack: the sand in the sack (only with the sand sack, see upgrades.hasSack); carried: hands / tool
 
@@ -39,8 +40,9 @@ export function putBack(sand, playerPos, key = 'carried') {
 const _p = new THREE.Vector3(), _up = new THREE.Vector3(), _h = new THREE.Vector3();
 
 /** Where thrown sand lands: first point where the view ray meets ground/sea within range, else max range ahead. */
-export function throwTarget(eyePos, viewDir, heightfield) {
-  const v = viewDir.clone().normalize();
+export function throwTarget(eyePos, viewDir, heightfield, out = null) {
+  const v = (out ? _tv.copy(viewDir) : viewDir.clone()).normalize();
+  const ret = (p) => (out ? out.copy(p) : p.clone());
   for (let t = 0.25; t <= THROW_RANGE; t += 0.25) {
     _p.copy(eyePos).addScaledVector(v, t);
     const surface = R + Math.max(0, heightfield.groundHeight(_p));
@@ -52,14 +54,14 @@ export function throwTarget(eyePos, viewDir, heightfield) {
         _p.copy(eyePos).addScaledVector(v, mid);
         if (_p.length() <= R + Math.max(0, heightfield.groundHeight(_p))) hi = mid; else lo = mid;
       }
-      return _p.copy(eyePos).addScaledVector(v, hi).normalize().clone();
+      return ret(_p.copy(eyePos).addScaledVector(v, hi).normalize());
     }
   }
   _up.copy(eyePos).normalize();
   _h.copy(v).addScaledVector(_up, -v.dot(_up));
-  if (_h.lengthSq() < 1e-6) return _up.clone();
+  if (_h.lengthSq() < 1e-6) return ret(_up);
   _h.normalize();
-  return _p.copy(eyePos).addScaledVector(_h, THROW_RANGE).normalize().clone();
+  return ret(_p.copy(eyePos).addScaledVector(_h, THROW_RANGE).normalize());
 }
 
 /** Throw up to `amount` at targetDir, spread over `radius`. Sand that can't land stays in hand. */
