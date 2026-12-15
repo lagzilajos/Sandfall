@@ -20,7 +20,7 @@ Open the address Vite prints (usually http://localhost:5173) and click **Start**
 
 | Key | Action |
 |---|---|
-| **W A S D** | Move (in the big machine's cab: W / S drive forward / back, A / D turn on the spot; it never drives into the sea; it burns fuel while driving; Shift does nothing) |
+| **W A S D** | Move (in the big machine's cab: W / S drive forward / back, A / D steer like a car on wheels (only while rolling), or turn on the spot with tracks; it never drives into the sea; it burns fuel while driving; Shift does nothing) |
 | **Shift** | Run |
 | **Click** (in the cab) | Crane grab: drops up to the grab size from the bed at the ring (about 1 s, 0.1 fuel); the ring turns red where it can't build (deep sea) | 
 | **F** (on foot, next to the parked machine) | Pour the jerrycan into the machine's tank (`F — pour fuel`) |

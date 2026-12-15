@@ -234,7 +234,7 @@ function cabFrame(inp, dt) {
   if (spot) hold = tapHold(_eHold, inp.interactHeld, dt); else { _eHold.t = 0; if (!inp.interactHeld) _eHold.wait = false; }
   if (spot ? hold === 'tap' : inp.interact) { if (leaveCab()) return; }
   const r = hold === 'hold' ? _noDrive : driveMachine(machine, inp, dt, heightfield, ms); // (holding E to suck: the machine stands still, so nothing burns twice)
-  _mvArgs.driving = r.moved ? (inp.moveZ > 0 ? 8 : -8) : (inp.moveX && machine.fuel > 0 ? 4 : 0);
+  _mvArgs.driving = r.moved ? (inp.moveZ > 0 ? 8 : -8) : (inp.moveX && ms.tracks && machine.fuel > 0 ? 4 : 0);
   cabHint = r.reason === 'nofuel' && (inp.moveX || inp.moveZ) ? 'No fuel' : '';
   let suckHint = spot === 'sand' ? 'Hold E — suck sand' : spot === 'fuel' ? 'Hold E — suck fuel' : '';
   sucking = false;

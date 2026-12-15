@@ -143,7 +143,7 @@ added for the other menus). It sells:
   - you can't throw, scoop or use items.
 
 **Driving:**
-- W/S drive and A/D turn on the spot, with a top speed a bit faster than sprinting on foot.
+- W/S drive; A/D steer like a car on wheels (only while rolling, reversing swings the nose the other way) and turn on the spot with tracks, with a top speed a bit faster than sprinting on foot.
 - It drives on land only (designer, 2026-12-13): it stops at the waterline and never drives into the sea, so it can't leave the
   hangar until there is land in front of it.
 - It collides with the island's solid things. It can't enter the hut; it can enter its own hangar.

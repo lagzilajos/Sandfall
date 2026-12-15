@@ -138,10 +138,12 @@ export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
   if (m.fuel <= 0) return dres(false, 'nofuel');
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0));
   let used = false, reason = null;
-  if (mx) { // turn about the local up (right = clockwise from above); a turn that would swing the circle over the sea is undone
-    _th.copy(m.heading);
+  // tracks turn on the spot; wheels steer like a car: only while rolling, and backing up swings the nose the other way
+  const steer = ms.tracks ? mx : mx * mz;
+  _th.copy(m.heading);
+  if (steer) { // turn about the local up (right = clockwise from above); a turn that would swing the circle over the sea is undone
     const before = wetPoints(m.pos, m.heading, ms.radius, hf);
-    m.heading.applyAxisAngle(m.pos, -mx * (ms.turn || MACHINE.turn) * dt);
+    m.heading.applyAxisAngle(m.pos, -steer * (ms.turn || MACHINE.turn) * dt);
     m.heading.addScaledVector(m.pos, -m.heading.dot(m.pos)).normalize();
     const after = wetPoints(m.pos, m.heading, ms.radius, hf);
     if (after > 0 && after > before) { m.heading.copy(_th); reason = 'deep'; } else used = true;
@@ -160,7 +162,7 @@ export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
       machineObstacle.top = top;
       if (hit) why = 'blocked';
     }
-    if (why) reason = why;
+    if (why) { reason = why; if (!ms.tracks) m.heading.copy(_th); } // a car that can't roll doesn't turn either
     else {
       _h.copy(m.heading).multiplyScalar(sgn);
       arc(m.pos, _h, dist / R, _d, _e);

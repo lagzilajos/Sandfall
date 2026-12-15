@@ -35,18 +35,32 @@ test('with tracks, 1 s of A turns 1.9 rad', () => {
   run(m, { moveX: -1, moveZ: 0 }, 1, flat(), { radius: 1.5, reach: 6, turn: 1.9, tracks: true });
   expect(h.angleTo(m.heading)).toBeCloseTo(1.9, 3);
 });
-test('A turns left 1.4 rad in a second without moving; D turns right', () => {
+test('with tracks, A turns left on the spot; D turns right', () => {
+  const T = { radius: 1.5, reach: 6, turn: 1.4, tracks: true };
   const m = mk(north(), new THREE.Vector3(0, 0, 1));
   const p = m.pos.clone(), h = m.heading.clone();
-  run(m, { moveX: -1, moveZ: 0 }, 1, flat(), ms(1.5));
+  run(m, { moveX: -1, moveZ: 0 }, 1, flat(), T);
   expect(m.pos.distanceTo(p)).toBeLessThan(1e-9);
   expect(h.angleTo(m.heading)).toBeCloseTo(1.4, 3);
   const left = new THREE.Vector3().crossVectors(m.pos, h); // up x forward = left
   expect(m.heading.dot(left)).toBeGreaterThan(0);
   expect(m.fuel).toBeLessThan(10);
   const r = mk(north(), new THREE.Vector3(0, 0, 1));
-  run(r, { moveX: 1, moveZ: 0 }, 0.5, flat(), ms(1.5));
+  run(r, { moveX: 1, moveZ: 0 }, 0.5, flat(), T);
   expect(r.heading.dot(new THREE.Vector3().crossVectors(r.pos, new THREE.Vector3(0, 0, 1)))).toBeLessThan(0);
+});
+test('on wheels it steers like a car: no turning on the spot, W+A curves left, S+A backs round to the right', () => {
+  const m = mk(north(), new THREE.Vector3(0, 0, 1)), h = m.heading.clone();
+  run(m, { moveX: -1, moveZ: 0 }, 1, flat(), ms(1.5));
+  expect(h.angleTo(m.heading)).toBeLessThan(1e-9); // standing still: the wheels don't turn it
+  expect(m.fuel).toBe(10); // and nothing is burned
+  const f = mk(north(), new THREE.Vector3(0, 0, 1)), hf0 = f.heading.clone(), p0 = f.pos.clone();
+  run(f, { moveX: -1, moveZ: 1 }, 0.5, flat(), ms(1.5));
+  expect(f.pos.distanceTo(p0)).toBeGreaterThan(0);
+  expect(f.heading.dot(new THREE.Vector3().crossVectors(f.pos, hf0))).toBeGreaterThan(0); // nose swung left
+  const b = mk(north(), new THREE.Vector3(0, 0, 1)), hb0 = b.heading.clone();
+  run(b, { moveX: -1, moveZ: -1 }, 0.5, flat(), ms(1.5));
+  expect(b.heading.dot(new THREE.Vector3().crossVectors(b.pos, hb0))).toBeLessThan(0); // backing with A: the nose swings right, like a car
 });
 test('no fuel: nothing moves', () => {
   const m = mk(north(), new THREE.Vector3(0, 0, 1), 0);
@@ -153,7 +167,7 @@ test('a turn that swings the circle over the sea is undone', () => {
   const a = (22.5 * Math.PI) / 180, cx = 1.5 * Math.sin(a), cz = 1.5 * Math.cos(a); // a small pool between the 0 and 45 degree rim points
   const hf = { groundHeight: (d) => (Math.hypot(mx_(d) - cx, mz_(d) - cz) < 0.2 ? -1 : 0.5) };
   expect(wetPoints(m.pos, m.heading, 1.5, hf)).toBe(0);
-  const last = run(m, { moveX: 1, moveZ: 0 }, 0.5, hf, ms(1.5));
+  const last = run(m, { moveX: 1, moveZ: 0 }, 0.5, hf, { ...ms(1.5), tracks: true });
   expect(last.reason).toBe('deep');
   expect(wetPoints(m.pos, m.heading, 1.5, hf)).toBe(0);
   expect(h0.angleTo(m.heading)).toBeLessThan(a);
