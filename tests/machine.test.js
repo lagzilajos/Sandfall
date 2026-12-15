@@ -166,21 +166,21 @@ test('exitSpot: giant look parked against the hangar side wall from inside -> yo
   }
 });
 
-import { craneTarget, steerCrane, postDir, entryKind, modelGround } from '../src/game/machine.js';
+import { craneTarget, steerCrane, postDir, entryKind, modelGround, forwardOf } from '../src/game/machine.js';
 import { machineStats } from '../src/game/upgrades.js';
 const msFor = (levels = {}) => machineStats({ levels: { machine: 1, ...levels } });
 const hdgWorld = (m) => m.heading.clone();
 test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane speed)', () => {
   const ms = msFor(), m = newMachine();
-  expect(m.crane).toEqual({ yaw: 0, ext: 3 });
+  expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
   steerCrane(m, { moveZ: 1 }, 0.5, ms); expect(m.crane.ext).toBeCloseTo(3 + 4 * 0.5);
   steerCrane(m, { moveZ: -1 }, 0.25, ms); expect(m.crane.ext).toBeCloseTo(5 - 1);
   steerCrane(m, { moveX: -1 }, 0.5, ms); expect(m.crane.yaw).toBeCloseTo(0.6); // A swings left (positive yaw)
   steerCrane(m, { moveX: 1 }, 1, ms); expect(m.crane.yaw).toBeCloseTo(0.6 - 1.2); // D swings right
   for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: 1, moveX: 1 }, 0.1, ms);
-  expect(m.crane.ext).toBe(ms.reach); expect(m.crane.yaw).toBeCloseTo(-2.6);
+  expect(m.crane.ext).toBe(ms.reach); expect(m.crane.yaw).toBeCloseTo(-1.6);
   for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: -1, moveX: -1 }, 0.1, ms);
-  expect(m.crane.ext).toBe(1.5); expect(m.crane.yaw).toBeCloseTo(2.6);
+  expect(m.crane.ext).toBe(1.5); expect(m.crane.yaw).toBeCloseTo(1.6);
   // faster crane: 1 / 0.5 s = x2
   const fast = msFor({ mspeed: 2 }), m2 = newMachine();
   expect(fast.grabTime).toBe(0.5);
@@ -190,7 +190,7 @@ test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane s
 test('crane: W / S / A / D are ignored while a grab runs', () => {
   const ms = msFor(), m = newMachine(); m.grabT = 0.5;
   expect(steerCrane(m, { moveZ: 1, moveX: 1 }, 1, ms)).toBe(false);
-  expect(m.crane).toEqual({ yaw: 0, ext: 3 });
+  expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
 });
 test('craneTarget: ext metres from the post straight back, turned by yaw (A = to the operator left = the machine right)', () => {
   const ms = msFor(), m = parkedAt();
@@ -218,27 +218,67 @@ test('crane: the reach is measured from the post, so the arm at full extension i
 test('crane: saved and loaded, clamped on load, default for old saves', () => {
   const ms = msFor(), m = parkedAt(); m.crane.yaw = -1.1; m.crane.ext = 4.5; m.fuel = 5;
   const back = machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms);
-  expect(back.crane).toEqual({ yaw: -1.1, ext: 4.5 });
+  expect(back.crane).toEqual({ yaw: -1.1, ext: 4.5, lift: 0.3 });
+  m.crane.lift = 0.85; expect(machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms).crane.lift).toBeCloseTo(0.85);
   const wild = machineToSave(m); wild.crane = { yaw: 9, ext: 99 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 2.6, ext: ms.reach });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 1.6, ext: ms.reach, lift: 0.3 });
+  wild.crane = { yaw: 0, ext: 3, lift: 7 }; expect(machineFromSave(wild, ms).crane.lift).toBe(1);
+  wild.crane = { yaw: 0, ext: 3, lift: -2 }; expect(machineFromSave(wild, ms).crane.lift).toBe(0);
+  wild.crane = { yaw: 0, ext: 3, lift: 'x' }; expect(machineFromSave(wild, ms).crane.lift).toBe(0.3);
   wild.crane = { yaw: -9, ext: -1 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -2.6, ext: 1.5 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -1.6, ext: 1.5, lift: 0.3 });
   wild.crane = { yaw: 'x', ext: NaN };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
   delete wild.crane;
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
 });
-test('entryKind: the seat at the back, the cab elsewhere, the closer one where both apply, never through a wall or without the key', () => {
+test('entryKind: the seat at the back, the cab only from the front and alongside the cab, the closer one where both apply, never through a wall or without the key', () => {
   const ms = msFor(), m = parkedAt(), spot = modelGround(m, ms.spot.x, ms.spot.z, new THREE.Vector3());
   const at = (x, z) => modelGround(m, x, z, new THREE.Vector3());
   expect(entryKind(spot, m, ms, spot, [])).toBe('crane');
   expect(entryKind(at(ms.spot.x, ms.spot.z - 1.4), m, ms, spot, [])).toBe('crane'); // 1.4 m behind the spot, still closer to it than to the circle
+  expect(entryKind(at(0, ms.post.z), m, ms, spot, [])).toBe('crane'); // right behind the bed, within the circle's range: the seat, never the cab
+  expect(entryKind(at(0, -ms.radius + 0.1), m, ms, spot, [])).toBe('crane'); // on the circle's rear edge
   expect(entryKind(at(0, 0), m, ms, spot, [])).toBe('cab');
-  expect(entryKind(at(ms.radius + 1, 0.5), m, ms, spot, [])).toBe('cab'); // beside the machine
+  expect(entryKind(at(0, ms.radius + 1), m, ms, spot, [])).toBe('cab'); // in front
+  expect(entryKind(at(ms.radius + 1, ms.cabRear + 0.5), m, ms, spot, [])).toBe('cab'); // beside the cab
+  expect(entryKind(at(-(ms.radius + 1), ms.cabRear + 0.2), m, ms, spot, [])).toBe('cab'); // beside the cab on the door side
+  expect(entryKind(at(ms.radius + 1, ms.cabRear - 0.2), m, ms, spot, [])).toBe('cab'); // the 0.3 m slack behind the cab's rear wall
+  expect(entryKind(at(ms.radius + 1, ms.cabRear - 0.6), m, ms, spot, [])).toBe(null); // beside the bed: nothing (the spot is far)
+  expect(entryKind(at(-(ms.radius + 1), -1), m, ms, spot, [])).toBe(null); // beside the bed on the door side too
   expect(entryKind(at(ms.radius + 4, 0), m, ms, spot, [])).toBe(null);
-  expect(entryKind(at(-(ms.radius + 1), -1.5), m, ms, spot, [])).toBe('cab'); // behind-right but far from the seat spot: the cab
+  expect(entryKind(at(ms.spot.x + 1.2, ms.spot.z + 0.8), m, ms, spot, [])).toBe('crane'); // beside the rear deck, within the seat range: the seat
   expect(entryKind(spot, m, { ...ms, owned: false }, spot, [])).toBe(null);
   expect(entryKind(spot, { ...m, placed: false }, ms, spot, [])).toBe(null);
+  expect(forwardOf(at(1, 2.5), m)).toBeCloseTo(2.5, 2); expect(forwardOf(at(-3, -4), m)).toBeCloseTo(-4, 2);
+});
+test('the crane post stands behind the bed on the rear deck at the right rear corner, the seat beside it, the spot behind', () => {
+  const k = [1, 1.47, 2.13];
+  MACHINE.looks.forEach((l, i) => {
+    expect(l.post.x).toBeLessThan(-0.3); expect(l.post.z).toBeLessThan(l.cabRear - 1); // right of the middle, far behind the cab
+    expect(l.spot.x).toBeGreaterThan(l.post.x + 0.5 * k[i]); expect(l.spot.z).toBeLessThan(l.post.z - 0.5 * k[i]); // the seat's spot lies beside the post and behind it
+  });
+});
+test('craneTarget from the new post: straight back at yaw 0, ext metres behind the rear deck for every look', () => {
+  for (let look = 0; look < 3; look++) {
+    const ms = { ...msFor(), ...MACHINE.looks[look] }, m = parkedAt(); m.crane.yaw = 0; m.crane.ext = 6;
+    const out = craneTarget(m, ms, new THREE.Vector3()), f = forwardOf(out, m), post = postDir(m, ms, new THREE.Vector3());
+    expect(f).toBeCloseTo(ms.post.z - 6, 1); expect(groundDistance(m.pos, post)).toBeCloseTo(Math.hypot(ms.post.x, ms.post.z), 1);
+    expect(groundDistance(post, out)).toBeCloseTo(6, 1);
+  }
+});
+test('crane lift: Space raises, Shift lowers at 0.5 per second (scaled by the crane speed), clamped 0..1, ignored during a grab', () => {
+  const ms = msFor(), m = newMachine();
+  expect(m.crane.lift).toBe(0.3);
+  expect(steerCrane(m, { jump: true }, 0.2, ms)).toBe(true); expect(m.crane.lift).toBeCloseTo(0.4);
+  steerCrane(m, { sprint: true }, 0.4, ms); expect(m.crane.lift).toBeCloseTo(0.2);
+  steerCrane(m, { jump: true, sprint: true }, 1, ms); expect(m.crane.lift).toBeCloseTo(0.2); // both: nothing
+  for (let i = 0; i < 50; i++) steerCrane(m, { jump: true }, 0.1, ms);
+  expect(m.crane.lift).toBe(1); expect(steerCrane(m, { jump: true }, 0.1, ms)).toBe(false);
+  for (let i = 0; i < 50; i++) steerCrane(m, { sprint: true }, 0.1, ms);
+  expect(m.crane.lift).toBe(0);
+  const fast = { ...ms, grabTime: 0.5 }; steerCrane(m, { jump: true }, 0.2, fast); expect(m.crane.lift).toBeCloseTo(0.2); // x2
+  m.grabT = 0.5; expect(steerCrane(m, { jump: true }, 1, ms)).toBe(false); expect(m.crane.lift).toBeCloseTo(0.2);
 });
 test('ensureParked: an owned but unplaced machine is parked (tank filled) once; unowned or placed ones are left alone', () => {
   const m = newMachine(), heading = new THREE.Vector3(0, 0, 1);

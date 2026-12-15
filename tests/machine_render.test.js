@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { grabPhase, tarpPose, TARP_SECONDS } from '../src/render/machine.js';
+import { grabPhase, tarpPose, TARP_SECONDS, boomRise, LOOKS } from '../src/render/machine.js';
 import { createTarp, curtainGeometry } from '../src/render/tarp.js';
+import { MACHINE } from '../src/config.js';
 import { TARPFRAME, HANGAR } from '../src/world/landmarks.js';
 
 describe('grabPhase', () => {
@@ -71,7 +72,35 @@ describe('the tarp rig', () => {
 
 describe('the tarp frame', () => {
   it('clears the small look all round by 0.3 m and the giant look from above (below the vault)', () => {
-    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.25).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
+    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.3).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
     expect(TARPFRAME.bottom).toBeGreaterThanOrEqual(6.3 + 0.5); expect(TARPFRAME.bottom + TARPFRAME.beam).toBeLessThan(HANGAR.wallH + 2.4);
+  });
+});
+
+describe('the crane lift', () => {
+  it('lift raises the tip, never below the turret and never above the cap', () => {
+    for (const s of [0.9, 1.25, 1.8]) for (const d of [1.5, 3, 9, 18]) {
+      let prev = -1;
+      for (let i = 0; i <= 10; i++) { const r = boomRise(d, i / 10, s); expect(r).toBeGreaterThanOrEqual(prev - 1e-9); expect(r).toBeGreaterThan(0); expect(r).toBeLessThanOrEqual(MACHINE.craneRise * s + 1e-9); prev = r; }
+      expect(boomRise(d, 1, s)).toBeGreaterThanOrEqual(boomRise(d, 0, s));
+    }
+    expect(boomRise(3, -5, 1)).toBe(boomRise(3, 0, 1)); expect(boomRise(3, 9, 1)).toBe(boomRise(3, 1, 1)); // clamped
+    expect(boomRise(3, 1, 1)).toBeGreaterThan(boomRise(3, 0, 1) + 1); // a visible difference at the default ext
+  });
+  it('the tip stays well above the cab roof and the bed even with the arm flat and short', () => {
+    LOOKS.forEach((o) => expect(o.crane.py + boomRise(MACHINE.craneExtMin, 0, o.crane.s)).toBeGreaterThan(o.cab.y1 + 0.2));
+  });
+});
+
+describe('the rear deck', () => {
+  it('post and seat sit on the rear deck behind the bed, the post clear of the bed (rim included), the seat beside it, both inside the deck', () => {
+    LOOKS.forEach((o) => {
+      const k = o.k, s = o.crane.s, t = o.seat;
+      expect(o.crane.z + 0.26 * s).toBeLessThan(o.bed.z0 - 0.05 - 0.05); // the column's front edge clears the rim (which reaches 5 cm past the bed's end) by 5 cm
+      expect(o.crane.z - 0.26 * s).toBeGreaterThan(t.z0); expect(o.crane.x - 0.26 * s).toBeGreaterThan(-t.hw); expect(o.crane.x).toBeLessThan(-0.3 * k);
+      expect(t.px - 0.25 * k).toBeGreaterThan(o.crane.x + 0.26 * s + 0.1); expect(t.px + 0.25 * k).toBeLessThan(t.hw); // beside the post, on the deck
+      expect(t.zs - 0.23 * k).toBeGreaterThan(t.z0); expect(t.zs + 0.21 * k).toBeLessThan(o.bed.z0 - 0.05); // the seat's cushion and backrest on the deck, behind the rim
+      expect(o.spot.z).toBeLessThan(t.z0 - 0.3 * k); expect(o.cab.z0).toBe(MACHINE.looks[LOOKS.indexOf(o)].cabRear);
+    });
   });
 });

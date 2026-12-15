@@ -20,6 +20,13 @@ export function grabPhase(t) {
   return { swing: ease((t - 0.3) / 0.45), open, toTarget: t >= 0.5 };
 }
 
+/** The boom tip's height above the turret's axis for a tip `d` metres out (horizontally) at `lift` 0..1 (0 = fairly low, 1 = steep up) on a crane of size `s`: the boom pitch comes from the lift, but the tip never
+ *  rises above `craneRise * s` (a long reach at full lift just flattens the boom) and never sinks below the turret. Pure. */
+export function boomRise(d, lift, s) {
+  const [p0, p1] = MACHINE.craneLiftPitch, l = clamp01(lift);
+  return Math.max(0, Math.min(d * Math.tan(lerp(p0, p1, l)), MACHINE.craneRise * s));
+}
+
 export { tarpPose, TARP_SECONDS } from './tarp.js'; // (the tarp is a curtain box under the hangar roof, built with the hangar and driven from here: see render/tarp.js)
 
 const K = { paint: '#ffc93a', paint2: '#f0a028', dark: '#2a2c30', tyre: '#232427', grey: '#6d727a', steel: '#9aa1a8', red: '#c7352b', red2: '#9f2a22', light: '#fff0b0', sand: '#e3c88a', hose: '#3a3d42', floor: '#4a4d52' };
@@ -39,13 +46,15 @@ export const LOOKS = [
 // Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
 // socket sits on the bed's left wall above the wheel arches.
 LOOKS.forEach((o, i) => {
+  o.cab.z0 = MACHINE.looks[i].cabRear; // (the cab's rear wall: game/machine.js entryKind reads it too)
   o.crane.x = MACHINE.looks[i].post.x; o.crane.z = MACHINE.looks[i].post.z; o.spot = MACHINE.looks[i].spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
   const bw = o.hw - 0.05;
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
   o.hose.x = -(bw + 0.39 * o.k); o.hose.y = 2 * o.wheels.r + 0.22 * o.k;
-  // the crane seat: a platform on the rear (its front end tucked into the chassis frame and the bumper), a step below its back end, the seat on a post, facing backwards
-  const k = o.k, pEnd = o.spot.z + 0.6 * k, pTop = o.deck - 0.03 * k, cTop = pTop + 0.45 * k;
-  o.seat = { px: o.spot.x, pw: 0.7 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs: pEnd + 0.33 * k, cTop, eyeY: cTop + 0.75 * k };
+  // the rear deck behind the bed: a slab across the machine (its front end tucked under the bed floor, into the chassis frame and the bumper) carrying the crane post at its right rear corner
+  // and, beside it, the crane seat on a post facing backwards (level with the post); a step below its back end
+  const k = o.k, pEnd = o.spot.z + 0.6 * k, pTop = o.deck + 0.04 * k, cTop = pTop + 0.45 * k;
+  o.seat = { px: o.spot.x, hw: bw - 0.1 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs: o.crane.z, cTop, eyeY: cTop + 0.75 * k };
 });
 
 export function createMachineView(scene, heightfield, tarpRig = null) {
@@ -126,15 +135,15 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     }
     // the crane seat on the rear: a platform slab (front end inside the frame and bumper), a step under its back end on two posts, a seat on a post with a backrest (the operator faces backwards)
     { const t = o.seat, pc = (t.z0 + t.z1) / 2, st = o.deck * 0.45;
-      B.box(t.pw, t.yt - t.yb, t.z1 - t.z0, K.paint2, t.px, (t.yt + t.yb) / 2, pc);
+      B.box(2 * t.hw, t.yt - t.yb, t.z1 - t.z0, K.paint2, 0, (t.yt + t.yb) / 2, pc); // the rear deck (its top is 4 cm above the deck level, sunk into the bed floor under the bed)
       B.box(0.5 * k, 0.06 * k, 0.45 * k, K.steel, t.px, st - 0.03 * k, t.z0 + 0.15 * k - 0.225 * k); // the step: plate from 0.3 k behind the platform's end to 0.15 k under it
       for (const sx of [-1, 1]) B.box(0.06 * k, t.yb + 0.08 * k - (st - 0.045 * k), 0.06 * k, K.dark, t.px + sx * 0.2 * k, ((t.yb + 0.08 * k) + (st - 0.045 * k)) / 2, t.z0 + 0.08 * k);
       B.cyl(0.07 * k, 0.07 * k, t.cTop - 0.1 * k - (t.yt - 0.03 * k) + 0.03 * k, 8, K.grey, t.px, ((t.cTop - 0.1 * k + 0.03 * k) + (t.yt - 0.03 * k)) / 2, t.zs);
       B.box(0.5 * k, 0.1 * k, 0.46 * k, K.dark, t.px, t.cTop - 0.05 * k, t.zs); // cushion
       B.box(0.46 * k, 0.6 * k, 0.08 * k, K.red, t.px, t.cTop - 0.05 * k + 0.3 * k, t.zs + 0.17 * k); // backrest (behind the cushion's back edge, sunk into it)
     }
-    // crane column (stands on the bed floor, ends under the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
-    const colY0 = o.deck + fl, colH = cr.py - 0.25 * s - colY0;
+    // crane column (stands on the rear deck at the right rear corner, behind the bed; its foot is sunk into the deck, its top into the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
+    const colY0 = o.seat.yt - 0.04 * k, colY1 = cr.py - 0.25 * s + 0.05 * s, colH = colY1 - colY0;
     B.cyl(0.2 * s, 0.26 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
     const ho = o.hose;
     B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, -(bw + 0.15 * k), ho.y, ho.z, 0, 0, Math.PI / 2);
@@ -150,14 +159,15 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     yaw.add(new Batch().box(0.55 * s, 0.5 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.67 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2).mesh(MAT));
     const boom = new THREE.Group(); yaw.add(boom);
     const outer = new THREE.Mesh(beam(0.32 * s, 0.32 * s, K.red), MAT), inner = new THREE.Mesh(beam(0.2 * s, 0.2 * s, K.paint), MAT); boom.add(outer, inner);
-    const tip = new THREE.Group(); boom.add(tip);
-    const drop = 0.9 * s;
-    tip.add(new Batch().cyl(0.025 * s, 0.025 * s, drop * 0.55 - 0.05 * s, 5, K.dark, 0, -(drop * 0.55 - 0.05 * s) / 2, 0).box(0.34 * s, 0.1 * s, 0.22 * s, K.grey, 0, -drop * 0.55, 0).mesh(MAT));
+    const tip = new THREE.Group(); boom.add(tip); // hangs level at the boom's end
+    const cable = new THREE.Mesh(new Batch().cyl(0.025 * s, 0.025 * s, 1, 5, K.dark, 0, -0.5, 0).mesh(MAT).geometry, MAT); tip.add(cable); // a unit-long cable, scaled to the drop
+    const hook = new THREE.Group(); tip.add(hook); // block, jaws and load, hung at the cable's end (y = -the cable's length)
+    hook.add(new Batch().box(0.34 * s, 0.1 * s, 0.22 * s, K.grey, 0, 0, 0).mesh(MAT));
     const jawGeo = new Batch().box(0.09 * s, 0.45 * s, 0.26 * s, K.steel, 0, -0.225 * s, 0).box(0.14 * s, 0.1 * s, 0.26 * s, K.grey, -0.02 * s, -0.5 * s, 0).mesh(MAT).geometry;
     const jawGeoR = jawGeo.clone().scale(-1, 1, 1); // the right jaw's tooth points inward too
     const jawL = new THREE.Mesh(jawGeo, MAT), jawR = new THREE.Mesh(jawGeoR, MAT);
-    jawL.position.set(-0.15 * s, -drop * 0.55 - 0.06 * s, 0); jawR.position.set(0.15 * s, -drop * 0.55 - 0.06 * s, 0); tip.add(jawL, jawR);
-    const load = new THREE.Mesh(heapGeo, heapMat); load.scale.set(0.22 * s, 0.2 * s, 0.14 * s); load.position.y = -drop * 0.55 - 0.28 * s; load.visible = false; tip.add(load);
+    jawL.position.set(-0.15 * s, -0.06 * s, 0); jawR.position.set(0.15 * s, -0.06 * s, 0); hook.add(jawL, jawR);
+    const load = new THREE.Mesh(heapGeo, heapMat); load.scale.set(0.22 * s, 0.2 * s, 0.14 * s); load.position.y = -0.28 * s; load.visible = false; hook.add(load);
 
     // the side hose: a yaw group on the left side, a pitch group, a unit-long tube scaled to the length and a nozzle at its end
     const hyaw = new THREE.Group(); hyaw.position.set(ho.x, ho.y, ho.z); root.add(hyaw);
@@ -165,8 +175,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, jawL, jawR, load, drop, s, hyaw, hpitch, tube, nozzle,
-      hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, lift: 1.3 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
+    return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, hyaw, hpitch, tube, nozzle,
+      hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
   const tarp = tarpRig || { setCovered() {}, tick() {}, shown: () => false, solid: () => false };
@@ -176,22 +186,25 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   // persistent animation state (no allocation in update)
   let swing = 0, open = 0.15, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
   const tgtLocal = new THREE.Vector3(), hoseLocal = new THREE.Vector3(), hoseWorldUp = new THREE.Vector3();
-  const sw = { x: 0, y: 0, z: 0 };
+  let liftNow = MACHINE.craneLift;
 
   function toLocal(w, out) { return out.copy(w).sub(group.position).applyQuaternion(_qInv); }
 
   function pose(L) {
-    const cr = LOOKS[look].crane, py = cr.py, cx = cr.x, cz = cr.z;
-    // the tip's position: from over the bed to over the target
-    const bp = L.bedPt;
-    sw.x = lerp(bp.x, tgtLocal.x, swing); sw.z = lerp(bp.z, tgtLocal.z, swing);
-    sw.y = lerp(bp.y, tgtLocal.y, swing) + L.drop + Math.sin(Math.PI * swing) * L.lift;
-    const dx = sw.x - cx, dz = sw.z - cz, d = Math.hypot(dx, dz), dy = sw.y - py;
-    const yaw = d < 1e-3 ? L.yaw.rotation.y : Math.atan2(dx, dz);
-    const len = Math.max(L.minLen, Math.hypot(d, dy)), pitch = Math.atan2(dy, Math.max(d, 1e-3));
+    // The tip: swings (in polar coordinates round the post) from over the bed to over the ring; at the ring it sits `boomRise(ext, lift)` above the turret, straight above the ring, so the boom's pitch comes
+    // from the lift and the cable just gets longer or shorter; the jaws hang just above the ground over the ring (or down into the bed at swing 0). The boom reaches the tip, its two bars telescoping.
+    const cr = LOOKS[look].crane, py = cr.py, cx = cr.x, cz = cr.z, s = L.s, bp = L.bedPt, arc = Math.sin(Math.PI * swing) * L.bump;
+    const bdx = bp.x - cx, bdz = bp.z - cz, tdx = tgtLocal.x - cx, tdz = tgtLocal.z - cz;
+    const ba = Math.atan2(bdx, bdz), ta = Math.atan2(tdx, tdz), bd = Math.hypot(bdx, bdz), td = Math.hypot(tdx, tdz);
+    const yaw = ba + angDiff(ba, ta) * swing, d = lerp(bd, td, swing);
+    const rise = lerp(0.15 * s, boomRise(td, liftNow, s), swing) + arc; // (over the bed the boom is nearly level)
+    const len = Math.max(L.minLen, Math.hypot(d, rise)), pitch = Math.atan2(rise, Math.max(d, 1e-3));
     L.yaw.rotation.y = yaw; L.boom.rotation.x = -pitch;
-    L.outer.scale.z = len * 0.62; L.inner.scale.z = len * 0.98;
+    L.outer.scale.z = len * 0.62; L.inner.scale.z = len + 0.05 * s; // (the inner bar reaches past the tip: the cable hangs from inside it)
     L.tip.position.z = len; L.tip.rotation.x = pitch;
+    const jawsY = lerp(bp.y, tgtLocal.y + 0.1, swing) + arc + L.hang; // where the hook block hangs (model frame): the jaws' tips just above the ground / the heap
+    const cl = Math.max(0.25 * s, py + rise - jawsY);
+    L.cable.scale.y = cl; L.hook.position.y = -cl;
     const a = 0.95 * open; L.jawL.rotation.z = -a; L.jawR.rotation.z = a;
   }
 
@@ -234,6 +247,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       // crane: idle, the arm hangs over the ring (crane.at, or crane.yaw / ext) unless the tarp is on (then it stays folded over the bed); a grab dips to the bed, swings back over the target and opens
       const ringed = !!crane && !tarp.shown();
       if (ringed) {
+        if (Number.isFinite(crane.lift)) liftNow = clamp01(crane.lift);
         if (crane.at) toLocal(crane.at, tgtLocal);
         else { const po = LOOKS[look].crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
       }

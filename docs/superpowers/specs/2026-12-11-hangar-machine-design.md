@@ -286,3 +286,21 @@ The phase-4 ladders also count toward the machine's look.
   machine bar. The boom follows `crane` live (and stays folded over the bed under the tarp). The seat's eye is above and behind the crane; the
   mouse looks around relative to the machine, the hands are hidden, the machine bar shows. `E` gets you out (the back side first).
   The cab only drives and sucks (hold E); its aim ring and click-to-grab are gone.
+- **Crane post at the rear, boom lift, cab entry only from the front (2026-12-15, designer: "at the back by the bed you shouldn't be able to get into
+  the cab, there should be some way to raise the arm, and the arm shouldn't come out of the middle of the bed"):**
+  - *The post moved off the bed:* the crane column stands on a **rear deck** behind the bed (a slab across the machine, tucked under the bed floor, the
+    chassis frame and the rear bumper) at the **right rear corner** of every look; the seat stands on the same deck right beside it (level with the post,
+    the operator still faces back) and the ground spot is behind the deck. `MACHINE.looks[i].post` / `.spot` follow (small look: post x -0.5 / z -1.7,
+    spot 0.3 / -2.6; medium -0.66 / -2.5 and 0.52 / -3.82; giant -1.1 / -3.65 and 0.6 / -5.57), so `postDir`, `craneTarget` and the reach of `grabBlock` are
+    measured from the new post. The sand heap and the bed stay clear of the column (its front edge is at least 5 cm behind the bed rim). The grab's dip
+    goes forward from the post into the bed; the folded arm (tarp on) lies over the bed. Because the post is at the back, the swing is limited to
+    +-1.6 rad (was 2.6) so the ring can never land on the machine itself.
+  - *Lift:* `crane.lift` 0..1 (default 0.3, saved, clamped on load, older saves get the default). **Space** raises the boom, **Shift** lowers it (0.5 per second
+    at crane speed 1, scaled by the crane speed like W / S / A / D, nothing while a grab runs). The ring stays `ext` metres from the post; the boom pitch
+    runs from 0.1 rad (lift 0) to 1.0 rad (lift 1), the telescoping length follows so the tip hangs right above the ring, and the cable gets longer so the
+    jaws still hang just above the ground. The tip never rises above 6 crane sizes over the turret (`MACHINE.craneRise`; a long reach at full lift just
+    flattens the boom) and never sinks below the turret. With nobody in the seat the arm keeps its last pose. The hint reads
+    `E — get out · W/S arm · A/D swing · Space/Shift lift · click drop`.
+  - *Entry:* the cab (`E — get in`) only works from the front and from the sides alongside the cab: your position along the machine's heading must be ahead of
+    the cab's rear wall minus 0.3 m (`MACHINE.looks[i].cabRear`, checked in `entryKind` through `forwardOf`), on top of the range / no-wall checks. Behind
+    that line (the back, alongside the bed) only the crane seat works (`E — crane` within 1.6 m of the spot), else nothing.

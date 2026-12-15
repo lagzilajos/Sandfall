@@ -10,9 +10,9 @@ const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 const EPS = 1e-6;
 
 /** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; grabT: seconds left of a grab in progress;
- *  crane: where the arm points (yaw in radians, 0 = straight back, positive = to the operator's left; ext = metres out from the crane post). */
+ *  crane: where the arm points (yaw in radians, 0 = straight back, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised). */
 export function newMachine() {
-  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, crane: { yaw: 0, ext: MACHINE.craneExt } };
+  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift } };
 }
 
 /** Put the machine down (the first purchase also fills the tank). */
@@ -33,6 +33,8 @@ export const machineParkedWhen = (hangarUnlocked, owned) => !!(hangarUnlocked ||
 /** You can get in only with the machine key (a covered machine has no door to reach) and when it stands somewhere. */
 export const canEnterMachine = (m, ms) => !!(m.placed && ms.owned);
 
+/** The cab's entry reaches this far behind its rear wall (metres). */
+const CAB_SLACK = 0.3;
 /** How close to the machine's circle edge you can still get in (from any side, not only at the cab door). */
 export const ENTER_RANGE = 1.5;
 /** Can the player (a position, any length) get in now: the machine is uncovered and parked, the player is within ENTER_RANGE of its circle edge and no wall is between them and its centre. */
@@ -46,9 +48,10 @@ export function ensureParked(m, ms, dir, heading, hangarUnlocked = false) {
 }
 
 const clampYaw = (y) => Math.max(-MACHINE.craneYawMax, Math.min(MACHINE.craneYawMax, y));
+const clampLift = (l) => Math.max(0, Math.min(1, l));
 const clampExt = (e, ms) => Math.max(MACHINE.craneExtMin, Math.min(Math.max(MACHINE.craneExtMin, ms.reach ?? 6), e));
 export function machineToSave(m) {
-  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext } };
+  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift } };
 }
 
 /** Anything missing or invalid gives an unplaced machine; bed and fuel are clamped to the stats you own. */
@@ -66,6 +69,7 @@ export function machineFromSave(d, ms) {
   const c = d.crane; // older saves: the default arm (straight back, 3 m)
   if (c && fin(c.yaw)) m.crane.yaw = clampYaw(c.yaw);
   if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms);
+  if (c && fin(c.lift)) m.crane.lift = clampLift(c.lift); // (older saves: the default lift)
   return m;
 }
 
@@ -254,22 +258,27 @@ export function craneTarget(m, ms, out = new THREE.Vector3()) {
   const { yaw, ext } = m.crane;
   return modelGround(m, ms.post.x - ext * Math.sin(yaw), ms.post.z - ext * Math.cos(yaw), out);
 }
-/** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative): 4 m/s and 1.2 rad/s, scaled by the crane speed (1 / grabTime).
- *  Ignored while a grab runs. Clamps yaw to +-2.6 and the extension to [1.5, reach]. Returns true if anything moved. */
+/** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative), Space raises the boom and Shift lowers it (input.jump / input.sprint): 4 m/s, 1.2 rad/s and 0.5 lift/s,
+ *  all scaled by the crane speed (1 / grabTime). Ignored while a grab runs. Clamps yaw to +-craneYawMax, the extension to [1.5, reach] and the lift to 0..1. Returns true if anything moved. */
 export function steerCrane(m, input, dt, ms) {
   const c = m.crane, f = 1 / (ms.grabTime || MACHINE.grabTime);
-  const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0));
-  const y = c.yaw, e = c.ext;
-  if (m.grabT <= 0) { c.yaw = clampYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms); }
-  return c.yaw !== y || c.ext !== e;
+  const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0)), ml = (input.jump ? 1 : 0) - (input.sprint ? 1 : 0);
+  const y = c.yaw, e = c.ext, l = c.lift;
+  if (m.grabT <= 0) { c.yaw = clampYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms); c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); }
+  return c.yaw !== y || c.ext !== e || c.lift !== l;
 }
 
+/** How far ahead of the machine's centre (metres along its heading) a position stands: negative behind it. Pure; any length of `pos`. */
+export function forwardOf(pos, m) { return R * Math.atan2(pos.dot(m.heading), pos.dot(m.pos)); }
+
 /** Where to get in: 'crane' when you stand within `seatRange` of the seat's spot (and no wall is between), 'cab' within ENTER_RANGE of the machine's circle, null otherwise.
- *  Where both apply the closer one wins (the distance to the seat spot against the distance to the circle's edge). */
+ *  The cab only from the front and the sides alongside the cab: you must stand ahead of the cab's rear wall (`ms.cabRear`, minus a 0.3 m slack); behind that line (the bed, the back)
+ *  only the crane seat works. Where both apply the closer one wins (the distance to the seat spot against the distance to the circle's edge). */
 export function entryKind(pos, m, ms, spotDir, obstacles = OBSTACLES) {
   if (!canEnterMachine(m, ms)) return null;
   const dSeat = groundDistance(pos, spotDir), dCab = groundDistance(pos, m.pos) - ms.radius;
-  const seat = dSeat <= MACHINE.seatRange && clearWalk(pos, spotDir, obstacles), cab = dCab <= ENTER_RANGE && clearWalk(pos, m.pos, obstacles);
+  const seat = dSeat <= MACHINE.seatRange && clearWalk(pos, spotDir, obstacles);
+  const cab = dCab <= ENTER_RANGE && forwardOf(pos, m) >= (ms.cabRear ?? 0) - CAB_SLACK && clearWalk(pos, m.pos, obstacles);
   if (seat && (!cab || dSeat <= dCab)) return 'crane';
   return cab ? 'cab' : null;
 }
