@@ -20,13 +20,7 @@ export function grabPhase(t) {
   return { swing: ease((t - 0.3) / 0.45), open, toTarget: t >= 0.5 };
 }
 
-/** The tarp's pull-off timeline for t in 0..1 (it lifts, slides back over the rear and drops out of sight while it fades); writes into `out` (no allocation). Pure. */
-export function tarpPose(t, out) {
-  t = clamp01(t);
-  out.y = 0.9 * ease(t / 0.35) - 2.4 * ease((t - 0.55) / 0.45); out.z = -4.2 * ease(t); out.tilt = -0.22 * ease(t); out.opacity = 1 - ease((t - 0.6) / 0.4);
-  return out;
-}
-export const TARP_SECONDS = 1;
+export { tarpPose, TARP_SECONDS } from './tarp.js'; // (the tarp is a curtain box under the hangar roof, built with the hangar and driven from here: see render/tarp.js)
 
 const K = { paint: '#ffc93a', paint2: '#f0a028', dark: '#2a2c30', tyre: '#232427', grey: '#6d727a', steel: '#9aa1a8', red: '#c7352b', red2: '#9f2a22', light: '#fff0b0', sand: '#e3c88a', hose: '#3a3d42', floor: '#4a4d52' };
 
@@ -54,7 +48,7 @@ LOOKS.forEach((o, i) => {
   o.seat = { px: o.spot.x, pw: 0.7 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs: pEnd + 0.33 * k, cTop, eyeY: cTop + 0.75 * k };
 });
 
-export function createMachineView(scene, heightfield) {
+export function createMachineView(scene, heightfield, tarpRig = null) {
   const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
   const group = new THREE.Group(); group.visible = false; scene.add(group);
@@ -174,30 +168,8 @@ export function createMachineView(scene, heightfield) {
     return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, jawL, jawR, load, drop, s, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, lift: 1.3 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
-  // The tarp: ONE draped canvas mesh over the small look's body (a grid sheet: flat over the bed, up over the cab, a bump over the crane, falling to a wavy hem
-  // near the ground on every side). Built once; it is the covered machine (the look is always the small one then, the ladders being locked).
-  const tarp = (() => {
-    const NX = 14, NZ = 18, X = 1.42, Z = 2.0, pos = [], col = [], idx = [], c = new THREE.Color();
-    const ss = (a, b, x) => ease((x - a) / (b - a));
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const z = (j / NZ * 2 - 1) * Z, x0 = (i / NX * 2 - 1) * X, ax = Math.abs(x0), az = Math.abs(z);
-      const top = lerp(2.5, 3.58, ss(-0.55, 0.25, z)), bump = 4.5 * Math.exp(-(((x0 - 0.35) / 1.0) ** 2 + ((z + 0.1) / 1.2) ** 2)); // (the folded crane's grab hangs over the bed: the bed part rides high)
-      const fall = (1 - ss(1.0, X, ax + 0.04 * Math.sin(z * 5))) * (1 - ss(1.45, Z, az + 0.05 * Math.sin(x0 * 6 + 1)));
-      const h = 0.14 + (Math.max(top, bump) - 0.14) * fall + 0.04 * Math.sin(x0 * 5 + z * 2.2) * fall - 0.1 * Math.sin(Math.PI * Math.min(1, az / Z)) * fall * (ax < 0.9 ? 1 : 0); // wrinkles and a little sag between the high points
-      const wob = 1 + 0.05 * Math.sin(z * 4.5 + x0 * 2) * (1 - fall); // the hem swells in and out
-      pos.push(x0 * wob, h, z * wob);
-      const shade = 0.9 + 0.14 * Math.sin(i * 12.9898 + j * 78.233) * Math.sin(i * 3.1 + j * 1.7) + 0.08 * (h / 4) - 0.06 * (1 - fall);
-      c.set('#938f68').multiplyScalar(shade); col.push(c.r, c.g, c.b);
-    }
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, d = a + NX + 1, e = d + 1; idx.push(a, d, b, b, d, e); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-    const flat = geo.toNonIndexed(); geo.dispose(); flat.computeVertexNormals();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(flat, mat); mesh.scale.x = 1.25; mesh.visible = false; group.add(mesh); return mesh; // (a little wider than before: the running gear now stands clear of the body)
-  })();
-  let tarpState = 0, tarpT = 0; // 0 off, 1 on, 2 sliding off
-  const _tp = { y: 0, z: 0, tilt: 0, opacity: 1 };
-  function tarpShow(on) { tarp.visible = on; tarp.position.set(0, 0, 0); tarp.rotation.set(0, 0, 0); tarp.material.opacity = 1; tarp.material.transparent = false; }
+  // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
+  const tarp = tarpRig || { setCovered() {}, tick() {}, shown: () => false, solid: () => false };
   const looks = LOOKS.map(build);
   let look = 0, tracks = false; looks[0].root.visible = true;
 
@@ -230,20 +202,14 @@ export function createMachineView(scene, heightfield) {
       look = Math.max(0, Math.min(2, i | 0)); tracks = !!t;
       looks.forEach((L, j) => { L.root.visible = j === look; L.gears[0].g.visible = !tracks; L.gears[1].g.visible = tracks; L.spinners = L.gears[tracks ? 1 : 0].spinners; });
     },
-    /** Cover the machine with its tarp (true), or take it off (false): from covered the tarp slides off in a second, or at once with `instant`. Safe to call every frame. */
-    setCovered(on, instant = false) {
-      if (on) { if (tarpState !== 1) { tarpState = 1; tarpShow(true); } return; }
-      if (tarpState !== 1 && !(instant && tarpState === 2)) return;
-      if (instant) { tarpState = 0; tarpShow(false); } else { tarpState = 2; tarpT = 0; tarp.material.transparent = true; }
-    },
-    /** Advance the tarp's pull-off (update() does it too; the menus call it alone, as the game's other parts stand still behind them). It lifts, slides back and drops out of sight. */
-    tickTarp(dt) {
-      if (tarpState !== 2) return;
-      tarpT += dt / TARP_SECONDS;
-      if (tarpT >= 1) { tarpState = 0; tarpShow(false); } else { tarpPose(tarpT, _tp); tarp.position.set(0, _tp.y, _tp.z); tarp.rotation.x = _tp.tilt; tarp.material.opacity = _tp.opacity; }
-    },
-    /** Is the tarp on, or still sliding off? */
-    tarpShown() { return tarpState !== 0; },
+    /** Cover the machine with its tarp (true: the curtains hang), or take it off (false): from covered the curtains roll up into the frame in 1.5 s, or at once with `instant`. Safe to call every frame. */
+    setCovered(on, instant = false) { tarp.setCovered(on, instant); },
+    /** Advance the roll-up (update() does it too; the menus call it alone, as the game's other parts stand still behind them). */
+    tickTarp(dt) { tarp.tick(dt); },
+    /** Is the tarp on, or still rolling up? */
+    tarpShown() { return tarp.shown(); },
+    /** Are the curtains a wall right now (hanging, or just starting to roll up)? main switches the tarp's collision with it. */
+    tarpSolid() { return tarp.solid(); },
     /** Stand the machine at `dir` (unit direction), its front towards `heading` (a unit tangent at dir). */
     setPose(dir, heading) {
       _up.copy(dir).normalize(); _fwd.copy(heading).addScaledVector(_up, -heading.dot(_up));
@@ -266,7 +232,7 @@ export function createMachineView(scene, heightfield) {
       const v = typeof driving === 'number' ? driving : (driving ? 8 : 0);
       if (v) for (let i = 0; i < L.spinners.length; i++) L.spinners[i].m.rotation.x += v * dt / L.spinners[i].r;
       // crane: idle, the arm hangs over the ring (crane.at, or crane.yaw / ext) unless the tarp is on (then it stays folded over the bed); a grab dips to the bed, swings back over the target and opens
-      const ringed = !!crane && tarpState === 0;
+      const ringed = !!crane && !tarp.shown();
       if (ringed) {
         if (crane.at) toLocal(crane.at, tgtLocal);
         else { const po = LOOKS[look].crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
@@ -308,7 +274,7 @@ export function createMachineView(scene, heightfield) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); tarp.material.dispose();
+      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

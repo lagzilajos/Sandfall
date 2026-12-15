@@ -128,10 +128,12 @@ added for the other menus). It sells:
 - **The machine key, 5000 coins** (hangar menu column `machine`, titled `Machine key`: `No key` -> `Machine key`; the branch id stays `machine` so saves keep working, owning level 1 = owning the key).
 - **The machine is there from the start:** as soon as the hangar is unlocked (or the key is owned) it stands parked inside the hangar at `hangarPoint(0, 0)`, facing the door
   (`machineParkedWhen(hangarUnlocked, owned)`; a save with the hangar still locked and no key has no machine placed). The first park fills the tank.
-- **Covered = no key.** A low-poly khaki canvas **tarp** (one mesh, built once, draped over the small look's body, with a bump over the crane) hides it. Covered, the machine is
-  solid (its collision circle is on) but there is **no `E — get in` prompt** (`canEnterMachine`) and its ladders (bed, grab, tank, tracks) stay locked; the jerrycan's `F — pour fuel` is off too.
-- **Buying the key:** the tarp lifts, slides back off the machine and drops out of sight while fading, in about 1 second (`tarpPose`, `view.tickTarp`; it also runs behind the
-  see-through hangar menu), then the machine works as before. The tank is already full from the first park.
+- **Covered = no key.** The machine stands under a khaki canvas **tarp box**: a steel **frame** (four beams, a canvas top panel) hangs from the hangar roof on four thin rods over the parking spot
+  (`TARPFRAME` in `world/landmarks.js`: footprint 4.0 x 4.9 m, at least 0.3 m clear of the small look all round; its underside at 7.0 m, above the giant look's 6.3 m top and under the vault; built once into the static hangar,
+  it stays for good). Four pleated **curtains** (`render/tarp.js`, one mesh) hang from it straight down to a few cm above the floor, so nothing of the machine pokes through. While they hang they are **solid**: four wall
+  segments with the id `tarp` (`world/collision.js`, off by default, switched by main from `machineView.tarpSolid()`), so you stop at a curtain like at a wall; the work counter and the crane bench stay reachable. Covered, the machine is
+  also solid (its circle) but there is **no `E — get in` prompt** (`canEnterMachine`) and its ladders (bed, grab, tank, tracks) stay locked; the jerrycan's `F — pour fuel` is off too.
+- **Buying the key:** the curtains **roll up** into the frame in 1.5 s (`tarpPose` gives the curtain height factor and the bundle growth; `view.tickTarp`, which also runs behind the see-through hangar menu) while a rolled bundle grows along each beam, and stay rolled up (a loaded game with the key shows them rolled at once). The curtains stop being solid half way, then the machine works as before. The tank is already full from the first park.
 - **Saves:** a save that owns `machine` loads uncovered at once (no sliding); the hangar open but no key: parked and covered; the hangar locked and no key: nothing placed until it is opened.
 - Its position, heading, bed load and fuel are saved.
 

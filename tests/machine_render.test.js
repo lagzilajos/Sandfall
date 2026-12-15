@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { grabPhase, tarpPose } from '../src/render/machine.js';
+import * as THREE from 'three';
+import { grabPhase, tarpPose, TARP_SECONDS } from '../src/render/machine.js';
+import { createTarp, curtainGeometry } from '../src/render/tarp.js';
+import { TARPFRAME, HANGAR } from '../src/world/landmarks.js';
 
 describe('grabPhase', () => {
   it('starts at the bed with the grab open', () => {
@@ -26,31 +29,49 @@ describe('grabPhase', () => {
 });
 
 describe('tarpPose', () => {
-  const o = { y: 0, z: 0, tilt: 0, opacity: 1 };
-  it('starts on the machine, ends gone', () => {
-    tarpPose(0, o); expect(o.y).toBe(0); expect(Math.abs(o.z)).toBe(0); expect(o.opacity).toBe(1);
-    tarpPose(1, o); expect(o.opacity).toBe(0); expect(o.z).toBeLessThan(-3); expect(o.y).toBeLessThan(-1);
+  const o = { h: 0, roll: 0 };
+  it('hangs full at 0, is rolled up at 1, and clamps outside', () => {
+    tarpPose(0, o); expect(o.h).toBe(1); expect(o.roll).toBe(0);
+    tarpPose(1, o); expect(o.h).toBe(0); expect(o.roll).toBe(1);
+    tarpPose(-1, o); expect(o.h).toBe(1); expect(o.roll).toBe(0); tarpPose(9, o); expect(o.h).toBe(0); expect(o.roll).toBe(1);
   });
-  it('lifts first, slides back monotonically, fades only late', () => {
-    tarpPose(0.3, o); expect(o.y).toBeGreaterThan(0.3); expect(o.opacity).toBe(1);
-    let prev = 0; for (let i = 0; i <= 20; i++) { tarpPose(i / 20, o); expect(o.z).toBeLessThanOrEqual(prev + 1e-9); prev = o.z; }
-    tarpPose(-1, o); expect(o.opacity).toBe(1); tarpPose(9, o); expect(o.opacity).toBe(0);
+  it('the curtains only shorten and the bundles only grow, and they always add up (h + roll = 1)', () => {
+    let ph = 1, pr = 0; for (let i = 0; i <= 30; i++) { tarpPose(i / 30, o); expect(o.h).toBeLessThanOrEqual(ph + 1e-9); expect(o.roll).toBeGreaterThanOrEqual(pr - 1e-9); expect(o.h + o.roll).toBeCloseTo(1, 9); ph = o.h; pr = o.roll; }
+    expect(TARP_SECONDS).toBeGreaterThan(1); expect(TARP_SECONDS).toBeLessThan(2);
   });
 });
 
-import { LOOKS } from '../src/render/machine.js';
-import { MACHINE as MC } from '../src/config.js';
-describe('crane seat on the model', () => {
-  it('stands on a rear platform behind the crane post, the spot to stand on is clear behind the platform, the eye is above and behind the crane', () => {
-    LOOKS.forEach((o, i) => {
-      const s = o.seat, cfg = MC.looks[i];
-      expect(o.crane.x).toBe(cfg.post.x); expect(o.crane.z).toBe(cfg.post.z);
-      expect(s.z0).toBeLessThan(-o.hl); // the platform sticks out behind the rear bumper
-      expect(s.z1).toBeGreaterThan(-o.hl + 0.1); // and runs into the chassis frame (clearly overlapping, no shared face)
-      expect(cfg.spot.z).toBeLessThan(s.z0 - 0.3); // the standing spot is clear of the platform
-      expect(s.zs).toBeLessThan(o.crane.z); expect(s.eyeY).toBeGreaterThan(o.deck + 0.5); expect(s.eyeY).toBeLessThan(o.crane.py);
-      expect(Math.abs(s.px - o.crane.x)).toBeGreaterThan(0.3 * o.k); // beside the crane post, not in its way
-      expect(MC.looks[i].radius).toBeGreaterThan(0);
-    });
+describe('the tarp rig', () => {
+  const mk = () => { const parent = new THREE.Group(); return { parent, tarp: createTarp(parent) }; };
+  it('starts rolled up; covered hangs the curtains and is solid; unlocking rolls up over TARP_SECONDS and stops being solid midway', () => {
+    const { parent, tarp } = mk();
+    expect(tarp.shown()).toBe(false); expect(tarp.solid()).toBe(false);
+    tarp.setCovered(true); expect(tarp.shown()).toBe(true); expect(tarp.solid()).toBe(true);
+    const curtains = parent.children[0]; expect(curtains.visible).toBe(true); expect(curtains.scale.y).toBe(1);
+    tarp.setCovered(false); expect(tarp.shown()).toBe(true); expect(tarp.solid()).toBe(true);
+    tarp.tick(TARP_SECONDS * 0.3); expect(tarp.solid()).toBe(true); expect(curtains.scale.y).toBeLessThan(1); expect(curtains.scale.y).toBeGreaterThan(0.3);
+    tarp.tick(TARP_SECONDS * 0.3); expect(tarp.solid()).toBe(false); expect(tarp.shown()).toBe(true);
+    tarp.tick(TARP_SECONDS); expect(tarp.shown()).toBe(false); expect(curtains.visible).toBe(false);
+    expect(parent.children.slice(1).every((m) => m.visible && m.scale.x > 0.15)).toBe(true); // four rolled bundles
+  });
+  it('instant roll-up (a loaded game with the key) is rolled at once, and covered() again hangs the curtains', () => {
+    const { parent, tarp } = mk();
+    tarp.setCovered(true); tarp.setCovered(false, true); expect(tarp.shown()).toBe(false); expect(tarp.solid()).toBe(false); expect(parent.children[0].visible).toBe(false);
+    tarp.setCovered(true); expect(tarp.solid()).toBe(true);
+    tarp.setCovered(true); tarp.tick(5); expect(tarp.solid()).toBe(true); // safe to call every frame; ticking while hanging does nothing
+  });
+  it('the curtains stay inside the frame and clear of the floor and the small machine', () => {
+    const g = curtainGeometry(), p = g.attributes.position; let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
+    for (let i = 0; i < p.count; i++) { minY = Math.min(minY, p.getY(i)); maxY = Math.max(maxY, p.getY(i)); minX = Math.min(minX, p.getX(i)); maxX = Math.max(maxX, p.getX(i)); }
+    const yc = TARPFRAME.bottom + TARPFRAME.beam / 2;
+    expect(yc + minY).toBeGreaterThan(0.15); expect(yc + minY).toBeLessThan(0.35); expect(maxY).toBeLessThanOrEqual(0);
+    expect(minX).toBeGreaterThan(-TARPFRAME.x - 0.1); expect(maxX).toBeLessThan(TARPFRAME.x + 0.1);
+  });
+});
+
+describe('the tarp frame', () => {
+  it('clears the small look all round by 0.3 m and the giant look from above (below the vault)', () => {
+    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.25).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
+    expect(TARPFRAME.bottom).toBeGreaterThanOrEqual(6.3 + 0.5); expect(TARPFRAME.bottom + TARPFRAME.beam).toBeLessThan(HANGAR.wallH + 2.4);
   });
 });

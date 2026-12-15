@@ -100,6 +100,9 @@ export function insideHangar(p) {
   return Math.abs(l.x) < HANGAR.hw - HANGAR.t && l.z > -(HANGAR.hd - HANGAR.t) && l.z < HANGAR.hd - HANGAR.t / 2;
 }
 /** The spot just outside the padlocked door where "Locked" / "E — unlock" shows. */
+/** The tarp's steel frame hanging from the hangar roof, hangar-local: the beams' centre lines run x = +-x, z = z0 .. z1 (around the machine standing at the origin facing +z: its small look spans x +-1.7, z -2.25 .. 1.62, so at least 0.3 m
+ *  clear all round), `bottom` is the beams' underside (above the giant look's 6.3 m top, below the vault) and `beam` their square size. The curtains hang from it and the player cannot walk through them while they hang. */
+export const TARPFRAME = { x: 2.0, z0: -2.75, z1: 2.15, bottom: 7.0, beam: 0.26 };
 export const HANGAR_DOOR_LOCAL = [0, HANGAR.hd + 0.8];
 export const HANGAR_DOOR_DIR = hangarPoint(...HANGAR_DOOR_LOCAL);
 /** The work counter inside at the back wall: E in front of it opens the hangar menu. */

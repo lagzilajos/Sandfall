@@ -2,12 +2,13 @@
 // shelf, a door blocker that is switched off once the hut is unlocked) and the cauldron. Obstacles with a finite `top` (kind 'ring')
 // can be jumped over; none are in use right now.
 import * as THREE from 'three';
-import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, CRANEBENCH, hutPoint, hangarPoint, dirFromPole, groundDistance } from './landmarks.js';
+import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, TARPFRAME, CRANEBENCH, hutPoint, hangarPoint, dirFromPole, groundDistance } from './landmarks.js';
 import { PLANET_RADIUS as R } from '../config.js';
 
 export const PLAYER_RADIUS = 0.35;
 export const HUT_DOOR_ID = 'hutDoor';
 export const HANGAR_DOOR_ID = 'hangarDoor';
+export const TARP_ID = 'tarp';
 const POLE = { x: 0, y: 1, z: 0 };
 
 export const OBSTACLES = [
@@ -63,7 +64,16 @@ function hangarObstacles() {
     seg(-1.6, -cz + 0.5, 1.6, -cz + 0.5, 0.3), // the work counter against the back wall
     seg(CRANEBENCH.x, CRANEBENCH.z - CRANEBENCH.len / 2 + 0.3, CRANEBENCH.x, CRANEBENCH.z + CRANEBENCH.len / 2 - 0.3, 0.55), // the crane bench against the left wall (0.55 each side of its centre line: its depth and a little more)
     seg(-dh, cz, dh, cz, W, HANGAR_DOOR_ID), // the shut roller door
+    ...tarpObstacles(),
   ];
+}
+
+/** The hanging tarp curtains: the four sides of the box under the frame (a wall each, 0.1 m thick each side: the pleats). All share TARP_ID: main switches them off once the tarp is rolled up. */
+function tarpObstacles() {
+  const { x, z0, z1 } = TARPFRAME, seg = (x1, za, x2, zb) => segmentObstacle(hangarPoint(x1, za), hangarPoint(x2, zb), 0.1, TARP_ID);
+  const walls = [seg(-x, z0, x, z0), seg(x, z0, x, z1), seg(x, z1, -x, z1), seg(-x, z1, -x, z0)];
+  for (const w of walls) w.top = -Infinity; // off until main sees the curtains hanging (setObstacleEnabled)
+  return walls;
 }
 
 /** Change the radius of the solid circle at a landmark (the fuel cauldron grows with its Pot size upgrade). */

@@ -28,7 +28,7 @@ test('palm and pillar block, open ground does not', () => {
   expect(blocked(dirFromPole(11, 0), 0)).toBe(false);
   const [pm, pphi] = HOURGLASS_PILLARS[0];
   expect(blocked(dirFromPole(pm, pphi), 5)).toBe(true);
-  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 1); // the hangar (5 walls, the counter, the crane bench, the door blocker) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
+  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 1); // the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
 });
 test('the workbench is solid, on dry land, and clear of palms, pond and spawn', () => {
   expect(blocked(WORKBENCH_DIR, 0)).toBe(true);
@@ -254,4 +254,27 @@ test('moveBlocked and blocked take the mover radius (default unchanged)', () => 
   expect(blocked(at(2), 0, o, 3.2)).toBe(true);
   expect(moveBlocked(at(6), at(2), 0, o)).toBe(false);
   expect(moveBlocked(at(6), at(2), 0, o, 3.2)).toBe(true);
+});
+
+test('the hanging tarp is a wall on all four sides until it is switched off (rolled up)', async () => {
+  const { hangarPoint, TARPFRAME } = await import('../src/world/landmarks.js');
+  const { TARP_ID } = await import('../src/world/collision.js');
+  const F = TARPFRAME, spots = [[0, F.z0 - 1.5, 0, F.z0 + 1.5], [F.x + 1.5, 0, F.x - 1.5, 0], [0, F.z1 + 1.5, 0, F.z1 - 1.5], [-F.x - 1.5, 0, -F.x + 1.5, 0]];
+  expect(OBSTACLES.filter((o) => o.id === TARP_ID)).toHaveLength(4); expect(moveBlocked(hangarPoint(0, F.z0 - 1.5), hangarPoint(0, F.z0 + 1.5), 0)).toBe(false); // off until the curtains hang
+  try {
+    setObstacleEnabled(TARP_ID, true);
+    for (const [x1, z1, x2, z2] of spots) { expect(moveBlocked(hangarPoint(x1, z1), hangarPoint(x2, z2), 0)).toBe(true); expect(moveBlocked(hangarPoint(x2, z2), hangarPoint(x1, z1), 0)).toBe(true); }
+    expect(blocked(hangarPoint(0, 0), 0, OBSTACLES.filter((o) => o.id === TARP_ID))).toBe(false); // inside the box nothing of the tarp is in the way until you come to a curtain
+    setObstacleEnabled(TARP_ID, false);
+    for (const [x1, z1, x2, z2] of spots) expect(moveBlocked(hangarPoint(x1, z1), hangarPoint(x2, z2), 0, OBSTACLES.filter((o) => o.id === TARP_ID))).toBe(false);
+  } finally { setObstacleEnabled(TARP_ID, false); }
+});
+
+test('the hangar stations stay reachable around the tarp box (from the door to the work counter and the crane bench)', async () => {
+  const { hangarPoint, TARPFRAME, HANGAR_MENU_LOCAL, CRANEBENCH } = await import('../src/world/landmarks.js');
+  const F = TARPFRAME, only = OBSTACLES.filter((o) => o.id === 'tarp').map((o) => ({ ...o, top: Infinity })); // (switched on, as while it hangs)
+  for (const [x, z] of [HANGAR_MENU_LOCAL, CRANEBENCH.stand]) expect(blocked(hangarPoint(x, z), 0, only)).toBe(false);
+  // walk the lane beside the box: from the door gap (x = 3.5, z = 5) down the right side to the back and across to the work counter
+  const path = [[3.5, 5], [F.x + 1.2, F.z1 + 1], [F.x + 1.2, F.z0 - 1], [0, HANGAR_MENU_LOCAL[1]]];
+  for (let i = 0; i + 1 < path.length; i++) expect(moveBlocked(hangarPoint(...path[i]), hangarPoint(...path[i + 1]), 0, only)).toBe(false);
 });

@@ -46,7 +46,7 @@ import { newPail, scoopBlock, scoopSeawater, pourBlock as pailPourBlock, pourPai
 import { newHandSea, aimedAtOpenSea, scoopHandSea, scoopHandBlock, spillHandSea } from './game/handwater.js';
 import { newCauldron, seaAvailable, pourIn, pourBlock as cauldronPourBlock, stirBlock, stirTick, autoStirTick, syncCauldron, takeBlock, takeFuel, fuelPumpFromCauldron, cauldronHint } from './game/cauldron.js';
 import { createCauldron } from './render/cauldron.js';
-import { setObstacleRadius, setObstacleEnabled, setMachineObstacle, OBSTACLES, HUT_DOOR_ID, HANGAR_DOOR_ID } from './world/collision.js';
+import { setObstacleRadius, setObstacleEnabled, setMachineObstacle, OBSTACLES, HUT_DOOR_ID, HANGAR_DOOR_ID, TARP_ID } from './world/collision.js';
 import { createPumpStation } from './render/pumpStation.js';
 import { saveGame, loadGame, hasSave, clearSave } from './game/save.js';
 import { MACHINE } from './config.js';
@@ -174,7 +174,7 @@ const machine = newMachine(); // the big machine's state (bought in the hangar)
 const hangar = newHangar(); // the hangar's lock : whether you carry its key and whether it is open for good
 const hutView = createHut(scene, heightfield);
 const hangarView = createHangar(scene, heightfield);
-const machineView = createMachineView(scene, heightfield);
+const machineView = createMachineView(scene, heightfield, hangarView.tarp);
 const machineBar = createMachineBar(); // bed / grab / fuel, shown instead of the hotbar while you sit in the cab
 // --- the big machine in the world: standing in the hangar, getting in and out, driving from the cab ---
 let inCab = false, seated = false, cabYaw = 0, cabPitch = 0, cabHint = '', cabCtx = null, cabCtxT = 0; // cabYaw / cabPitch: where you look, relative to the machine's heading
@@ -328,7 +328,7 @@ function updateEvapLabel(show) {
 }
 /** The tank boils all the time, at the workbench too (but not while paused: the frame loop skips it). */
 function tickBoiling(dt) { wallet.money += tickEvaporator(evap, dt); evaporator.update(dt, isBoiling(evap)); const st = evapStats(evap); evaporator.setFill(evap.tank / st.tank, st.reserve ? evap.reserve / st.reserve : 0); }
-let benchNear = false, evapNear = false, hutDoorBlocked = true, hangarDoorBlocked = true;
+let benchNear = false, evapNear = false, hutDoorBlocked = true, hangarDoorBlocked = true, tarpBlocked = false;
 let benchOpen = false, shopOpen = false;
 const skillTree = createSkillTree({
   onBuy(id) {
@@ -578,6 +578,7 @@ function frame(now) {
   hutView.update(dt); hangarView.update(dt);
   { const blocked = hutView.doorBlocked(); if (blocked !== hutDoorBlocked) { hutDoorBlocked = blocked; setObstacleEnabled(HUT_DOOR_ID, blocked); } }
   { const blocked = hangarView.doorBlocked(); if (blocked !== hangarDoorBlocked) { hangarDoorBlocked = blocked; setObstacleEnabled(HANGAR_DOOR_ID, blocked); } }
+  { const solid = machineView.tarpSolid(); if (solid !== tarpBlocked) { tarpBlocked = solid; setObstacleEnabled(TARP_ID, solid); } } // the hanging tarp curtains are a wall
   tickBoiling(dt);
   tickCauldron(dt); tickPump(dt); tickWallDry(dt); // a motor pump runs by itself (also while the shop or the workbench is open); a paused game never gets here
   if (benchOpen || shopOpen) {

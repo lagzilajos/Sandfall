@@ -5,9 +5,10 @@
 // All the static metal is ONE merged vertex-coloured mesh (the roof and the glass are one more each), so the whole hangar costs a handful of draw calls.
 import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
-import { HANGAR, CRANEBENCH, HANGAR_DIR, HANGAR_SPIN } from '../world/landmarks.js';
+import { HANGAR, TARPFRAME, CRANEBENCH, HANGAR_DIR, HANGAR_SPIN } from '../world/landmarks.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
 import { Batch, C } from './batch.js';
+import { createTarp, CANVAS } from './tarp.js';
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _zAxis = new THREE.Vector3(0, 0, 1), _xAxis = new THREE.Vector3(1, 0, 0);
 const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
@@ -134,7 +135,18 @@ export function createHangar(scene, heightfield) {
   S.box(2.6, 1.3, 0.1, K.board, 0, 2.5, -cz + 0.155); S.box(0.7, 0.9, 0.06, K.paper, -0.75, 2.5, -cz + 0.2); S.box(1.2, 0.5, 0.06, K.paper, 0.5, 2.7, -cz + 0.2);
   S.box(1.0, 0.05, 0.06, K.trim, 0.5, 2.3, -cz + 0.2);
   S.cyl(0.02, 0.02, 5.75, 4, K.base, 0, 7.275, -cz + 1.7); S.cyl(0.1, 0.4, 0.3, 8, K.lamp, 0, 4.3, -cz + 1.7); // the lamp's cord now reaches the roof (it used to hang from nothing)
+  // the tarp's steel frame (a fixed part of the hangar): four square beams hanging from the roof on four thin rods, over the spot where the covered machine stands (TARPFRAME), with a corner block on each corner,
+  // and the tarp's top panel (canvas) across it at the beams' middle, its edges inside the beams. The pleated side curtains hang from it (render/tarp.js).
+  { const F = TARPFRAME, b = F.beam, yc = F.bottom + b / 2, roofY = (x) => cy + Math.sqrt(R * R - x * x), xl = 2 * F.x, zl = F.z1 - F.z0, zm = (F.z0 + F.z1) / 2;
+    for (const z of [F.z0, F.z1]) S.box(xl - b, b, b, K.base, 0, yc, z); // front and back beams, between the side beams (they own the corners: no shared faces)
+    for (const x of [-F.x, F.x]) S.box(b, b, zl + b, K.base, x, yc, zm); // side beams, the full length
+    for (const x of [-F.x, F.x]) for (const z of [F.z0, F.z1]) {
+      S.box(b + 0.1, b + 0.08, b + 0.1, K.steel, x, yc, z); // the corner block: proud of the beams by 0.05 / 0.04 all round
+      const top = roofY(Math.abs(x)), y0 = yc + b / 2 + 0.03; S.cyl(0.025, 0.025, top - y0, 6, K.steel, x, (top + y0) / 2, z); // the rod: from inside the block up into the roof sheet
+    }
+    S.box(xl - 0.16, 0.03, zl - 0.16, CANVAS, 0, yc, zm); } // the canopy, its edges sunk 0.05 into the beams
   g.add(S.mesh(MAT)); g.add(RB.mesh(ROOF));
+  const tarp = createTarp(g);
   { const B = new THREE.Group();
     for (const sx of [-1, 1]) for (const [g0, g1] of glassRuns) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, WY1 - WY0, g1 - g0), GLASS); m.position.set(sx * cx, (WY0 + WY1) / 2, (g0 + g1) / 2); B.add(m); }
     g.add(B); }
@@ -228,7 +240,7 @@ export function createHangar(scene, heightfield) {
   }
 
   return {
-    group: g,
+    group: g, tarp,
     get phase() { return phase; },
     /** The collision door blocker stays until the roller door has rolled up high enough to walk under. */
     doorBlocked() { return phase === 'locked' || (phase === 'anim' && rise < 0.6); },
