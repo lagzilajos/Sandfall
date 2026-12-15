@@ -25,6 +25,11 @@ const ICONS = {
   mbed: `<svg viewBox="0 0 32 32"><path d="M4 12h24l-3 14H7z" fill="#8a8f94" stroke="#3d4145" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 12c4-5 16-5 20 0z" fill="#e9cf8f" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
   mgrab: `<svg viewBox="0 0 32 32"><path d="M16 3v10" stroke="#5f6a70" stroke-width="2.4" stroke-linecap="round"/><path d="M16 13c-6 0-9 5-10 11M16 13c6 0 9 5 10 11" fill="none" stroke="#5f6a70" stroke-width="3" stroke-linecap="round"/><path d="M8 26h5M19 26h5" stroke="#3d4145" stroke-width="2.4" stroke-linecap="round"/></svg>`,
   mtank: `<svg viewBox="0 0 32 32"><path d="M8 8h13v20H8z" fill="#c8402f" stroke="#5a1a12" stroke-width="1.4" stroke-linejoin="round"/><path d="M21 12h4l2 3v5" fill="none" stroke="#5a1a12" stroke-width="1.6"/><path d="M11 5h6v3h-6z" fill="#3d4145"/><path d="M13 16c2 2 4 4 0 8-4-4-2-6 0-8z" fill="#ffe08a" stroke="#5a1a12" stroke-width="1"/></svg>`,
+  // the crane bench: a crane arm reaching out with a measuring tick, a stopwatch, an engine block with a piston, a suction hose
+  mreach: `<svg viewBox="0 0 32 32"><path d="M6 27V14l16-9" fill="none" stroke="#5f6a70" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 5v10" stroke="#3d4145" stroke-width="1.6"/><path d="M19 15h6l-1.500 5h-3z" fill="#f0a028" stroke="#5a4313" stroke-width="1.2" stroke-linejoin="round"/><path d="M4 27h10" stroke="#3d4145" stroke-width="3" stroke-linecap="round"/><path d="M9 29h18M25 27v4M17 27v4" stroke="#8a6a35" stroke-width="1.2"/></svg>`,
+  mspeed: `<svg viewBox="0 0 32 32"><circle cx="16" cy="18" r="10" fill="#eef1f3" stroke="#3d4145" stroke-width="1.6"/><path d="M13 4h6M16 4v4" stroke="#3d4145" stroke-width="2" stroke-linecap="round"/><path d="M16 18V11M16 18l5 3" stroke="#c8402f" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="18" r="1.400" fill="#3d4145"/></svg>`,
+  mengine: `<svg viewBox="0 0 32 32"><path d="M6 12h18v14H6z" fill="#8a8f94" stroke="#3d4145" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 12V8h4v4M16 12V8h4v4" fill="#c8402f" stroke="#5a1a12" stroke-width="1.2" stroke-linejoin="round"/><path d="M24 17h4M24 21h4" stroke="#3d4145" stroke-width="2.200" stroke-linecap="round"/><path d="M4 26h22" stroke="#3d4145" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="19" r="3" fill="#f0a028" stroke="#5a4313" stroke-width="1.200"/></svg>`,
+  msuck: `<svg viewBox="0 0 32 32"><path d="M5 6c8 0 9 6 9 10s1 8 9 8" fill="none" stroke="#5f6a70" stroke-width="4" stroke-linecap="round"/><path d="M22 20l7 4-7 4z" fill="#3d4145"/><path d="M3 5h4M3 9h4" stroke="#f1d79a" stroke-width="2" stroke-linecap="round"/><circle cx="26" cy="9" r="1.400" fill="#f1d79a"/><circle cx="21" cy="6" r="1.200" fill="#f1d79a"/><circle cx="28" cy="14" r="1.200" fill="#f1d79a"/></svg>`,
   mtrack: `<svg viewBox="0 0 32 32"><rect x="3" y="14" width="26" height="12" rx="6" fill="#2c3033" stroke="#15181a" stroke-width="1.3"/><circle cx="9" cy="20" r="3" fill="#9aa1a8"/><circle cx="16" cy="20" r="2.4" fill="#9aa1a8"/><circle cx="23" cy="20" r="3" fill="#9aa1a8"/><path d="M6 14v-4h20v4" fill="#f0a028" stroke="#5a4313" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
 };
 const GRAIN = `<svg class="grain" viewBox="0 0 16 16"><path d="M2 13c2-6 4-9 6-9s4 3 6 9z" fill="#f1d79a" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
@@ -44,7 +49,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     #skilltree .grain { width: 18px; height: 18px; }
     #skilltree .coin { width: 18px; height: 18px; }
     #skilltree .bank.coins { display: none; }
-    #skilltree.wallbench .bank.coins, #skilltree.hangar .bank.coins { display: flex; }
+    #skilltree.wallbench .bank.coins, #skilltree.hangar .bank.coins, #skilltree.cranebench .bank.coins { display: flex; }
     #skilltree .heads { display: flex; gap: 8px; }
     #skilltree .cost .coin { width: 13px; height: 13px; }
     #skilltree .msg { min-height: 16px; margin: -6px 0 6px; color: #fff3c4; font-size: 15px; }
@@ -102,6 +107,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     coinN.textContent = String(Math.floor((wallet?.money || 0) + 1e-6));
     el.classList.toggle('wallbench', station === 'wallbench');
     el.classList.toggle('hangar', station === 'hangar');
+    el.classList.toggle('cranebench', station === 'cranebench');
     const branches = STATIONS[station].columns.map((id) => BRANCHES.find((b) => b.id === id));
     cols.style.setProperty('--n', String(branches.length));
     cols.innerHTML = branches.map((b) => {
@@ -150,7 +156,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     show(upgrades, which = 'bench', w = null) {
       up = upgrades; wallet = w; station = which; el.style.display = 'grid';
       title.textContent = STATIONS[station].title;
-      hint.textContent = station === 'bench' ? "Bring sand here to pay for upgrades: press F at the bench to put in the sand you're holding." : station === 'wallbench' ? 'Walls are paid for with coins; sand upgrades use the workbench outside.' : station === 'hangar' ? '' : 'Paid with the sand in the workbench outside.';
+      hint.textContent = station === 'bench' ? "Bring sand here to pay for upgrades: press F at the bench to put in the sand you're holding." : station === 'wallbench' ? 'Walls are paid for with coins; sand upgrades use the workbench outside.' : station === 'hangar' || station === 'cranebench' ? '' : 'Paid with the sand in the workbench outside.';
       render();
       say(station === 'bench' && up.bank < 3 ? 'Scoop sand at the hourglass, bring it here and press F to put it in.' : '');
     },

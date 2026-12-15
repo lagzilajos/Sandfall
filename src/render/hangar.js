@@ -5,7 +5,7 @@
 // All the static metal is ONE merged vertex-coloured mesh (the roof and the glass are one more each), so the whole hangar costs a handful of draw calls.
 import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
-import { HANGAR, HANGAR_DIR, HANGAR_SPIN } from '../world/landmarks.js';
+import { HANGAR, CRANEBENCH, HANGAR_DIR, HANGAR_SPIN } from '../world/landmarks.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
 import { Batch, C } from './batch.js';
 
@@ -15,7 +15,7 @@ const clamp01 = (u) => Math.max(0, Math.min(1, u));
 
 const K = {
   wall1: '#b4c6d4', wall2: '#a6bacb', rib: '#6b7f92', base: '#5d6b78', slab: '#8f9498', roof1: '#7f93a6', roof2: '#74899d', roofRib: '#566878',
-  door1: '#b9c4ce', door2: '#a8b5c1', trim: '#d9a638', stripe: '#2f3a44', counter: '#a07848', counterTop: '#c99660', board: '#2b4a63', paper: '#e9eef2', lamp: '#f2d48a',
+  bench: '#8d7050', benchTop: '#b88a58', crane: '#d9a638', steel: '#4b5560', engine: '#6d7a86', engineHi: '#c8402f', door1: '#b9c4ce', door2: '#a8b5c1', trim: '#d9a638', stripe: '#2f3a44', counter: '#a07848', counterTop: '#c99660', board: '#2b4a63', paper: '#e9eef2', lamp: '#f2d48a',
 };
 
 export function createHangar(scene, heightfield) {
@@ -104,6 +104,29 @@ export function createHangar(scene, heightfield) {
   segPts.push(new THREE.Vector2(W, H));
   const segGeo = new THREE.ExtrudeGeometry(new THREE.Shape(segPts), { depth: T, bevelEnabled: false });
   for (const [z, col] of [[D - T, K.wall1], [-D, K.wall2]]) S.add(segGeo, col, 0, 0, z);
+  // the eaves: the vault sits 0.18-0.37 m above the side wall tops, which left a visible slit under it - a wedge on top of each side wall (the wall's own thickness wide) fills it,
+  // its top 0.04 below the roof sheet, its ends meeting the gable segments edge to edge (it runs between them, z = +-(D - T))
+  { const roofY = (x) => cy + Math.sqrt(R * R - x * x), xi = W - T;
+    for (const [sx, col] of [[-1, K.wall2], [1, K.wall1]]) {
+      const pts = [new THREE.Vector2(sx * xi, H), new THREE.Vector2(sx * W, H), new THREE.Vector2(sx * W, roofY(W) - 0.04), new THREE.Vector2(sx * xi, roofY(xi) - 0.04)];
+      S.add(new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 2 * (D - T), bevelEnabled: false }), col, 0, 0, -(D - T));
+    } }
+  // the crane bench against the left wall: a cabinet with a wooden top and drawer fronts, a crane arm (post, boom, brace, chain and hook) standing on it at the back end, and an engine block under the hook
+  { const bx = CRANEBENCH.x, bz = CRANEBENCH.z, L = CRANEBENCH.len, d = CRANEBENCH.d, fx = bx + d / 2 - 0.05, cxp = bx - 0.2, pz = bz - 0.9, ez = bz + 0.6;
+    S.box(d - 0.1, 0.92, L - 0.2, K.bench, bx, 0.46, bz); // the cabinet (its top 0.02 into the top board)
+    S.box(d, 0.08, L, K.benchTop, bx, 0.94, bz); // the top board, overhanging the cabinet all round (y 0.90 .. 0.98)
+    for (const dz of [-0.9, 0, 0.9]) S.box(0.05, 0.3, 0.7, K.base, fx + 0.015, 0.5, bz + dz); // drawer fronts: sunk 0.01, proud 0.04
+    S.box(0.5, 0.06, 0.5, K.steel, cxp, 0.98, pz); // the crane's base plate (y 0.95 .. 1.01: its foot 0.03 into the top board)
+    S.cyl(0.07, 0.09, 1.28, 8, K.crane, cxp, 1.62, pz); // the post (up to 2.26, into the boom)
+    S.box(0.1, 0.14, 1.8, K.crane, cxp, 2.25, pz + 0.8); // the boom (y 2.18 .. 2.32, z pz - 0.1 .. pz + 1.7)
+    S.box(0.06, 0.06, 0.92, K.crane, cxp, 1.925, pz + 0.325, -Math.PI / 4, 0, 0); // the brace from the post up to the boom
+    S.cyl(0.012, 0.012, 0.62, 5, K.steel, cxp, 1.89, ez); // the chain (its top 0.02 into the boom)
+    S.box(0.1, 0.08, 0.1, K.stripe, cxp, 1.56, ez); // the hook block
+    S.box(0.5, 0.36, 0.7, K.engine, cxp, 1.14, ez); // the engine block (y 0.96 .. 1.32: its foot 0.02 into the top board)
+    for (const dz of [-0.22, 0, 0.22]) S.cyl(0.055, 0.055, 0.16, 8, K.engineHi, cxp - 0.12, 1.38, ez + dz); // three cylinder heads (to y 1.46)
+    S.cyl(0.15, 0.15, 0.08, 10, K.steel, cxp, 1.14, ez + 0.35 + 0.02, Math.PI / 2, 0, 0); // the flywheel on the end of the block
+    S.cyl(0.04, 0.04, 0.4, 6, K.steel, cxp + 0.17, 1.5, ez - 0.2); // the exhaust stack (its foot 0.02 into the block)
+  }
   // the work counter against the back wall, a notice board and a hanging lamp above it
   S.box(3.2, 1.0, 0.6, K.counter, 0, 0.5, -cz + 0.5); S.box(3.4, 0.08, 0.8, K.counterTop, 0, 1.04, -cz + 0.45);
   for (const x of [-1, 0, 1]) S.box(0.9, 0.5, 0.05, K.base, x, 0.55, -cz + 0.815); // drawer fronts (sunk 0.01, proud 0.04)

@@ -105,6 +105,10 @@ export const HANGAR_DOOR_DIR = hangarPoint(...HANGAR_DOOR_LOCAL);
 /** The work counter inside at the back wall: E in front of it opens the hangar menu. */
 export const HANGAR_MENU_LOCAL = [0, -HANGAR.hd + 1.7];
 export const HANGAR_MENU_DIR = hangarPoint(...HANGAR_MENU_LOCAL);
+/** The crane bench inside the hangar, hangar-local {x, z} (metres; +z toward the door): a long bench against the left side wall, `len` along z and `d` deep from the wall, with the crane arm and an engine on top.
+ *  `x`/`z` is its middle; `stand` is the spot in front of it (toward the middle of the hall, well clear of the parked machine's 3.2 m circle) where E opens its menu. */
+export const CRANEBENCH = { x: -5.8, z: -2.2, len: 2.6, d: 1.0, stand: [-4.8, -2.2] };
+export const CRANEBENCH_DIR = hangarPoint(...CRANEBENCH.stand);
 /** The spot just outside the closed door where "Locked" / "E — unlock" shows. */
 export const HUT_DOOR_LOCAL = [0, HUT.hd + 0.5];
 export const HUT_DOOR_DIR = hutPoint(...HUT_DOOR_LOCAL);

@@ -28,7 +28,7 @@ test('palm and pillar block, open ground does not', () => {
   expect(blocked(dirFromPole(11, 0), 0)).toBe(false);
   const [pm, pphi] = HOURGLASS_PILLARS[0];
   expect(blocked(dirFromPole(pm, pphi), 5)).toBe(true);
-  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 7 + 1); // the hangar (5 walls, the counter, the door blocker) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
+  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 1); // the hangar (5 walls, the counter, the crane bench, the door blocker) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
 });
 test('the workbench is solid, on dry land, and clear of palms, pond and spawn', () => {
   expect(blocked(WORKBENCH_DIR, 0)).toBe(true);

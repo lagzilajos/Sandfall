@@ -31,13 +31,13 @@ import { createEvapLabel } from './ui/evapLabel.js';
 import { newEvaporator, tickEvaporator, isBoiling, catchUp, evapStats } from './game/evaporator.js';
 import { createSkillTree } from './ui/skillTree.js';
 import { newUpgrades, statsFor, buy, deposit, carryLimit, hasSack, poolKey } from './game/upgrades.js';
-import { HOURGLASS_DIR, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAULDRON_DIR, EVAP_TANK_DIR, HUT_DOOR_DIR, HUT, hutLocal, insideHut, HANGAR, HANGAR_DOOR_DIR, HANGAR_MENU_DIR, hangarLocal, hangarPoint, insideHangar, groundDistance } from './world/landmarks.js';
+import { HOURGLASS_DIR, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAULDRON_DIR, EVAP_TANK_DIR, HUT_DOOR_DIR, HUT, hutLocal, insideHut, HANGAR, HANGAR_DOOR_DIR, HANGAR_MENU_DIR, CRANEBENCH_DIR, hangarLocal, hangarPoint, insideHangar, groundDistance } from './world/landmarks.js';
 import { createHut } from './render/hut.js';
 import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
-import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, cabAim, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, canEnter, driveMachine, exitSpot, clearWalk, cabAim, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -58,7 +58,7 @@ import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
 import { SHELF_DIR } from './world/landmarks.js';
-import { TREASURE, WALL_PICKUP_RANGE, WALL_DRY_CHECK, EVAP_RANGE, HOPPER_RANGE, SHOP_RANGE, WALLBENCH_RANGE, CLOSET_RANGE, HUT_DOOR_RANGE, HANGAR_DOOR_RANGE, HANGAR_MENU_RANGE, SCOOP_SIPS, PUMP_PLACE_REACH, FUEL } from './config.js';
+import { TREASURE, WALL_PICKUP_RANGE, WALL_DRY_CHECK, EVAP_RANGE, HOPPER_RANGE, SHOP_RANGE, WALLBENCH_RANGE, CLOSET_RANGE, HUT_DOOR_RANGE, HANGAR_DOOR_RANGE, HANGAR_MENU_RANGE, CRANEBENCH_RANGE, SCOOP_SIPS, PUMP_PLACE_REACH, FUEL } from './config.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -188,7 +188,6 @@ const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = n
 const _eHold = { t: 0, wait: false }; // E in a suck range: a tap gets out, a hold sucks (game/machine.js tapHold)
 let wasSucking = false, sucking = false, suckRefused = false, grabbing = false; // sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
 const MACHINE_POUR_RANGE = 3; // metres from the machine's edge where F pours the jerrycan into its tank
-const MACHINE_DOOR_RANGE = 2; // metres from the cab door where E gets you in
 /** Keep the machine's picture, look and solid circle in step with its state (the circle is off while you drive it). */
 function syncMachine() {
   const ms = stats.machine;
@@ -322,7 +321,7 @@ const skillTree = createSkillTree({
   keyOffer: () => keyOffer(upgrades, hut),
   onClose: () => closeBench(),
 });
-/** Open a station's menu: 'bench' (the workbench outside), 'wallbench' or 'closet' (inside the hut). */
+/** Open a station's menu: 'bench' (the workbench outside), 'wallbench' or 'closet' (inside the hut), 'hangar' or 'cranebench' (inside the hangar). */
 function openBench(station = 'bench') {
   benchOpen = true; input.menuOpen = true; skillTree.show(upgrades, station, wallet); hutView.setClosetOpen(station === 'closet');
   if (document.pointerLockElement) document.exitPointerLock(); // free the cursor to click upgrades
@@ -606,9 +605,10 @@ function frame(now) {
     const nearDoor = !hut.unlocked && !inHut && hutLocal(player.pos).z > HUT.hd - 0.3 && doorDist <= HUT_DOOR_RANGE && doorDist < benchDist;
     const hangarDoorDist = groundDistance(player.pos, HANGAR_DOOR_DIR);
     const nearHangarDoor = !hangar.unlocked && !insideHangar(player.pos) && hangarLocal(player.pos).z > HANGAR.hd - 0.3 && hangarDoorDist <= HANGAR_DOOR_RANGE; // the padlocked hangar door (outside it only)
-    const nearMachineDoor = canEnterMachine(machine, stats.machine) && !swimming && groundDistance(player.pos, machineView.doorWorld(_mDoor)) <= MACHINE_DOOR_RANGE && clearWalk(player.pos, _mDoor, OBSTACLES); // the cab door of the parked machine
+    const nearMachineDoor = !swimming && canEnter(player.pos, machine, stats.machine, OBSTACLES); // anywhere within 1.5 m of the parked machine's circle (any side), with no wall between, and no tarp (game/machine.js canEnter)
     const nearMachinePour = canEnterMachine(machine, stats.machine) && !swimming && cauldron.can > 1e-6 && machine.fuel < stats.machine.fuelMax - 1e-6 && groundDistance(player.pos, machine.pos) - stats.machine.radius <= MACHINE_POUR_RANGE; // fuel in the jerrycan and the parked machine close by
     const nearHangarMenu = insideHangar(player.pos) && groundDistance(player.pos, HANGAR_MENU_DIR) <= HANGAR_MENU_RANGE; // the work counter inside the hangar
+    const nearCraneBench = insideHangar(player.pos) && groundDistance(player.pos, CRANEBENCH_DIR) <= CRANEBENCH_RANGE; // the crane bench inside the hangar (it wins over getting in where the two overlap)
     const nearBench = !inHut && !nearDoor && benchDist <= BENCH_RANGE; // (not through the hut's front wall)
     benchNear = nearBench;
     const nearEvap = groundDistance(player.pos, EVAPORATOR_DIR) <= EVAP_RANGE;
@@ -687,7 +687,7 @@ function frame(now) {
         heightfield.setWall(r.wall); wallView.sync(r.wall); hands.throwFlick(); save();
       } else refuse(r.reason);
     }
-    const machineDoorE = nearMachineDoor && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper); // (the hint order: a find, the shelf and the cauldron come before the cab door)
+    const machineDoorE = nearMachineDoor && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper); // (the hint order: a find, the shelf and the cauldron come before the cab door)
     if (inp.interact && !swimming) {
       if (nearDoor) {
         if (unlock(hut).ok) { camera.updateMatrixWorld(); hutView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
@@ -696,6 +696,7 @@ function frame(now) {
         if (unlock(hangar).ok) { ensureMachine(); camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
       else if (machineDoorE) enterCab();
+      else if (nearCraneBench) openBench('cranebench');
       else if (nearHangarMenu) openBench('hangar');
       else if (nearBench) openBench();
       else if (nearShop) openShop();
@@ -831,6 +832,7 @@ function frame(now) {
     else if (nearCauldron && !nearBench && !nearHopper) { const src = cauldronSources(); hintText = cauldronHint(cauldron, !cauldronPourBlock(cauldron, { sand: sand[src.sandKey], drink: surv.mugSips, sea: seaAvailable(src) }, stats.cauldron), stirring || autoStirring, stats.cauldron, pumpHeld && isMotor(pump) ? { fuel: pump.fuel, max: fuelMax(pump) } : null); }
     else if (nearDoor) hintText = doorPrompt(hut);
     else if (nearHangarDoor) hintText = doorPrompt(hangar);
+    else if (nearCraneBench) hintText = 'E — crane bench';
     else if (nearMachinePour && !nearBench) hintText = nearMachineDoor ? 'E — get in · F — pour fuel' : 'F — pour fuel';
     else if (nearMachineDoor) hintText = 'E — get in';
     else if (nearHangarMenu) hintText = 'E — open the hangar';
@@ -870,7 +872,7 @@ function frame(now) {
     if (!inCab) { syncMachine(); _mvArgs.driving = 0; _mvArgs.hose = null; }
     if (machine.grabT > 0) { // the crane swings; at the end the grab lets go at the spot you clicked
       machine.grabT = Math.max(0, machine.grabT - dt);
-      _grab.t = 1 - machine.grabT / MACHINE.grabTime; _grab.to.copy(_grabTarget); _grab.from.copy(machine.pos);
+      _grab.t = 1 - machine.grabT / (stats.machine.grabTime || MACHINE.grabTime); _grab.to.copy(_grabTarget); _grab.from.copy(machine.pos);
       if (machine.grabT <= 0) { finishGrab(machine, heightfield, _grabTarget, stats.machine, heightfield.wall); grabbing = false; save(); }
     }
     _mvArgs.grab = machine.grabT > 0 ? _grab : null;

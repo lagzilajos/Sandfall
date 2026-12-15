@@ -32,6 +32,11 @@ export const machineParkedWhen = (hangarUnlocked, owned) => !!(hangarUnlocked ||
 /** You can get in only with the machine key (a covered machine has no door to reach) and when it stands somewhere. */
 export const canEnterMachine = (m, ms) => !!(m.placed && ms.owned);
 
+/** How close to the machine's circle edge you can still get in (from any side, not only at the cab door). */
+export const ENTER_RANGE = 1.5;
+/** Can the player (a position, any length) get in now: the machine is uncovered and parked, the player is within ENTER_RANGE of its circle edge and no wall is between them and its centre. */
+export const canEnter = (pos, m, ms, obstacles = OBSTACLES) => canEnterMachine(m, ms) && groundDistance(pos, m.pos) <= ms.radius + ENTER_RANGE && clearWalk(pos, m.pos, obstacles);
+
 /** The machine should stand in the hangar (hangar open, or key owned) but stands nowhere yet: put it down (first park fills the tank). True if it was parked now. */
 export function ensureParked(m, ms, dir, heading, hangarUnlocked = false) {
   if (m.placed || !machineParkedWhen(hangarUnlocked, ms.owned)) return false;
@@ -68,7 +73,7 @@ export function suckSand(m, sand, dt, ms) {
   if (m.fuel <= EPS) return res(_sr, false, 0, 'nofuel');
   if (m.bed >= ms.bedMax - EPS) return res(_sr, false, 0, 'full');
   if (sand.pile <= EPS) return res(_sr, false, 0, 'empty');
-  const taken = Math.min(MACHINE.suckRate * dt, sand.pile, ms.bedMax - m.bed);
+  const taken = Math.min((ms.suckRate ?? MACHINE.suckRate) * dt, sand.pile, ms.bedMax - m.bed);
   sand.pile -= taken; m.bed += taken;
   burn(m, dt);
   return res(_sr, taken > 0, taken, undefined);
@@ -79,7 +84,7 @@ const _fr = { ok: false, taken: 0, reason: undefined };
 export function suckFuel(m, cauldron, dt, ms) {
   if (m.fuel >= ms.fuelMax - EPS) return res(_fr, false, 0, 'full');
   if (cauldron.fuel <= EPS) return res(_fr, false, 0, 'empty');
-  const taken = Math.min(MACHINE.fuelRate * dt, cauldron.fuel, ms.fuelMax - m.fuel);
+  const taken = Math.min((ms.fuelRate ?? MACHINE.fuelRate) * dt, cauldron.fuel, ms.fuelMax - m.fuel);
   cauldron.fuel = Math.max(0, cauldron.fuel - taken); m.fuel += taken;
   return res(_fr, taken > 0, taken, undefined);
 }
@@ -102,7 +107,7 @@ export function grabBlock(m, hf, targetDir, ms, wall = null) {
   return null;
 }
 
-export function startGrab(m, ms) { m.grabT = MACHINE.grabTime; m.fuel = Math.max(0, m.fuel - MACHINE.grabFuel); }
+export function startGrab(m, ms) { m.grabT = ms.grabTime ?? MACHINE.grabTime; m.fuel = Math.max(0, m.fuel - MACHINE.grabFuel); }
 
 /** The grab lets go: drop up to ms.grab from the bed at targetDir (all or nothing like hand throwing is decided by grabBlock). */
 export function finishGrab(m, hf, targetDir, ms, wall = null) {
@@ -150,7 +155,7 @@ export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
   }
   let moved = false;
   if (mz) {
-    const dist = Math.abs(mz) * (mz > 0 ? MACHINE.speed : MACHINE.reverse) * dt, sgn = mz > 0 ? 1 : -1;
+    const dist = Math.abs(mz) * (mz > 0 ? (ms.speed ?? MACHINE.speed) : (ms.reverse ?? MACHINE.reverse)) * dt, sgn = mz > 0 ? 1 : -1;
     _h.copy(m.heading).multiplyScalar(sgn);
     arc(m.pos, _h, dist / R, _d, _e); // _d: target centre
     let why = null;

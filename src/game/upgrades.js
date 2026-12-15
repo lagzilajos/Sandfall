@@ -128,6 +128,14 @@ export const BRANCHES = [
     value: (l) => l.v,
     show: (l) => `${l.v} ${unit}`,
   })),
+  ...[['mreach', 'Arm reach', 'reach', ['Arm 6 m', 'Arm 9 m', 'Arm 13 m', 'Arm 18 m'], 'm'], ['mspeed', 'Crane speed', 'crane', ['Crane 1 s', 'Crane 0.7 s', 'Crane 0.5 s', 'Crane 0.35 s'], 's per grab'], ['mengine', 'Engine', 'engine', ['Engine 11', 'Engine 13', 'Engine 15', 'Engine 17'], 'm/s'], ['msuck', 'Suction', 'suck', ['Suction 15', 'Suction 25', 'Suction 40', 'Suction 60'], 'sand/s']].map(([id, title, key, names, unit]) => ({
+    // The crane bench's four ladders (coins, hangar's second station; locked without the machine key): how far the arm reaches, how fast it grabs, the top speed and the suction.
+    id, title, unit, station: 'cranebench', noStats: true, locked: (up) => machineLocked(up),
+    levels: names.map((name, i) => ({ name, v: MACHINE[key][i], ...(i > 0 ? { currency: 'coins' } : {}) })),
+    costs: MACHINE.costs[key],
+    value: (l) => (id === 'mspeed' ? 1 / l.v : l.v), // (a shorter grab time is better)
+    show: (l) => `${l.v} ${unit}`,
+  })),
   {
     // Crawler tracks instead of wheels (hangar, coins): a separate upgrade on top of the machine; the look comes from the three ladders only.
     id: 'mtrack', title: 'Tracks', station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
@@ -137,7 +145,7 @@ export const BRANCHES = [
     show: (l) => (l.v ? 'crawler tracks, turns faster' : 'four big wheels'),
   },
 ];
-/** The machine's ladders (bed, grab, fuel tank) are only sold once you own the machine. */
+/** The machine's ladders (bed, grab, fuel tank, tracks and the crane bench's four) are only sold once you own the machine. */
 export function machineLocked(up) { return (up?.levels?.machine || 0) < 1; }
 /** The wheelbarrow is only sold once you own the shop's last sand-tool step, the Big sack. */
 export function barrowLocked(up) { return (up?.shop?.tool || 0) < SHOP_TOOLS.length; }
@@ -162,6 +170,7 @@ export const STATIONS = {
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
   hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mtrack'] },
+  cranebench: { title: 'Crane bench', columns: ['mreach', 'mspeed', 'mengine', 'msuck'] }, // the bench with the crane arm and the engine, inside the hangar
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
 export const levelStation = (b, i) => b.levels[i]?.station || b.station || 'bench';
@@ -205,14 +214,16 @@ export function statsFor(up) {
   return s;
 }
 
-/** The big machine's numbers from the levels: bed / grab / tank from the three ladders, the look from how many steps you bought in total. */
+/** The big machine's numbers from the levels: bed / grab / tank from their ladders, reach / crane time / speed / suction from the crane bench's ladders, the look from how many steps you bought in total (seven ladders). */
 export function machineStats(up) {
   const lv = up?.levels || {}, owned = (lv.machine || 0) >= 1;
   const step = (id) => Math.max(0, Math.min(3, lv[id] || 0));
-  const bed = step('mbed'), grab = step('mgrab'), tank = step('mtank'), sum = bed + grab + tank;
+  const bed = step('mbed'), grab = step('mgrab'), tank = step('mtank'), reach = step('mreach'), crane = step('mspeed'), engine = step('mengine'), suck = step('msuck');
+  const sum = bed + grab + tank + reach + crane + engine + suck;
   const look = sum < MACHINE.lookAt[0] ? 0 : sum < MACHINE.lookAt[1] ? 1 : 2;
-  const g = MACHINE.grab[grab], tracks = (lv.mtrack || 0) >= 1;
-  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80 };
+  const g = MACHINE.grab[grab], tracks = (lv.mtrack || 0) >= 1, speed = MACHINE.engine[engine], suckRate = MACHINE.suck[suck];
+  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80,
+    reach: MACHINE.reach[reach], grabTime: MACHINE.crane[crane], speed, reverse: speed * MACHINE.reverse / MACHINE.speed, suckRate, fuelRate: suckRate * MACHINE.fuelRate / MACHINE.suckRate };
 }
 /** How high the hourglass pile can grow: PILE_MAX, or the machine's bed size once you own the machine and it is bigger. */
 export function pileMax(up) { const m = machineStats(up); return m.owned ? Math.max(PILE_MAX, m.bedMax) : PILE_MAX; }
@@ -293,7 +304,7 @@ export function sanitizeUpgrades(d) {
       for (const k of Object.keys(up.shop.cauldron)) if (Number.isInteger(d.shop.cauldron[k])) up.shop.cauldron[k] = Math.max(0, Math.min(FUEL.upgrades[k].length, d.shop.cauldron[k]));
     }
   }
-  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = up.levels.mtrack = 0; // the machine's ladders only count on top of the machine
+  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = up.levels.mtrack = up.levels.mreach = up.levels.mspeed = up.levels.mengine = up.levels.msuck = 0; // the machine's ladders only count on top of the machine
   if (up.levels.barrow >= 1 && barrowLocked(up)) up.levels.barrow = 0; // the wheelbarrow only counts on top of the Big sack
   return up;
 }

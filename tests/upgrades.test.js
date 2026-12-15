@@ -15,7 +15,7 @@ test('every branch gets better each level and costs go up', () => {
   }
 });
 test('the first upgrade of every branch is cheap (a few minutes of sand)', () => {
-  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow' && !x.station?.startsWith('hangar'))) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (not built yet) and the wheelbarrow (1500 coins) are bigger first purchases
+  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow' && !x.station?.startsWith('hangar') && x.station !== 'cranebench')) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (not built yet) and the wheelbarrow (1500 coins) are bigger first purchases
 });
 test('deposit moves the sand in your hand into the bank', () => {
   const up = newUpgrades(), sand = { pile: 0, carried: 2 };

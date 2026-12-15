@@ -6,16 +6,17 @@ test('without the machine: not owned, small look, start steps', () => {
   expect(machineStats(newUpgrades())).toMatchObject({ owned: false, look: 0, bedMax: 300, grab: 20, fuelMax: 100, radius: 1.5, reach: 6, dropRadius: 3 });
 });
 test('everything bought: giant look and the top numbers', () => {
-  const up = newUpgrades(); Object.assign(up.levels, { machine: 1, mbed: 3, mgrab: 3, mtank: 3 });
-  expect(machineStats(up)).toMatchObject({ owned: true, look: 2, bedMax: 2400, grab: 100, fuelMax: 800, radius: 3.2, reach: 13, dropRadius: 5 });
+  const up = newUpgrades(); Object.assign(up.levels, { machine: 1, mbed: 3, mgrab: 3, mtank: 3, mreach: 3, mspeed: 3, mengine: 3, msuck: 3 });
+  expect(machineStats(up)).toMatchObject({ owned: true, look: 2, bedMax: 2400, grab: 100, fuelMax: 800, radius: 3.2, reach: 18, dropRadius: 5 });
   expect(statsFor(up).machine).toEqual(machineStats(up)); expect(statsFor(up).pileMax).toBe(2400);
 });
-test('looks change with the number of steps bought', () => {
+test('looks change with the number of steps bought (seven ladders: medium from 5, giant from 11)', () => {
   const up = newUpgrades(); up.levels.machine = 1;
-  Object.assign(up.levels, { mbed: 1, mgrab: 1, mtank: 0 }); expect(machineStats(up).look).toBe(0);
-  Object.assign(up.levels, { mbed: 1, mgrab: 1, mtank: 1 }); expect(machineStats(up).look).toBe(1);
-  Object.assign(up.levels, { mbed: 3, mgrab: 3, mtank: 0 }); expect(machineStats(up).look).toBe(1);
-  Object.assign(up.levels, { mbed: 3, mgrab: 3, mtank: 1 }); expect(machineStats(up).look).toBe(2);
+  Object.assign(up.levels, { mbed: 2, mgrab: 2, mtank: 0 }); expect(machineStats(up).look).toBe(0);
+  Object.assign(up.levels, { mbed: 2, mgrab: 2, mtank: 1 }); expect(machineStats(up).look).toBe(1);
+  Object.assign(up.levels, { mbed: 3, mgrab: 3, mtank: 3 }); expect(machineStats(up).look).toBe(1);
+  Object.assign(up.levels, { mbed: 3, mgrab: 3, mtank: 3, mreach: 1 }); expect(machineStats(up).look).toBe(1);
+  Object.assign(up.levels, { mbed: 3, mgrab: 3, mtank: 3, mreach: 2 }); expect(machineStats(up).look).toBe(2);
 });
 test('the ladders are locked until the machine is bought; the machine key costs 5000 coins', () => {
   const up = newUpgrades(), w = { money: 20000 };

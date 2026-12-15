@@ -17,8 +17,10 @@ export const PILE_RATE = 2 / 15; // a tiny crack: 2 sand every 15 s (hourglass u
 export const PILE_MAX = 300;
 // The big machine (hangar, phase 3): price, ladders (bed sand / grab sand / fuel tank; step 0 comes with the machine), the three looks and driving numbers
 export const MACHINE = { price: 5000, bed: [300, 600, 1200, 2400], grab: [20, 35, 60, 100], tank: [100, 200, 400, 800],
-  costs: { bed: [2000, 6000, 15000], grab: [2000, 6000, 15000], tank: [1500, 5000, 12000] },
-  looks: [{ radius: 1.5, reach: 6, eye: 2.5 }, { radius: 2.2, reach: 9, eye: 3.4 }, { radius: 3.2, reach: 13, eye: 4.6 }], lookAt: [3, 7], // lookAt: ladder steps bought (sum) at which the medium and giant looks start
+  costs: { bed: [2000, 6000, 15000], grab: [2000, 6000, 15000], tank: [1500, 5000, 12000], reach: [2000, 6000, 15000], crane: [1500, 5000, 12000], engine: [2000, 6000, 15000], suck: [1500, 5000, 12000] },
+  // the crane bench's four ladders (hangar, coins; step 0 comes with the machine): arm reach (m), grab-and-drop time (s), top speed (m/s; reverse = speed * 5 / 11) and suction (sand/s; fuel suction = suck * 5 / 15)
+  reach: [6, 9, 13, 18], crane: [1, 0.7, 0.5, 0.35], engine: [11, 13, 15, 17], suck: [15, 25, 40, 60],
+  looks: [{ radius: 1.5, eye: 2.5 }, { radius: 2.2, eye: 3.4 }, { radius: 3.2, eye: 4.6 }], lookAt: [5, 11], // lookAt: ladder steps bought (sum of the seven ladders) at which the medium and giant looks start
   speed: 11, reverse: 5, turn: 1.4, trackCost: 4000, trackTurn: 1.9, burn: 1 / 30, grabFuel: 0.1, grabTime: 1, suckRate: 15, fuelRate: 5, maxDepth: 0, range: 6 }; // range: metres from the hourglass / cauldron (from the machine's centre minus its radius) where hold-E works
 export const SCOOP_RANGE = 7.5; // reach the pile from outside the base ring
 export const WATER_MAX = 100;
@@ -88,6 +90,7 @@ export const CLOSET_RANGE = 0.95; // metres from the spot in front of the closet
 export const HANGAR_KEY_PRICE = { coins: 2500, sand: 500 }; // the Hangar key, sold in the shop: coins AND banked sand (opens the hangar's padlock, then it is used up)
 export const HUT_KEY_PRICE = 60; // sand from the workbench's bank: the Hut key opens the shop hut's chained door
 export const HANGAR_DOOR_RANGE = 2.5; // metres from the spot just outside the hangar's wide door where the locked door prompt works
+export const CRANEBENCH_RANGE = 2.2; // metres from the spot in front of the crane bench (inside the hangar) where E opens its menu
 export const HANGAR_MENU_RANGE = 1.4; // metres from the spot in front of the hangar's work counter (inside) where E opens its menu
 export const HUT_DOOR_RANGE = 1.7; // metres from the spot just outside the door where the locked door prompt works
 export const SHOP_PRICES = { shovel: 40, sack: 90, bucket: 180, bigsack: 400, pump: 50 }; // coins (the treasure net's prices are in TREASURE.net)
