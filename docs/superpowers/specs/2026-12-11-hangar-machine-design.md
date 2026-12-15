@@ -22,9 +22,10 @@ The machine is our own design, not a copy of any of them.
 
 - A **hangar** on the far side of the island from the shop hut. It is locked until you buy its **key in the shop**
   (2500 coins + 500 banked sand) and use the key at its door, like the hut's key and padlock.
-- Inside the hangar you buy the **wheelbarrow** and the **big machine**, and the machine's upgrades. These are not sold in the shop.
+- Inside the hangar you buy the **wheelbarrow**, the **machine key** and the machine's upgrades. These are not sold in the shop.
 - The **wheelbarrow** is a big hand tool that carries a lot of sand at once.
 - The **big machine**:
+  - It already stands in the hangar, under a **tarp**, the moment the hangar opens; the **machine key** (hangar menu, 5000 coins) takes the tarp off.
   - You drive it.
   - At the hourglass, a hose on its side sucks the pile onto its bed.
   - The sand comes off the bed **only through the crane grab**: you aim, click, and the grab carries a load from the bed and drops it there.
@@ -124,8 +125,14 @@ added for the other menus). It sells:
 ### Phase 3: the big machine's base
 
 **Buying and parking:**
-- Bought in the hangar for **15 000 coins** (the builder may tune this).
-- It appears parked inside the hangar, facing the door.
+- **The machine key, 5000 coins** (hangar menu column `machine`, titled `Machine key`: `No key` -> `Machine key`; the branch id stays `machine` so saves keep working, owning level 1 = owning the key).
+- **The machine is there from the start:** as soon as the hangar is unlocked (or the key is owned) it stands parked inside the hangar at `hangarPoint(0, 0)`, facing the door
+  (`machineParkedWhen(hangarUnlocked, owned)`; a save with the hangar still locked and no key has no machine placed). The first park fills the tank.
+- **Covered = no key.** A low-poly khaki canvas **tarp** (one mesh, built once, draped over the small look's body, with a bump over the crane) hides it. Covered, the machine is
+  solid (its collision circle is on) but there is **no `E — get in` prompt** (`canEnterMachine`) and its ladders (bed, grab, tank, tracks) stay locked; the jerrycan's `F — pour fuel` is off too.
+- **Buying the key:** the tarp lifts, slides back off the machine and drops out of sight while fading, in about 1 second (`tarpPose`, `view.tickTarp`; it also runs behind the
+  see-through hangar menu), then the machine works as before. The tank is already full from the first park.
+- **Saves:** a save that owns `machine` loads uncovered at once (no sliding); the hangar open but no key: parked and covered; the hangar locked and no key: nothing placed until it is opened.
 - Its position, heading, bed load and fuel are saved.
 
 **Getting in and out:**

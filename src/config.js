@@ -16,7 +16,7 @@ export const THROW_RANGE = 3.5; // metres along your view (was 14; designer: a q
 export const PILE_RATE = 2 / 15; // a tiny crack: 2 sand every 15 s (hourglass upgrades speed it up)
 export const PILE_MAX = 300;
 // The big machine (hangar, phase 3): price, ladders (bed sand / grab sand / fuel tank; step 0 comes with the machine), the three looks and driving numbers
-export const MACHINE = { price: 15000, bed: [300, 600, 1200, 2400], grab: [20, 35, 60, 100], tank: [100, 200, 400, 800],
+export const MACHINE = { price: 5000, bed: [300, 600, 1200, 2400], grab: [20, 35, 60, 100], tank: [100, 200, 400, 800],
   costs: { bed: [2000, 6000, 15000], grab: [2000, 6000, 15000], tank: [1500, 5000, 12000] },
   looks: [{ radius: 1.5, reach: 6, eye: 2.5 }, { radius: 2.2, reach: 9, eye: 3.4 }, { radius: 3.2, reach: 13, eye: 4.6 }], lookAt: [3, 7], // lookAt: ladder steps bought (sum) at which the medium and giant looks start
   speed: 11, reverse: 5, turn: 1.4, trackCost: 4000, trackTurn: 1.9, burn: 1 / 30, grabFuel: 0.1, grabTime: 1, suckRate: 15, fuelRate: 5, maxDepth: 0, range: 6 }; // range: metres from the hourglass / cauldron (from the machine's centre minus its radius) where hold-E works

@@ -114,7 +114,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | Ladder | Steps | Cost (sand) |
 |---|---|---|
 | Hourglass crack | 8 → 15 → 27 → 45 → 72 → 120 sand/min (the hole and stream grow) | 4, 12, 30, 70, 150 |
-| Big machine (hangar counter) | 15000 coins; then bed 300 to 2400, grab 20 to 100, fuel tank 100 to 800 (3 coin steps each); Tracks (4000 coins, separate upgrade: wheels become crawler tracks on every look, turns faster); the hourglass pile cap rises with the bed | see `MACHINE` in config |
+| Machine key (hangar counter; the big machine stands in the hangar under a tarp from the moment it opens, the key takes the tarp off) | 5000 coins; then bed 300 to 2400, grab 20 to 100, fuel tank 100 to 800 (3 coin steps each); Tracks (4000 coins, separate upgrade: wheels become crawler tracks on every look, turns faster); the hourglass pile cap rises with the bed | see `MACHINE` in config |
 | Wheelbarrow (hangar counter) | No wheelbarrow → Wheelbarrow (carries 60, tips 60 in 4 m, walk at 80%), needs the Big sack | 1500 coins |
 | Sand tools | One hand (carry 2, throw 1) → Both hands (4, 2) → Work gloves (5, 3) → Spoon (6, 4) → Toy shovel (8, 5); then in the money shop: Shovel (10, 8) → Sand sack (20, 8) → Bucket (24, 12) → Big sack (sack 30, bucket stats) | 3, 6, 12, 25 sand; then 40, 90, 180, 400 coins |
 | Boots (sold at the closet in the hut) | wade 0.6 → 1.2 → 2 → 3 m out; you see them on your legs when you look down: bare feet → sandals → rubber boots → waders | 5, 18, 45 |
@@ -177,7 +177,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `game/pail.js` | The bailing scoop (file keeps the old name `pail`): scoop seawater (4 sips), pour into the evaporator, save data |
 | `game/handwater.js` | Seawater cupped in the bare hands (1 sip, transient): scoop rules and block reasons, open-sea aim test, spill |
 | `game/machine.js` (also, task 6) | `inSuckRange` (hold-E range from the machine's edge), `capReach` (aim point pulled back to the reach), `cabAim` (the cab's crane aim: view ray marched to the reach, then capped), `wetPoints` / `clearWalk` (shore check of the whole circle; free walk cab-to-spot), `tapHold` (E tap = get out / hold = suck inside a range) |
-| `game/machine.js` (also) | `ensureParked` (an owned machine that stands nowhere goes into the hangar, also for saves bought before it could be placed) and `exitSpot` (where you land when you get out: door side, other side, behind, in front; null = can't get out) |
+| `game/machine.js` (also) | `ensureParked` / `machineParkedWhen` / `canEnterMachine` (the machine goes into the hangar once the hangar is open or the Machine key is owned, covered by `render/machine.js`'s tarp until the key is bought; no getting in while covered) and `exitSpot` (where you land when you get out: door side, other side, behind, in front; null = can't get out) |
 | `game/hangar.js` | The hangar lock (same `{ key, unlocked }` rules as the hut's, via `game/hut.js`), its save data and `hangarKeyOwned` |
 | `render/hangar.js` | The hangar: one merged vertex-coloured mesh (corrugated walls, ribs, floor slab, counter), the barrel roof, the roller door, and the chains and padlock with the unlock animation |
 | `game/hut.js` | The hut lock's rules: key, unlock, door prompt, old-save migration (any shop purchase = already open), save data |

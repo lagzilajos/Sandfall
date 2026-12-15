@@ -103,7 +103,7 @@ test('machineToSave / FromSave round trip', () => {
 });
 
 // ---- exitSpot / ensureParked (task 5) ----
-import { exitSpot, ensureParked } from '../src/game/machine.js';
+import { exitSpot, ensureParked, machineParkedWhen, canEnterMachine } from '../src/game/machine.js';
 import { segmentObstacle, machineObstacle, setMachineObstacle } from '../src/world/collision.js';
 import { groundDistance, HANGAR, hangarPoint, hangarLocal } from '../src/world/landmarks.js';
 
@@ -220,4 +220,20 @@ test('inSuckRange measures from the machine edge; capReach pulls a far target ba
   const out = capReach(m, far, 6);
   expect(groundDistance(m.pos, out)).toBeCloseTo(6, 1);
   expect(capReach(m, near, 100).distanceTo(near)).toBeLessThan(1e-9);
+});
+
+test('ensureParked with the hangar open: parked covered (tank full) even without the key; hangar shut and no key: nowhere', () => {
+  const heading = new THREE.Vector3(0, 0, 1), m = newMachine();
+  expect(ensureParked(m, { owned: false, fuelMax: 100 }, NORTH, heading, false)).toBe(false); expect(m.placed).toBe(false);
+  expect(ensureParked(m, { owned: false, fuelMax: 100 }, NORTH, heading, true)).toBe(true); expect(m.placed).toBe(true); expect(m.fuel).toBe(100);
+  expect(ensureParked(m, { owned: true, fuelMax: 100 }, NORTH, heading, true)).toBe(false); // already there: buying the key later keeps the full tank
+  expect(m.fuel).toBe(100);
+});
+test('parked when the hangar is open or the key is owned; can enter only with the key (not while covered)', () => {
+  expect(machineParkedWhen(false, false)).toBe(false); expect(machineParkedWhen(true, false)).toBe(true); expect(machineParkedWhen(false, true)).toBe(true); expect(machineParkedWhen(true, true)).toBe(true);
+  const m = newMachine();
+  expect(canEnterMachine(m, { owned: true })).toBe(false); // not placed
+  m.placed = true;
+  expect(canEnterMachine(m, { owned: false, covered: true })).toBe(false);
+  expect(canEnterMachine(m, { owned: true, covered: false })).toBe(true);
 });

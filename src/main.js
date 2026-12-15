@@ -37,7 +37,7 @@ import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
-import { newMachine, ensureParked, driveMachine, exitSpot, clearWalk, cabAim, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, cabAim, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -194,11 +194,11 @@ function syncMachine() {
   const ms = stats.machine;
   machineView.group.visible = machine.placed;
   if (!machine.placed) { setMachineObstacle(machine.pos, ms.radius, false); return; }
-  machineView.setLook(ms.look, ms.tracks); machineView.setPose(machine.pos, machine.heading);
+  machineView.setLook(ms.look, ms.tracks); machineView.setPose(machine.pos, machine.heading); machineView.setCovered(ms.covered); // (the key bought: the tarp slides off)
   setMachineObstacle(machine.pos, ms.radius, !inCab);
 }
-/** You own the machine but it stands nowhere (just bought, or bought before it could be placed): it goes into the hangar facing the door. */
-function ensureMachine() { if (ensureParked(machine, stats.machine, hangarPoint(0, 0), HANGAR_DOOR_DIR)) { syncMachine(); save(); } }
+/** The hangar is open (or you own the machine key) but the machine stands nowhere: it goes into the hangar facing the door, under its tarp unless you own the key. */
+function ensureMachine() { if (ensureParked(machine, stats.machine, hangarPoint(0, 0), HANGAR_DOOR_DIR, hangar.unlocked)) { syncMachine(); save(); } }
 function putPlayerAt(dir) {
   _cabFwd.copy(player.forward).addScaledVector(dir, -player.forward.dot(dir));
   if (_cabFwd.lengthSq() < 1e-8) _cabFwd.copy(machine.heading);
@@ -389,6 +389,7 @@ function applyLoaded(l) {
   hutView.setUnlocked(hut.unlocked);
   hangarView.setUnlocked(hangar.unlocked);
   applyStats(); // also sets the evaporator's level from the furnace steps you own, before it boils for the time you were away
+  machineView.setCovered(stats.machine.covered, true); // a loaded game shows the tarp or not at once (no sliding)
   // It kept boiling while the page was closed, but not while you sat in the menu of this same page (the game was frozen).
   if (!gameStarted) wallet.money += catchUp(evap, l.evapAt);
   wallView.sync(heightfield.wall); // deserialize already put the saved wall (or none) in the heightfield
@@ -570,7 +571,7 @@ function frame(now) {
     // the screens sit on a see-through board: keep the money counter and the hotbar live (and the shop's own purse, which the furnace feeds)
     hud.update({ surv, hintText: '', swimming: false, money: wallet.money, showMoney: evap.used });
     inv.wallPlaced = !!heightfield.wall; inv.pumpPlaced = !!pump.placed; updateHotbar();
-    updatePumpView(dt, false);
+    updatePumpView(dt, false); machineView.tickTarp(dt); // (the key just bought: the tarp slides off behind the see-through menu)
     if (shopOpen) shopScreen.sync(); else skillTree.sync();
     hourglass.update(dt, sand.pile, upgrades.levels.crack); terrain.update(camera); renderAll(false);
     signalReady(); requestAnimationFrame(frame); return;
@@ -605,8 +606,8 @@ function frame(now) {
     const nearDoor = !hut.unlocked && !inHut && hutLocal(player.pos).z > HUT.hd - 0.3 && doorDist <= HUT_DOOR_RANGE && doorDist < benchDist;
     const hangarDoorDist = groundDistance(player.pos, HANGAR_DOOR_DIR);
     const nearHangarDoor = !hangar.unlocked && !insideHangar(player.pos) && hangarLocal(player.pos).z > HANGAR.hd - 0.3 && hangarDoorDist <= HANGAR_DOOR_RANGE; // the padlocked hangar door (outside it only)
-    const nearMachineDoor = machine.placed && !swimming && groundDistance(player.pos, machineView.doorWorld(_mDoor)) <= MACHINE_DOOR_RANGE && clearWalk(player.pos, _mDoor, OBSTACLES); // the cab door of the parked machine
-    const nearMachinePour = machine.placed && !swimming && cauldron.can > 1e-6 && machine.fuel < stats.machine.fuelMax - 1e-6 && groundDistance(player.pos, machine.pos) - stats.machine.radius <= MACHINE_POUR_RANGE; // fuel in the jerrycan and the parked machine close by
+    const nearMachineDoor = canEnterMachine(machine, stats.machine) && !swimming && groundDistance(player.pos, machineView.doorWorld(_mDoor)) <= MACHINE_DOOR_RANGE && clearWalk(player.pos, _mDoor, OBSTACLES); // the cab door of the parked machine
+    const nearMachinePour = canEnterMachine(machine, stats.machine) && !swimming && cauldron.can > 1e-6 && machine.fuel < stats.machine.fuelMax - 1e-6 && groundDistance(player.pos, machine.pos) - stats.machine.radius <= MACHINE_POUR_RANGE; // fuel in the jerrycan and the parked machine close by
     const nearHangarMenu = insideHangar(player.pos) && groundDistance(player.pos, HANGAR_MENU_DIR) <= HANGAR_MENU_RANGE; // the work counter inside the hangar
     const nearBench = !inHut && !nearDoor && benchDist <= BENCH_RANGE; // (not through the hut's front wall)
     benchNear = nearBench;
@@ -692,7 +693,7 @@ function frame(now) {
         if (unlock(hut).ok) { camera.updateMatrixWorld(); hutView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
       else if (nearHangarDoor) {
-        if (unlock(hangar).ok) { camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
+        if (unlock(hangar).ok) { ensureMachine(); camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
       else if (machineDoorE) enterCab();
       else if (nearHangarMenu) openBench('hangar');

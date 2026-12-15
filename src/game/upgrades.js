@@ -112,13 +112,14 @@ export const BRANCHES = [
     show: (l) => (l.tool ? `carries ${l.toolCarry} · tips ${l.toolAmount} in ${l.toolRadius} m` : 'nothing to push yet'),
   },
   {
-    // The big machine (hangar, coins): the machine itself, then three ladders. Step 0 of each ladder comes with the machine; the other three are bought.
+    // The machine key (hangar, coins; the id stays `machine` for old saves): the big machine stands in the hangar under a tarp from the moment the hangar opens;
+    // the key takes the tarp off, then three ladders follow. Step 0 of each ladder comes with the key; the other three are bought.
     // Their numbers live in config MACHINE and are read through `machineStats`, not copied into statsFor.
-    id: 'machine', title: 'Big machine', station: 'hangar', noStats: true,
-    levels: [{ name: 'No machine', v: 0 }, { name: 'Big machine', v: 1, currency: 'coins' }],
+    id: 'machine', title: 'Machine key', station: 'hangar', noStats: true,
+    levels: [{ name: 'No key', v: 0 }, { name: 'Machine key', v: 1, currency: 'coins' }],
     costs: [MACHINE.price],
     value: (l) => l.v,
-    show: (l) => (l.v ? 'drive, suck sand, grab and drop' : 'nothing to drive yet'),
+    show: (l) => (l.v ? 'the tarp is off: drive, suck sand, grab and drop' : 'the machine stays under its tarp'),
   },
   ...[['mbed', 'Bed', 'bed', ['Small bed', 'Bed 600', 'Bed 1200', 'Bed 2400'], 'sand'], ['mgrab', 'Grab', 'grab', ['Small grab', 'Grab 35', 'Grab 60', 'Grab 100'], 'sand per grab'], ['mtank', 'Fuel tank', 'tank', ['Small tank', 'Tank 200', 'Tank 400', 'Tank 800'], 'fuel']].map(([id, title, key, names, unit]) => ({
     id, title: `Machine ${title.toLowerCase()}`, unit, station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
@@ -211,7 +212,7 @@ export function machineStats(up) {
   const bed = step('mbed'), grab = step('mgrab'), tank = step('mtank'), sum = bed + grab + tank;
   const look = sum < MACHINE.lookAt[0] ? 0 : sum < MACHINE.lookAt[1] ? 1 : 2;
   const g = MACHINE.grab[grab], tracks = (lv.mtrack || 0) >= 1;
-  return { owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80 };
+  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80 };
 }
 /** How high the hourglass pile can grow: PILE_MAX, or the machine's bed size once you own the machine and it is bigger. */
 export function pileMax(up) { const m = machineStats(up); return m.owned ? Math.max(PILE_MAX, m.bedMax) : PILE_MAX; }

@@ -26,9 +26,15 @@ export function parkMachine(m, dir, heading, fuelMax) {
   return m;
 }
 
-/** The machine is owned (bought, or bought in an older save) but not standing anywhere yet: put it down (first park fills the tank). True if it was parked now. */
-export function ensureParked(m, ms, dir, heading) {
-  if (!ms.owned || m.placed) return false;
+/** The machine stands in the hangar once the hangar is open (under its tarp) or once you own the machine key (an older save may own it with the hangar state odd). */
+export const machineParkedWhen = (hangarUnlocked, owned) => !!(hangarUnlocked || owned);
+
+/** You can get in only with the machine key (a covered machine has no door to reach) and when it stands somewhere. */
+export const canEnterMachine = (m, ms) => !!(m.placed && ms.owned);
+
+/** The machine should stand in the hangar (hangar open, or key owned) but stands nowhere yet: put it down (first park fills the tank). True if it was parked now. */
+export function ensureParked(m, ms, dir, heading, hangarUnlocked = false) {
+  if (m.placed || !machineParkedWhen(hangarUnlocked, ms.owned)) return false;
   parkMachine(m, dir, heading, ms.fuelMax);
   return true;
 }
