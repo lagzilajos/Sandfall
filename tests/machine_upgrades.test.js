@@ -26,9 +26,9 @@ test('the ladders are locked until the machine is bought; the machine costs 1500
   expect(buy(up, 'mbed', 'hangar', w)).toEqual({ ok: true }); expect(w.money).toBe(3000); expect(up.levels.mbed).toBe(1);
   expect(buy(up, 'mbed', 'bench', w)).toEqual({ ok: false, reason: 'station' });
 });
-test('the hangar menu has five columns, all paid in coins', () => {
-  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank']);
-  for (const id of ['machine', 'mbed', 'mgrab', 'mtank']) { const b = BRANCHES.find((x) => x.id === id); expect(b.station).toBe('hangar'); expect(b.costs.length).toBe(b.levels.length - 1); }
+test('the hangar menu has six columns, all paid in coins', () => {
+  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mtrack']);
+  for (const id of ['machine', 'mbed', 'mgrab', 'mtank', 'mtrack']) { const b = BRANCHES.find((x) => x.id === id); expect(b.station).toBe('hangar'); expect(b.costs.length).toBe(b.levels.length - 1); }
   expect(BRANCHES.find((x) => x.id === 'mbed').costs).toEqual(MACHINE.costs.bed);
 });
 test('pileMax: 300 without the machine, the bed size with it', () => {
@@ -40,4 +40,22 @@ test('pileMax: 300 without the machine, the bed size with it', () => {
 test('sanitize: ladders without the machine are 0, levels clamp to 0..3', () => {
   expect(sanitizeUpgrades({ levels: { mbed: 2, mgrab: 1, mtank: 3 } }).levels).toMatchObject({ machine: 0, mbed: 0, mgrab: 0, mtank: 0 });
   expect(sanitizeUpgrades({ levels: { machine: 1, mbed: 9, mgrab: -2, mtank: 2 } }).levels).toMatchObject({ machine: 1, mbed: 3, mgrab: 0, mtank: 2 });
+});
+
+test('tracks: a separate hangar upgrade, locked without the machine, 4000 coins, wheels -> tracks', () => {
+  const up = newUpgrades(), w = { money: 30000 };
+  expect(branchLocked(up, 'mtrack')).toBe(true);
+  expect(buy(up, 'mtrack', 'hangar', w)).toEqual({ ok: false, reason: 'locked' });
+  buy(up, 'machine', 'hangar', w); expect(w.money).toBe(15000);
+  const b = BRANCHES.find((x) => x.id === 'mtrack');
+  expect(b.levels.map((l) => l.name)).toEqual(['Wheels', 'Tracks']); expect(b.costs).toEqual([4000]); expect(b.show(b.levels[0])).toBe('four big wheels'); expect(b.show(b.levels[1])).toBe('crawler tracks, turns faster');
+  expect(machineStats(up)).toMatchObject({ tracks: false, turn: 1.4, look: 0 });
+  expect(buy(up, 'mtrack', 'hangar', w)).toEqual({ ok: true }); expect(w.money).toBe(11000); expect(up.levels.mtrack).toBe(1);
+  expect(machineStats(up)).toMatchObject({ tracks: true, turn: 1.9, look: 0 }); // tracks don't change the look
+  expect(statsFor(up).machine).toEqual(machineStats(up));
+});
+test('sanitize: tracks need the machine and clamp to 0..1', () => {
+  expect(sanitizeUpgrades({ levels: { mtrack: 1 } }).levels.mtrack).toBe(0);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mtrack: 5 } }).levels.mtrack).toBe(1);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mtrack: -2 } }).levels.mtrack).toBe(0);
 });

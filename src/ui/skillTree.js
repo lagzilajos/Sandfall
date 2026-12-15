@@ -27,6 +27,7 @@ const ICONS = {
   mbed: `<svg viewBox="0 0 32 32"><path d="M4 12h24l-3 14H7z" fill="#8a8f94" stroke="#3d4145" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 12c4-5 16-5 20 0z" fill="#e9cf8f" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
   mgrab: `<svg viewBox="0 0 32 32"><path d="M16 3v10" stroke="#5f6a70" stroke-width="2.4" stroke-linecap="round"/><path d="M16 13c-6 0-9 5-10 11M16 13c6 0 9 5 10 11" fill="none" stroke="#5f6a70" stroke-width="3" stroke-linecap="round"/><path d="M8 26h5M19 26h5" stroke="#3d4145" stroke-width="2.4" stroke-linecap="round"/></svg>`,
   mtank: `<svg viewBox="0 0 32 32"><path d="M8 8h13v20H8z" fill="#c8402f" stroke="#5a1a12" stroke-width="1.4" stroke-linejoin="round"/><path d="M21 12h4l2 3v5" fill="none" stroke="#5a1a12" stroke-width="1.6"/><path d="M11 5h6v3h-6z" fill="#3d4145"/><path d="M13 16c2 2 4 4 0 8-4-4-2-6 0-8z" fill="#ffe08a" stroke="#5a1a12" stroke-width="1"/></svg>`,
+  mtrack: `<svg viewBox="0 0 32 32"><rect x="3" y="14" width="26" height="12" rx="6" fill="#2c3033" stroke="#15181a" stroke-width="1.3"/><circle cx="9" cy="20" r="3" fill="#9aa1a8"/><circle cx="16" cy="20" r="2.4" fill="#9aa1a8"/><circle cx="23" cy="20" r="3" fill="#9aa1a8"/><path d="M6 14v-4h20v4" fill="#f0a028" stroke="#5a4313" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
 };
 const GRAIN = `<svg class="grain" viewBox="0 0 16 16"><path d="M2 13c2-6 4-9 6-9s4 3 6 9z" fill="#f1d79a" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 

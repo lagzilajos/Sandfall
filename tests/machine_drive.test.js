@@ -30,6 +30,11 @@ test('S backs up about 5 m, heading unchanged in meaning', () => {
   expect(m.pos.z).toBeLessThan(start.z);
   expect(m.heading.z).toBeGreaterThan(0.99);
 });
+test('with tracks, 1 s of A turns 1.9 rad', () => {
+  const m = mk(north(), new THREE.Vector3(0, 0, 1)), h = m.heading.clone();
+  run(m, { moveX: -1, moveZ: 0 }, 1, flat(), { radius: 1.5, reach: 6, turn: 1.9, tracks: true });
+  expect(h.angleTo(m.heading)).toBeCloseTo(1.9, 3);
+});
 test('A turns left 1.4 rad in a second without moving; D turns right', () => {
   const m = mk(north(), new THREE.Vector3(0, 0, 1));
   const p = m.pos.clone(), h = m.heading.clone();

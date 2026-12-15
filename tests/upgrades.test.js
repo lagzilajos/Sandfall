@@ -279,7 +279,7 @@ test('the wheelbarrow: hangar, 1500 coins, only after the Big sack, carries and 
   expect(buy(up, 'barrow', 'hangar', wallet)).toEqual({ ok: false, reason: 'max' });
 });
 test('the wheelbarrow is sold at the hangar menu, for coins, and can be too dear', () => {
-  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank']);
+  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mtrack']);
   expect(levelCurrency('barrow', 1)).toBe('coins'); expect(stationLevels('barrow', 'hangar')).toEqual([0, 1]);
   expect(nextCost(newUpgrades(), 'barrow')).toBe(1500);
   const up = newUpgrades(); up.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1; up.shop.tool = 4;

@@ -127,6 +127,14 @@ export const BRANCHES = [
     value: (l) => l.v,
     show: (l) => `${l.v} ${unit}`,
   })),
+  {
+    // Crawler tracks instead of wheels (hangar, coins): a separate upgrade on top of the machine; the look comes from the three ladders only.
+    id: 'mtrack', title: 'Tracks', station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
+    levels: [{ name: 'Wheels', v: 0 }, { name: 'Tracks', v: 1, currency: 'coins' }],
+    costs: [MACHINE.trackCost],
+    value: (l) => l.v,
+    show: (l) => (l.v ? 'crawler tracks, turns faster' : 'four big wheels'),
+  },
 ];
 /** The machine's ladders (bed, grab, fuel tank) are only sold once you own the machine. */
 export function machineLocked(up) { return (up?.levels?.machine || 0) < 1; }
@@ -152,7 +160,7 @@ export const STATIONS = {
   bench: { title: 'Workbench', columns: ['crack', 'tool', 'mug', 'wall'] }, // the Hut key is a small buy row at the bottom of this menu (skillTree.js), not a column
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
-  hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank'] },
+  hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mtrack'] },
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
 export const levelStation = (b, i) => b.levels[i]?.station || b.station || 'bench';
@@ -202,8 +210,8 @@ export function machineStats(up) {
   const step = (id) => Math.max(0, Math.min(3, lv[id] || 0));
   const bed = step('mbed'), grab = step('mgrab'), tank = step('mtank'), sum = bed + grab + tank;
   const look = sum < MACHINE.lookAt[0] ? 0 : sum < MACHINE.lookAt[1] ? 1 : 2;
-  const g = MACHINE.grab[grab];
-  return { owned, look, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80 };
+  const g = MACHINE.grab[grab], tracks = (lv.mtrack || 0) >= 1;
+  return { owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, fuelMax: MACHINE.tank[tank], ...MACHINE.looks[look], dropRadius: 3 + 2 * (g - 20) / 80 };
 }
 /** How high the hourglass pile can grow: PILE_MAX, or the machine's bed size once you own the machine and it is bigger. */
 export function pileMax(up) { const m = machineStats(up); return m.owned ? Math.max(PILE_MAX, m.bedMax) : PILE_MAX; }
@@ -284,7 +292,7 @@ export function sanitizeUpgrades(d) {
       for (const k of Object.keys(up.shop.cauldron)) if (Number.isInteger(d.shop.cauldron[k])) up.shop.cauldron[k] = Math.max(0, Math.min(FUEL.upgrades[k].length, d.shop.cauldron[k]));
     }
   }
-  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = 0; // the machine's ladders only count on top of the machine
+  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = up.levels.mtrack = 0; // the machine's ladders only count on top of the machine
   if (up.levels.barrow >= 1 && barrowLocked(up)) up.levels.barrow = 0; // the wheelbarrow only counts on top of the Big sack
   return up;
 }

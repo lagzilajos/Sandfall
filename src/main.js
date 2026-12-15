@@ -186,7 +186,7 @@ function syncMachine() {
   const ms = stats.machine;
   machineView.group.visible = machine.placed;
   if (!machine.placed) { setMachineObstacle(machine.pos, ms.radius, false); return; }
-  machineView.setLook(ms.look); machineView.setPose(machine.pos, machine.heading);
+  machineView.setLook(ms.look, ms.tracks); machineView.setPose(machine.pos, machine.heading);
   setMachineObstacle(machine.pos, ms.radius, !inCab);
 }
 /** You own the machine but it stands nowhere (just bought, or bought before it could be placed): it goes into the hangar facing the door. */

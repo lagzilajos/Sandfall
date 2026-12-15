@@ -1,8 +1,8 @@
-// The big machine's model: three low-poly looks (0 a small Unimog-like truck on four wheels, 1 a medium half-tracked one, 2 a giant crawler with a high cab
-// and a railing), each with a cab, a bed that shows a sand heap (scaled by the fill), a crane with a clamshell grab behind the cab and a side hose that swings out
+// The big machine's model: three low-poly looks (0 a small Unimog-like truck, 1 a medium one, 2 a giant with a high cab and a railing), each built with BOTH
+// running gears (four wheels, or two crawler tracks - the hangar's Tracks upgrade picks which one shows), each with a cab, a bed that shows a sand heap (scaled by the fill), a crane with a clamshell grab behind the cab and a side hose that swings out
 // to the hourglass pile / the fuel cauldron (with the phase-1 swirl at its end). Model frame: +z is the front, +y up, origin on the ground at the circle's centre.
 // All the static metal of a look is ONE merged vertex-coloured mesh, the glass is one more, so a look costs about 20 draw calls. Every mesh is built once;
-// setLook only toggles the visibility of the three groups; update() only turns existing meshes (no allocation per frame).
+// setLook only toggles the visibility of the look and its gear; update() only turns existing meshes (no allocation per frame).
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS } from '../config.js';
 import { Batch } from './batch.js';
@@ -27,11 +27,11 @@ const _tgt = { x: 0, y: 0, z: 0 };
 
 // Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
 const LOOKS = [
-  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.0, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.62, w: 0.4 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.2 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
+  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.0, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.62, w: 0.4 }, tracks: { x: 1.1, h: 0.95, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.2 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
     crane: { x: 0.48, z: -0.02, py: 3.55, s: 0.9 }, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
-  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.5, tracks: { x: 1.15, h: 1.3, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.1 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
+  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.5, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.3, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.1 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
     crane: { x: 0.65, z: 0.1, py: 4.45, s: 1.25 }, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
-  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.2, tracks: { x: 1.65, h: 2.0, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.5, riser: 3.0 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
+  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.2, wheels: { z: [2.0, -2.0], x: 1.72, r: 1.3, w: 0.85 }, tracks: { x: 1.65, h: 2.0, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.5, riser: 3.0 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
     crane: { x: 0.95, z: 0.3, py: 5.85, s: 1.8 }, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
 
@@ -46,34 +46,35 @@ export function createMachineView(scene, heightfield) {
 
   function build(o, i) {
     const root = new THREE.Group(); root.visible = false; group.add(root);
-    const k = o.k, B = new Batch(), G = new Batch(), spinners = [];
+    const k = o.k, B = new Batch(), G = new Batch();
     const eye = MACHINE.looks[i].eye, c = o.cab, bd = o.bed, cr = o.crane, s = cr.s;
     // chassis frame and bumpers
     B.box(2 * o.hw - 0.1, o.fh, 2 * o.hl - 0.1, K.dark, 0, o.deck - o.fh / 2, 0);
     B.box(2 * o.hw + 0.05, 0.28 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, o.hl + 0.02); // front bumper
     B.box(2 * o.hw + 0.05, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hl - 0.02); // rear bumper
-    // running gear
-    if (o.wheels) {
-      const w = o.wheels, wb = new Batch(); // one wheel: a chunky dark tyre with a yellow hub, spun about x
+    // running gear: both are built once, in their own group; setLook shows one. Wheels: four tyres + mudguards, tracks: two belts with sprocket wheels.
+    const gears = [0, 1].map(() => ({ g: new THREE.Group(), spinners: [] })), GB = [new Batch(), new Batch()]; // 0 = wheels, 1 = tracks
+    { const w = o.wheels, wb = new Batch(), sp = gears[0].spinners; // one wheel: a chunky dark tyre with a yellow hub, spun about x
       wb.cyl(w.r, w.r, w.w, 10, K.tyre, 0, 0, 0, 0, 0, Math.PI / 2).cyl(w.r * 0.58, w.r * 0.58, w.w + 0.04, 10, K.paint2, 0, 0, 0, 0, 0, Math.PI / 2);
       for (let j = 0; j < 5; j++) { const a = j * Math.PI * 2 / 5; wb.box(w.w + 0.08, w.r * 0.18, w.r * 0.18, K.dark, 0, Math.cos(a) * w.r * 0.45, Math.sin(a) * w.r * 0.45, a); }
       const geo = wb.mesh(MAT).geometry;
-      for (const sx of [-1, 1]) for (const z of w.z) { const m = new THREE.Mesh(geo, MAT); m.position.set(sx * w.x, w.r, z); root.add(m); spinners.push({ m, r: w.r }); }
-      for (const sx of [-1, 1]) B.box(w.w + 0.1, 0.1 * k, w.z[0] - w.z[1] + w.r * 1.7, K.paint2, sx * w.x, w.r * 2 + 0.05 * k, (w.z[0] + w.z[1]) / 2); // mudguards
-    } else {
-      const t = o.tracks, wr = t.h * 0.42, gb = new Batch(); // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
+      for (const sx of [-1, 1]) for (const z of w.z) { const m = new THREE.Mesh(geo, MAT); m.position.set(sx * w.x, w.r, z); gears[0].g.add(m); sp.push({ m, r: w.r }); }
+      for (const sx of [-1, 1]) GB[0].box(w.w + 0.1, 0.1 * k, w.z[0] - w.z[1] + w.r * 1.7, K.paint2, sx * w.x, w.r * 2 + 0.05 * k, (w.z[0] + w.z[1]) / 2); // mudguards
+    }
+    { const t = o.tracks, wr = t.h * 0.42, gb = new Batch(), sp = gears[1].spinners, T = GB[1]; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
       gb.cyl(wr, wr, 0.14 * k, 8, K.grey, 0, 0, 0, 0, 0, Math.PI / 2);
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; gb.box(0.2 * k, wr * 0.22, wr * 0.22, K.steel, 0, Math.cos(a) * wr * 0.72, Math.sin(a) * wr * 0.72, a); }
       const geo = gb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) {
         const x = sx * t.x, L = 2 * t.z, h = t.h;
-        B.box(t.w, h * 0.78, L - h, K.tyre, x, h * 0.5, 0); // the belt: a slab with rounded (octagonal) ends
-        for (const ez of [-1, 1]) B.cyl(h * 0.5, h * 0.5, t.w, 8, K.tyre, x, h * 0.5, ez * (L - h) / 2, 0, 0, Math.PI / 2);
-        for (let z = -t.z + h * 0.7; z < t.z - h * 0.6; z += 0.5 * k) B.box(t.w + 0.06, h * 0.06, 0.16 * k, K.dark, x, h * 0.9, z); // cleats on top
-        B.box(t.w - 0.1, 0.18 * k, L - h * 0.5, K.paint2, x, h + 0.06 * k, 0); // track cover
-        for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const m = new THREE.Mesh(geo, MAT); m.position.set(x + sx * (t.w / 2 + 0.03 * k), h * 0.5, z); root.add(m); spinners.push({ m, r: wr }); }
+        T.box(t.w, h * 0.78, L - h, K.tyre, x, h * 0.5, 0); // the belt: a slab with rounded (octagonal) ends
+        for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w, 8, K.tyre, x, h * 0.5, ez * (L - h) / 2, 0, 0, Math.PI / 2);
+        for (let z = -t.z + h * 0.7; z < t.z - h * 0.6; z += 0.5 * k) T.box(t.w + 0.06, h * 0.06, 0.16 * k, K.dark, x, h * 0.9, z); // cleats on top
+        T.box(t.w - 0.1, 0.18 * k, L - h * 0.5, K.paint2, x, h + 0.06 * k, 0); // track cover
+        for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const m = new THREE.Mesh(geo, MAT); m.position.set(x + sx * (t.w / 2 + 0.03 * k), h * 0.5, z); gears[1].g.add(m); sp.push({ m, r: wr }); }
       }
     }
+    gears.forEach((ge, j) => { ge.g.add(GB[j].mesh(MAT)); root.add(ge.g); });
     // the bed: floor, four walls
     const bz = (bd.z0 + bd.z1) / 2, bl = bd.z1 - bd.z0, bw = o.hw - 0.05, tk = 0.1 * k;
     B.box(2 * bw, 0.12 * k, bl, K.floor, 0, o.deck + 0.06 * k, bz);
@@ -137,11 +138,11 @@ export function createMachineView(scene, heightfield) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.1 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, jawL, jawR, load, drop, s, hyaw, hpitch, tube, nozzle,
+    return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, jawL, jawR, load, drop, s, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, lift: 1.3 * s, minLen: 0.8 * s };
   }
   const looks = LOOKS.map(build);
-  let look = 0; looks[0].root.visible = true;
+  let look = 0, tracks = false; looks[0].root.visible = true;
 
   // persistent animation state (no allocation in update)
   let swing = 0, open = 0.15, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
@@ -167,7 +168,11 @@ export function createMachineView(scene, heightfield) {
 
   const view = {
     group,
-    setLook(i) { look = Math.max(0, Math.min(2, i | 0)); looks.forEach((L, j) => { L.root.visible = j === look; }); },
+    /** Show look `i` (0..2) on wheels, or on crawler tracks when `t` is true. */
+    setLook(i, t = false) {
+      look = Math.max(0, Math.min(2, i | 0)); tracks = !!t;
+      looks.forEach((L, j) => { L.root.visible = j === look; L.gears[0].g.visible = !tracks; L.gears[1].g.visible = tracks; L.spinners = L.gears[tracks ? 1 : 0].spinners; });
+    },
     /** Stand the machine at `dir` (unit direction), its front towards `heading` (a unit tangent at dir). */
     setPose(dir, heading) {
       _up.copy(dir).normalize(); _fwd.copy(heading).addScaledVector(_up, -heading.dot(_up));
@@ -185,7 +190,7 @@ export function createMachineView(scene, heightfield) {
       const f = clamp01(bedFill);
       L.heap.visible = f > 0.01;
       if (L.heap.visible) { const r = 0.45 + 0.55 * Math.sqrt(f); L.heap.scale.set(L.heapW * r, L.heapH * f, L.heapL * r); }
-      // wheels / tracks
+      // wheels / tracks (the shown gear's spinners)
       const v = typeof driving === 'number' ? driving : (driving ? 8 : 0);
       if (v) for (let i = 0; i < L.spinners.length; i++) L.spinners[i].m.rotation.x += v * dt / L.spinners[i].r;
       // crane
@@ -224,6 +229,6 @@ export function createMachineView(scene, heightfield) {
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };
-  view.setLook(0);
+  view.setLook(0, false);
   return view;
 }

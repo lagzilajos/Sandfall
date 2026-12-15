@@ -61,7 +61,8 @@ The machine is our own design, not a copy of any of them.
    - **A (chosen):** three looks, like the furnace's look stages:
      - small, Unimog-like: cab, short bed, small crane;
      - medium: bigger bed, a longer crane, the first tracks;
-     - giant tracked machine: high cab with a railing, long crane, wide tracks.
+     - giant machine: high cab with a railing, long crane, wide body.
+   - **Tracks are a separate hangar upgrade** (4000 coins, after the machine): every look swaps its four wheels for crawler tracks and turns faster (1.9 instead of 1.4 rad/s); they do not change the look.
 
      It also scales up a little within a look.
    - B: one model that just scales. Rejected: it loses the "small truck becomes a giant" feeling.

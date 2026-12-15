@@ -115,7 +115,7 @@ export function driveMachine(m, input, dt, hf, ms, obstacles = OBSTACLES) {
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0));
   let used = false;
   if (mx) { // turn about the local up (right = clockwise from above)
-    m.heading.applyAxisAngle(m.pos, -mx * MACHINE.turn * dt);
+    m.heading.applyAxisAngle(m.pos, -mx * (ms.turn || MACHINE.turn) * dt);
     m.heading.addScaledVector(m.pos, -m.heading.dot(m.pos)).normalize();
     used = true;
   }
