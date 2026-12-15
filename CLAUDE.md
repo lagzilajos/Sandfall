@@ -25,3 +25,6 @@ plan and every file is in `docs/PROJECT.md`; the detailed design is in
 - Tuning numbers live in `src/config.js` and `src/game/upgrades.js`.
 - `scratch/` (screenshots, test pages) and `dist/` are not committed.
 - Keep the spec and README up to date when behaviour or controls change.
+- Models (designer's request): no two parts may sit inside each other or share a face — touching boxes meet edge to edge
+  or one clearly overlaps the other by a visible margin, never coplanar faces (they flicker / z-fight). Check close-up
+  screenshots for flicker before sign-off.
