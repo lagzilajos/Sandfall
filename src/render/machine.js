@@ -36,19 +36,23 @@ const _tgt = { x: 0, y: 0, z: 0 };
 // Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
 export const LOOKS = [
   { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.0, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.62, w: 0.4 }, tracks: { x: 1.1, h: 0.95, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.2 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
-    crane: { x: 0.48, z: -0.3, py: 3.55, s: 0.9 }, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
+    crane: { py: 3.55, s: 0.9 }, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
   { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.5, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.3, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.1 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
-    crane: { x: 0.65, z: -0.19, py: 4.45, s: 1.25 }, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
+    crane: { py: 4.45, s: 1.25 }, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
   { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.2, wheels: { z: [2.0, -2.0], x: 1.72, r: 1.3, w: 0.85 }, tracks: { x: 1.65, h: 2.0, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.5, riser: 3.0 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
-    crane: { x: 0.95, z: -0.25, py: 5.85, s: 1.8 }, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
+    crane: { py: 5.85, s: 1.8 }, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
 // Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
 // socket sits on the bed's left wall above the wheel arches.
-for (const o of LOOKS) {
+LOOKS.forEach((o, i) => {
+  o.crane.x = MACHINE.looks[i].post.x; o.crane.z = MACHINE.looks[i].post.z; o.spot = MACHINE.looks[i].spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
   const bw = o.hw - 0.05;
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
   o.hose.x = -(bw + 0.39 * o.k); o.hose.y = 2 * o.wheels.r + 0.22 * o.k;
-}
+  // the crane seat: a platform on the rear (its front end tucked into the chassis frame and the bumper), a step below its back end, the seat on a post, facing backwards
+  const k = o.k, pEnd = o.spot.z + 0.6 * k, pTop = o.deck - 0.03 * k, cTop = pTop + 0.45 * k;
+  o.seat = { px: o.spot.x, pw: 0.7 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs: pEnd + 0.33 * k, cTop, eyeY: cTop + 0.75 * k };
+});
 
 export function createMachineView(scene, heightfield) {
   const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -126,6 +130,15 @@ export function createMachineView(scene, heightfield) {
       }
       B.box(2 * (xr - 0.035), 0.07, 0.07, K.light, 0, yb + rh, ze);
     }
+    // the crane seat on the rear: a platform slab (front end inside the frame and bumper), a step under its back end on two posts, a seat on a post with a backrest (the operator faces backwards)
+    { const t = o.seat, pc = (t.z0 + t.z1) / 2, st = o.deck * 0.45;
+      B.box(t.pw, t.yt - t.yb, t.z1 - t.z0, K.paint2, t.px, (t.yt + t.yb) / 2, pc);
+      B.box(0.5 * k, 0.06 * k, 0.45 * k, K.steel, t.px, st - 0.03 * k, t.z0 + 0.15 * k - 0.225 * k); // the step: plate from 0.3 k behind the platform's end to 0.15 k under it
+      for (const sx of [-1, 1]) B.box(0.06 * k, t.yb + 0.08 * k - (st - 0.045 * k), 0.06 * k, K.dark, t.px + sx * 0.2 * k, ((t.yb + 0.08 * k) + (st - 0.045 * k)) / 2, t.z0 + 0.08 * k);
+      B.cyl(0.07 * k, 0.07 * k, t.cTop - 0.1 * k - (t.yt - 0.03 * k) + 0.03 * k, 8, K.grey, t.px, ((t.cTop - 0.1 * k + 0.03 * k) + (t.yt - 0.03 * k)) / 2, t.zs);
+      B.box(0.5 * k, 0.1 * k, 0.46 * k, K.dark, t.px, t.cTop - 0.05 * k, t.zs); // cushion
+      B.box(0.46 * k, 0.6 * k, 0.08 * k, K.red, t.px, t.cTop - 0.05 * k + 0.3 * k, t.zs + 0.17 * k); // backrest (behind the cushion's back edge, sunk into it)
+    }
     // crane column (stands on the bed floor, ends under the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
     const colY0 = o.deck + fl, colH = cr.py - 0.25 * s - colY0;
     B.cyl(0.2 * s, 0.26 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
@@ -159,7 +172,7 @@ export function createMachineView(scene, heightfield) {
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
     return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, jawL, jawR, load, drop, s, hyaw, hpitch, tube, nozzle,
-      hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, lift: 1.3 * s, minLen: 0.8 * s };
+      hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, lift: 1.3 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
   // The tarp: ONE draped canvas mesh over the small look's body (a grid sheet: flat over the bed, up over the cab, a bump over the crane, falling to a wavy hem
   // near the ground on every side). Built once; it is the covered machine (the look is always the small one then, the ladders being locked).
@@ -241,7 +254,7 @@ export function createMachineView(scene, heightfield) {
       group.updateMatrixWorld(true);
       _qInv.copy(group.quaternion).invert();
     },
-    update(dt, { bedFill = 0, grab = null, hose = null, driving = 0 } = {}) {
+    update(dt, { bedFill = 0, grab = null, hose = null, driving = 0, crane = null } = {}) {
       if (!(dt > 0)) dt = 0;
       const L = looks[look];
       view.tickTarp(dt);
@@ -252,13 +265,20 @@ export function createMachineView(scene, heightfield) {
       // wheels / tracks (the shown gear's spinners)
       const v = typeof driving === 'number' ? driving : (driving ? 8 : 0);
       if (v) for (let i = 0; i < L.spinners.length; i++) L.spinners[i].m.rotation.x += v * dt / L.spinners[i].r;
-      // crane
+      // crane: idle, the arm hangs over the ring (crane.at, or crane.yaw / ext) unless the tarp is on (then it stays folded over the bed); a grab dips to the bed, swings back over the target and opens
+      const ringed = !!crane && tarpState === 0;
+      if (ringed) {
+        if (crane.at) toLocal(crane.at, tgtLocal);
+        else { const po = LOOKS[look].crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
+      }
       if (grab) {
-        const ph = grabPhase(grab.t); swing = ph.swing; open = ph.open;
+        const ph = grabPhase(grab.t); open = ph.open;
         toLocal(grab.to, tgtLocal);
+        swing = ph.swing + (ringed ? (1 - ph.swing) * (1 - ease(grab.t / 0.3)) * (grab.t < 0.3 ? 1 : 0) : 0); // from hanging over the ring down to the bed (grabPhase starts over the bed)
         L.load.visible = f > 0 && open < 0.6;
       } else {
-        swing = Math.max(0, swing - dt * 1.4); open += (0.15 - open) * Math.min(1, dt * 6); L.load.visible = false;
+        const want = ringed ? 1 : 0;
+        swing += Math.max(-dt * 1.4, Math.min(dt * 1.4, want - swing)); open += (0.15 - open) * Math.min(1, dt * 6); L.load.visible = false;
       }
       pose(L);
       // hose
@@ -281,6 +301,10 @@ export function createMachineView(scene, heightfield) {
     },
     /** The cab eye position in world coordinates (for the camera). */
     cabWorld(out) { const L = looks[look]; return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
+    /** The seated eye point of the crane seat in world coordinates (behind and above the crane, looking back along the boom). */
+    seatWorld(out) { const L = looks[look]; return out.set(L.seat.px, L.seat.eyeY, L.seat.zs).applyQuaternion(group.quaternion).add(group.position); },
+    /** The ground spot behind the machine where you stand to climb into the crane seat, in world coordinates. */
+    seatSpotWorld(out) { const L = looks[look]; return out.set(L.spot.x, 0, L.spot.z).applyQuaternion(group.quaternion).add(group.position); },
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {

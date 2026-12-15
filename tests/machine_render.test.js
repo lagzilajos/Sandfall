@@ -37,3 +37,20 @@ describe('tarpPose', () => {
     tarpPose(-1, o); expect(o.opacity).toBe(1); tarpPose(9, o); expect(o.opacity).toBe(0);
   });
 });
+
+import { LOOKS } from '../src/render/machine.js';
+import { MACHINE as MC } from '../src/config.js';
+describe('crane seat on the model', () => {
+  it('stands on a rear platform behind the crane post, the spot to stand on is clear behind the platform, the eye is above and behind the crane', () => {
+    LOOKS.forEach((o, i) => {
+      const s = o.seat, cfg = MC.looks[i];
+      expect(o.crane.x).toBe(cfg.post.x); expect(o.crane.z).toBe(cfg.post.z);
+      expect(s.z0).toBeLessThan(-o.hl); // the platform sticks out behind the rear bumper
+      expect(s.z1).toBeGreaterThan(-o.hl + 0.1); // and runs into the chassis frame (clearly overlapping, no shared face)
+      expect(cfg.spot.z).toBeLessThan(s.z0 - 0.3); // the standing spot is clear of the platform
+      expect(s.zs).toBeLessThan(o.crane.z); expect(s.eyeY).toBeGreaterThan(o.deck + 0.5); expect(s.eyeY).toBeLessThan(o.crane.py);
+      expect(Math.abs(s.px - o.crane.x)).toBeGreaterThan(0.3 * o.k); // beside the crane post, not in its way
+      expect(MC.looks[i].radius).toBeGreaterThan(0);
+    });
+  });
+});

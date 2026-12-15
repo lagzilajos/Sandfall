@@ -1,7 +1,7 @@
 // The big machine's pure rules (hangar, phase 3): state, save, sucking sand and fuel, fuel burn, the crane grab. No rendering, no input.
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS as R } from '../config.js';
-import { throwSand, canBuildAt, throwTarget } from './sand.js';
+import { throwSand, canBuildAt } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
 import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
 
@@ -9,9 +9,10 @@ const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 const EPS = 1e-6;
 
-/** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; grabT: seconds left of a grab in progress. */
+/** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; grabT: seconds left of a grab in progress;
+ *  crane: where the arm points (yaw in radians, 0 = straight back, positive = to the operator's left; ext = metres out from the crane post). */
 export function newMachine() {
-  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0 };
+  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, crane: { yaw: 0, ext: MACHINE.craneExt } };
 }
 
 /** Put the machine down (the first purchase also fills the tank). */
@@ -44,8 +45,10 @@ export function ensureParked(m, ms, dir, heading, hangarUnlocked = false) {
   return true;
 }
 
+const clampYaw = (y) => Math.max(-MACHINE.craneYawMax, Math.min(MACHINE.craneYawMax, y));
+const clampExt = (e, ms) => Math.max(MACHINE.craneExtMin, Math.min(Math.max(MACHINE.craneExtMin, ms.reach ?? 6), e));
 export function machineToSave(m) {
-  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel };
+  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext } };
 }
 
 /** Anything missing or invalid gives an unplaced machine; bed and fuel are clamped to the stats you own. */
@@ -60,6 +63,9 @@ export function machineFromSave(d, ms) {
   m.pos.copy(pos); m.heading.copy(heading.normalize()); m.placed = true;
   m.bed = fin(d.bed) ? Math.max(0, Math.min(ms.bedMax, d.bed)) : 0;
   m.fuel = fin(d.fuel) ? Math.max(0, Math.min(ms.fuelMax, d.fuel)) : 0;
+  const c = d.crane; // older saves: the default arm (straight back, 3 m)
+  if (c && fin(c.yaw)) m.crane.yaw = clampYaw(c.yaw);
+  if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms);
   return m;
 }
 
@@ -102,7 +108,7 @@ export function grabBlock(m, hf, targetDir, ms, wall = null) {
   if (m.grabT > 0) return 'busy';
   if (m.bed <= EPS) return 'empty';
   if (m.fuel < MACHINE.grabFuel - EPS) return 'nofuel';
-  if (groundDistance(m.pos, targetDir) > ms.reach) return 'reach';
+  if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach'; // the arm's reach is measured from the crane post
   if (!canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
   return null;
 }
@@ -193,10 +199,11 @@ const _x = new THREE.Vector3(), _cand = new THREE.Vector3(), _dirs = [new THREE.
 /** Where the player stands after getting out: the first of the door side (the machine's right), the other side, behind, in front - each `ms.radius + 1` m from the centre -
  *  that is walkable (not in the sea), not inside a solid thing and reached from the cab without crossing a wall. Returns a unit direction (written to `out`),
  *  or null when there is no such spot (the caller says "Can't get out here"). */
-export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3()) {
+export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3(), behindFirst = false) {
   _x.crossVectors(m.heading, m.pos).normalize(); // forward x up = the right-hand side
   const a = (ms.radius + 1) / R, c = Math.cos(a), s = Math.sin(a);
-  _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate(); _dirs[3].copy(m.heading);
+  if (behindFirst) { _dirs[0].copy(m.heading).negate(); _dirs[1].copy(_x); _dirs[2].copy(_x).negate(); _dirs[3].copy(m.heading); } // (from the crane seat: the back first)
+  else { _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate(); _dirs[3].copy(m.heading); }
   for (let i = 0; i < 4; i++) {
     _cand.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[i], s).normalize();
     if (hf.walkable(_cand) && !blocked(_cand, 0, obstacles) && clearWalk(m.pos, _cand, obstacles)) return out.copy(_cand);
@@ -217,15 +224,6 @@ export function capReach(m, target, reach, out = new THREE.Vector3()) {
   return out.copy(m.pos).multiplyScalar(Math.cos(c)).addScaledVector(_cap, Math.sin(c)).normalize();
 }
 
-const _ca = new THREE.Vector3();
-/** Where the crane aims from the cab: the view ray from the eye meets the ground (marched far enough to matter for the machine's reach, at any eye height), then the
- *  point is pulled back to `ms.reach` from the machine's centre. Looking level or up (no ground hit) aims at `reach` along the view's ground direction. Writes to `out`. */
-export function cabAim(m, eyePos, viewDir, hf, ms, out = new THREE.Vector3()) {
-  const eyeH = Math.max(1, eyePos.length() - R);
-  throwTarget(eyePos, viewDir, hf, _ca, ms.reach + eyeH * 3);
-  return capReach(m, _ca, ms.reach, out);
-}
-
 /** E in a suck range: a hold of `hold` seconds sucks, a shorter press that ends is a tap (get out). `st` = { t, wait }; `wait` swallows the press that got you in.
  *  Returns 'hold' (suck now), 'tap' (released early) or null. */
 export function tapHold(st, held, dt, hold = 0.25) {
@@ -233,4 +231,45 @@ export function tapHold(st, held, dt, hold = 0.25) {
   if (st.wait) return null;
   st.t += dt;
   return st.t >= hold ? 'hold' : null;
+}
+
+/** Move from unit direction `pos` by the tangent vector `t` (metres, in the ground plane at pos): the exact great-circle step. Writes to `out`. */
+function stepBy(pos, t, out) {
+  const len = t.length();
+  if (len < 1e-9) return out.copy(pos);
+  const a = len / R;
+  return out.copy(pos).multiplyScalar(Math.cos(a)).addScaledVector(t, Math.sin(a) / len).normalize();
+}
+const _pl = new THREE.Vector3(), _pt = new THREE.Vector3(), _pd = new THREE.Vector3();
+/** A point given in the machine's model frame (x to the left, z forward, metres on the ground) as a unit direction, written to `out`. */
+export function modelGround(m, x, z, out = new THREE.Vector3()) {
+  _pl.crossVectors(m.pos, m.heading); // up x forward = the model's +x (left)
+  _pt.copy(_pl).multiplyScalar(x).addScaledVector(m.heading, z);
+  return stepBy(m.pos, _pt, out);
+}
+/** The crane post's spot on the ground under it (unit direction). */
+export function postDir(m, ms, out = new THREE.Vector3()) { return modelGround(m, ms.post.x, ms.post.z, out); }
+/** The ground point under the grab: from the crane post, `crane.ext` metres along the machine's back direction turned by `crane.yaw`. Writes a unit direction to `out`. */
+export function craneTarget(m, ms, out = new THREE.Vector3()) {
+  const { yaw, ext } = m.crane;
+  return modelGround(m, ms.post.x - ext * Math.sin(yaw), ms.post.z - ext * Math.cos(yaw), out);
+}
+/** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative): 4 m/s and 1.2 rad/s, scaled by the crane speed (1 / grabTime).
+ *  Ignored while a grab runs. Clamps yaw to +-2.6 and the extension to [1.5, reach]. Returns true if anything moved. */
+export function steerCrane(m, input, dt, ms) {
+  const c = m.crane, f = 1 / (ms.grabTime || MACHINE.grabTime);
+  const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0));
+  const y = c.yaw, e = c.ext;
+  if (m.grabT <= 0) { c.yaw = clampYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms); }
+  return c.yaw !== y || c.ext !== e;
+}
+
+/** Where to get in: 'crane' when you stand within `seatRange` of the seat's spot (and no wall is between), 'cab' within ENTER_RANGE of the machine's circle, null otherwise.
+ *  Where both apply the closer one wins (the distance to the seat spot against the distance to the circle's edge). */
+export function entryKind(pos, m, ms, spotDir, obstacles = OBSTACLES) {
+  if (!canEnterMachine(m, ms)) return null;
+  const dSeat = groundDistance(pos, spotDir), dCab = groundDistance(pos, m.pos) - ms.radius;
+  const seat = dSeat <= MACHINE.seatRange && clearWalk(pos, spotDir, obstacles), cab = dCab <= ENTER_RANGE && clearWalk(pos, m.pos, obstacles);
+  if (seat && (!cab || dSeat <= dCab)) return 'crane';
+  return cab ? 'cab' : null;
 }
