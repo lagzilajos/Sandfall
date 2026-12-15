@@ -34,14 +34,21 @@ const _v = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vect
 const _tgt = { x: 0, y: 0, z: 0 };
 
 // Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
-const LOOKS = [
+export const LOOKS = [
   { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.0, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.62, w: 0.4 }, tracks: { x: 1.1, h: 0.95, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.2 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
-    crane: { x: 0.48, z: -0.02, py: 3.55, s: 0.9 }, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
+    crane: { x: 0.48, z: -0.3, py: 3.55, s: 0.9 }, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
   { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.5, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.3, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.1 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
-    crane: { x: 0.65, z: 0.1, py: 4.45, s: 1.25 }, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
+    crane: { x: 0.65, z: -0.19, py: 4.45, s: 1.25 }, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
   { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.2, wheels: { z: [2.0, -2.0], x: 1.72, r: 1.3, w: 0.85 }, tracks: { x: 1.65, h: 2.0, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.5, riser: 3.0 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
-    crane: { x: 0.95, z: 0.3, py: 5.85, s: 1.8 }, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
+    crane: { x: 0.95, z: -0.25, py: 5.85, s: 1.8 }, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
+// Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
+// socket sits on the bed's left wall above the wheel arches.
+for (const o of LOOKS) {
+  const bw = o.hw - 0.05;
+  o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
+  o.hose.x = -(bw + 0.39 * o.k); o.hose.y = 2 * o.wheels.r + 0.22 * o.k;
+}
 
 export function createMachineView(scene, heightfield) {
   const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -56,70 +63,75 @@ export function createMachineView(scene, heightfield) {
     const root = new THREE.Group(); root.visible = false; group.add(root);
     const k = o.k, B = new Batch(), G = new Batch();
     const eye = MACHINE.looks[i].eye, c = o.cab, bd = o.bed, cr = o.crane, s = cr.s;
-    // chassis frame and bumpers
-    B.box(2 * o.hw - 0.1, o.fh, 2 * o.hl - 0.1, K.dark, 0, o.deck - o.fh / 2, 0);
-    B.box(2 * o.hw + 0.05, 0.28 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, o.hl + 0.02); // front bumper
-    B.box(2 * o.hw + 0.05, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hl - 0.02); // rear bumper
+    // chassis frame and bumpers: the frame is narrower than the body (the running gear stands outside it), the bumpers meet its ends edge to edge
+    const bw = o.hw - 0.05, tk = 0.1 * k, fl = 0.12 * k, chh = bw - 0.25 * k;
+    B.box(2 * chh, o.fh, 2 * (o.hl - 0.05), K.dark, 0, o.deck - o.fh / 2, 0);
+    B.box(2 * bw, 0.28 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, o.hl + 0.05); // front bumper
+    B.box(2 * bw, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hl - 0.05); // rear bumper
     // running gear: both are built once, in their own group; setLook shows one. Wheels: four tyres + mudguards, tracks: two belts with sprocket wheels.
     const gears = [0, 1].map(() => ({ g: new THREE.Group(), spinners: [] })), GB = [new Batch(), new Batch()]; // 0 = wheels, 1 = tracks
-    { const w = o.wheels, wb = new Batch(), sp = gears[0].spinners; // one wheel: a chunky dark tyre with a yellow hub, spun about x
-      wb.cyl(w.r, w.r, w.w, 10, K.tyre, 0, 0, 0, 0, 0, Math.PI / 2).cyl(w.r * 0.58, w.r * 0.58, w.w + 0.04, 10, K.paint2, 0, 0, 0, 0, 0, Math.PI / 2);
-      for (let j = 0; j < 5; j++) { const a = j * Math.PI * 2 / 5; wb.box(w.w + 0.08, w.r * 0.18, w.r * 0.18, K.dark, 0, Math.cos(a) * w.r * 0.45, Math.sin(a) * w.r * 0.45, a); }
+    { const w = o.wheels, wb = new Batch(), sp = gears[0].spinners; // one wheel: a chunky dark tyre with a yellow hub (proud of the tyre's faces), spun about x
+      wb.cyl(w.r, w.r, w.w, 10, K.tyre, 0, 0, 0, 0, 0, Math.PI / 2).cyl(w.r * 0.58, w.r * 0.58, w.w + 0.06 * k, 10, K.paint2, 0, 0, 0, 0, 0, Math.PI / 2);
+      for (let j = 0; j < 5; j++) { const a = j * Math.PI * 2 / 5; wb.box(w.w + 0.12 * k, w.r * 0.18, w.r * 0.18, K.dark, 0, Math.cos(a) * w.r * 0.45, Math.sin(a) * w.r * 0.45, a); }
       const geo = wb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) for (const z of w.z) { const m = new THREE.Mesh(geo, MAT); m.position.set(sx * w.x, w.r, z); gears[0].g.add(m); sp.push({ m, r: w.r }); }
-      for (const sx of [-1, 1]) GB[0].box(w.w + 0.1, 0.1 * k, w.z[0] - w.z[1] + w.r * 1.7, K.paint2, sx * w.x, w.r * 2 + 0.05 * k, (w.z[0] + w.z[1]) / 2); // mudguards
+      for (const sx of [-1, 1]) for (const z of w.z) GB[0].box(w.w + 0.1 * k, 0.06 * k, 2 * w.r + 0.1 * k, K.paint2, sx * w.x, 2 * w.r + 0.04 * k, z); // a mudguard over each wheel (clear of the tyre)
     }
-    { const t = o.tracks, wr = t.h * 0.42, gb = new Batch(), sp = gears[1].spinners, T = GB[1]; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
+    { const t = o.tracks, wr = t.h * 0.42, gb = new Batch(), sp = gears[1].spinners, T = GB[1], m = 0.02 * k; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
       gb.cyl(wr, wr, 0.14 * k, 8, K.grey, 0, 0, 0, 0, 0, Math.PI / 2);
-      for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; gb.box(0.2 * k, wr * 0.22, wr * 0.22, K.steel, 0, Math.cos(a) * wr * 0.72, Math.sin(a) * wr * 0.72, a); }
+      for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; gb.box(0.18 * k, wr * 0.22, wr * 0.22, K.steel, 0, Math.cos(a) * wr * 0.72, Math.sin(a) * wr * 0.72, a); }
       const geo = gb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) {
         const x = sx * t.x, L = 2 * t.z, h = t.h;
-        T.box(t.w, h * 0.78, L - h, K.tyre, x, h * 0.5, 0); // the belt: a slab with rounded (octagonal) ends
-        for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w, 8, K.tyre, x, h * 0.5, ez * (L - h) / 2, 0, 0, Math.PI / 2);
-        for (let z = -t.z + h * 0.7; z < t.z - h * 0.6; z += 0.5 * k) T.box(t.w + 0.06, h * 0.06, 0.16 * k, K.dark, x, h * 0.9, z); // cleats on top
-        T.box(t.w - 0.1, 0.18 * k, L - h * 0.5, K.paint2, x, h + 0.06 * k, 0); // track cover
-        for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const m = new THREE.Mesh(geo, MAT); m.position.set(x + sx * (t.w / 2 + 0.03 * k), h * 0.5, z); gears[1].g.add(m); sp.push({ m, r: wr }); }
+        T.box(t.w, h * 0.96, L - h, K.tyre, x, h * 0.5, 0); // the belt: a slab with rounded (octagonal) ends, the ends a little wider than the slab
+        for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w + 2 * m, 8, K.tyre, x, h * 0.5, ez * (L - h) / 2, 0, 0, Math.PI / 2);
+        for (let z = -(L - h) / 2 + 0.3 * h; z <= (L - h) / 2 - 0.3 * h + 1e-6; z += 0.5 * k) T.box(t.w + 4 * m, h * 0.06, 0.16 * k, K.dark, x, h * 1.01, z); // cleats sitting on the flat top
+        const ci = bw, co = Math.abs(x) + t.w / 2 - 0.05; // track cover: from the body's side out over the belt, clear above the rounded ends
+        T.box(co - ci, 0.18 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.1 * k, 0);
+        for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const mm = new THREE.Mesh(geo, MAT); mm.position.set(x + sx * (t.w / 2 + 0.12 * k), h * 0.5, z); gears[1].g.add(mm); sp.push({ m: mm, r: wr }); }
       }
     }
     gears.forEach((ge, j) => { ge.g.add(GB[j].mesh(MAT)); root.add(ge.g); });
-    // the bed: floor, four walls
-    const bz = (bd.z0 + bd.z1) / 2, bl = bd.z1 - bd.z0, bw = o.hw - 0.05, tk = 0.1 * k;
-    B.box(2 * bw, 0.12 * k, bl, K.floor, 0, o.deck + 0.06 * k, bz);
-    for (const sx of [-1, 1]) B.box(tk, bd.wall, bl, K.paint, sx * (bw - tk / 2), o.deck + bd.wall / 2, bz);
-    B.box(2 * bw, bd.wall, tk, K.paint, 0, o.deck + bd.wall / 2, bd.z0 + tk / 2);
-    B.box(2 * bw, bd.wall, tk, K.paint2, 0, o.deck + bd.wall / 2, bd.z1 - tk / 2);
-    B.box(2 * bw + 0.1, 0.07 * k, bl + 0.1, K.paint2, 0, o.deck + bd.wall, bz); // rim cap (hollow look comes from the walls; the cap is a thin outline)
+    // the bed: floor, then side walls (full length) and end walls (between them) standing on it, and a rim frame on top
+    const bz = (bd.z0 + bd.z1) / 2, bl = bd.z1 - bd.z0, wh = bd.wall - fl, wy = o.deck + fl + wh / 2, ft = 0.07 * k, fy = o.deck + bd.wall + ft / 2;
+    B.box(2 * bw, fl, bl, K.floor, 0, o.deck + fl / 2, bz);
+    for (const sx of [-1, 1]) B.box(tk, wh, bl, K.paint, sx * (bw - tk / 2), wy, bz);
+    B.box(2 * (bw - tk), wh, tk, K.paint, 0, wy, bd.z0 + tk / 2);
+    B.box(2 * (bw - tk), wh, tk, K.paint2, 0, wy, bd.z1 - tk / 2);
+    // the rim: a frame of four strips on the wall tops (flush outside, a lip 5 cm inwards and past the ends; hollow, so the heap shows)
+    for (const sx of [-1, 1]) B.box(tk + 0.05, ft, bl + 0.1, K.paint2, sx * (bw - (tk + 0.05) / 2), fy, bz);
+    for (const ez of [bd.z0, bd.z1]) B.box(2 * (bw - tk - 0.05), ft, tk + 0.1, K.paint2, 0, fy, ez + (ez === bd.z0 ? 1 : -1) * tk / 2);
     // the cab: raised on a riser (giant), a solid lower body up to the sill, pillars, roof, dark dash, glass between the pillars
     const cy0 = c.riser || o.deck, sill = eye - 0.8 * Math.sqrt(k), cl = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2, p = 0.11 * k, roofT = 0.14 * k;
+    const roofTop = c.y1 + 0.03, roofBot = roofTop - roofT;
     if (c.riser) { B.box(2 * c.hw - 0.2, c.riser - o.deck, cl - 0.2, K.paint2, 0, (c.riser + o.deck) / 2, cz); }
     B.box(2 * c.hw, sill - cy0, cl, K.paint, 0, (sill + cy0) / 2, cz);
-    for (const sx of [-1, 1]) for (const ez of [c.z0, c.z1]) B.box(p, c.y1 - sill, p, K.paint, sx * (c.hw - p / 2), (sill + c.y1) / 2, ez + (ez === c.z0 ? p / 2 : -p / 2));
-    B.box(2 * c.hw + 0.12 * k, roofT, cl + 0.16 * k, K.paint2, 0, c.y1 - roofT / 2 + 0.03, cz); // roof
-    B.box(2 * c.hw - 0.2, 0.2 * k, 0.25 * k, K.dark, 0, sill + 0.1 * k, c.z1 - 0.2 * k); // dash
-    const sk = Math.sqrt(k); B.box(0.36 * sk, 0.04 * sk, 0.36 * sk, K.grey, -0.2 * sk, sill + 0.28 * sk, c.z1 - 0.5 * sk, 0.5); // steering wheel
-    G.box(2 * c.hw - 0.04, c.y1 - sill - roofT, cl - p * 1.2, '#ffffff', 0, (sill + c.y1 - roofT) / 2, cz); // glass box (the pillars poke through it)
+    for (const sx of [-1, 1]) for (const ez of [c.z0, c.z1]) B.box(p, roofBot - sill, p, K.paint, sx * (c.hw - p / 2), (sill + roofBot) / 2, ez + (ez === c.z0 ? p / 2 : -p / 2));
+    B.box(2 * c.hw + 0.12 * k, roofT, cl + 0.16 * k, K.paint2, 0, roofTop - roofT / 2, cz); // roof
+    B.box(2 * (c.hw - p), 0.2 * k, 0.25 * k, K.dark, 0, sill + 0.1 * k, c.z1 - 0.2 * k); // dash (between the pillars)
+    const sk = Math.sqrt(k); B.box(0.36 * sk, 0.04 * sk, 0.36 * sk, K.grey, -0.2 * sk, sill + 0.28 * sk, c.z1 - 0.56 * sk, 0.5); // steering wheel
+    G.box(2 * (c.hw - 0.2 * p), roofBot - sill + 0.04 * k, cl - p * 1.2, '#ffffff', 0, (sill + roofBot) / 2, cz); // glass box: inside the pillar frame (its faces sit inside the pillars' thickness), from the sill to the roof
     // front: grille, headlights, a beacon on the roof
-    B.box(2 * c.hw - 0.3, 0.5 * k, 0.1, K.dark, 0, cy0 + 0.35 * k, c.z1 + 0.04); // grille
-    for (const sx of [-1, 1]) B.box(0.22 * k, 0.16 * k, 0.1, K.light, sx * (c.hw - 0.3 * k), cy0 + 0.5 * k, c.z1 + 0.06);
-    B.box(0.2 * k, 0.12 * k, 0.2 * k, '#f08a1c', 0, c.y1 + 0.1 * k, cz);
-    // a railing round the deck beside the cab and bed of the giant look
+    B.box(2 * c.hw - 0.3, 0.5 * k, 0.1, K.dark, 0, cy0 + 0.35 * k, c.z1 + 0.05); // grille (its back on the cab's front)
+    for (const sx of [-1, 1]) B.box(0.22 * k, 0.16 * k, 0.06 * k, K.light, sx * (c.hw - 0.3 * k), cy0 + 0.5 * k, c.z1 + 0.1 + 0.03 * k); // headlights on the grille
+    B.box(0.2 * k, 0.12 * k, 0.2 * k, '#f08a1c', 0, roofTop + 0.06 * k, cz);
+    // a railing round the deck beside the cab and bed of the giant look, on a walkway plate along each side of the riser
     if (o.rail) {
-      const rh = 1.0, yb = o.deck;
+      const rh = 1.0, yb = o.deck, xr = o.hw - 0.12, zs = c.z0 - 0.25, ze = o.hl, rx0 = c.hw - 0.1, pw = 0.11; // posts are wider than the bars so the bars visibly pass through them
       for (const sx of [-1, 1]) {
-        const x = sx * (o.hw - 0.12);
-        B.box(0.07, 0.07, c.z1 - c.z0 + 1.4, K.light, x, yb + rh, (c.z0 + c.z1) / 2 + 0.3).box(0.07, 0.07, c.z1 - c.z0 + 1.4, K.light, x, yb + rh * 0.55, (c.z0 + c.z1) / 2 + 0.3);
-        for (let z = c.z0 - 0.4; z <= o.hl - 0.2; z += 0.9) B.box(0.07, rh, 0.07, K.light, x, yb + rh / 2, z);
+        B.box(0.07, 0.07, ze - zs, K.light, sx * xr, yb + rh, (zs + ze) / 2).box(0.07, 0.07, ze - zs, K.light, sx * xr, yb + rh * 0.55, (zs + ze) / 2);
+        for (let z = zs; z < ze - 0.3; z += 0.9) B.box(pw, rh - 0.05, pw, K.light, sx * xr, yb + 0.05 + (rh - 0.05) / 2, z);
+        B.box(pw, rh - 0.05, pw, K.light, sx * xr, yb + 0.05 + (rh - 0.05) / 2, ze);
+        B.box(xr + pw / 2 - rx0, 0.05, ze - zs + pw, K.steel, sx * (rx0 + xr + pw / 2) / 2, yb + 0.025, (zs + ze) / 2); // walkway plate (from the riser's side out under the posts)
       }
-      B.box(2 * o.hw - 0.3, 0.07, 0.07, K.light, 0, yb + rh, o.hl - 0.2);
-      for (const sx of [-1, 1]) B.box(0.07, rh, 0.07, K.light, sx * (o.hw - 0.12), yb + rh / 2, o.hl - 0.2);
-      for (const sx of [-1, 1]) B.box(0.3, 0.05, 1.2, K.steel, sx * 0.0, yb + 0.06, o.hl - 0.9); // a step plate (decor)
+      B.box(2 * (xr - 0.035), 0.07, 0.07, K.light, 0, yb + rh, ze);
     }
-    // crane column and hose mount (static)
-    B.cyl(0.2 * s, 0.26 * s, cr.py - o.deck, 8, K.red2, cr.x, (cr.py + o.deck) / 2, cr.z);
+    // crane column (stands on the bed floor, ends under the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
+    const colY0 = o.deck + fl, colH = cr.py - 0.25 * s - colY0;
+    B.cyl(0.2 * s, 0.26 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
     const ho = o.hose;
-    B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, ho.x + 0.06, ho.y, ho.z, 0, 0, Math.PI / 2);
-    B.box(0.2 * k, 0.5 * k, 0.3 * k, K.grey, ho.x + 0.12 * k, ho.y - 0.3 * k, ho.z); // hose bracket
+    B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, -(bw + 0.15 * k), ho.y, ho.z, 0, 0, Math.PI / 2);
+    B.box(0.12 * k, 0.1 * k, 0.3 * k, K.grey, -(bw + 0.06 * k), ho.y - 0.12 * k - 0.05 * k, ho.z); // hose bracket under the socket
     root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm);
 
     // the sand heap on the bed
@@ -128,23 +140,23 @@ export function createMachineView(scene, heightfield) {
 
     // the crane: turret (yaws) -> boom (pitches, two telescoping bars) -> tip (hangs level) with a cable and two jaws
     const yaw = new THREE.Group(); yaw.position.set(cr.x, cr.py, cr.z); root.add(yaw);
-    yaw.add(new Batch().box(0.55 * s, 0.5 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.6 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2).mesh(MAT));
+    yaw.add(new Batch().box(0.55 * s, 0.5 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.67 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2).mesh(MAT));
     const boom = new THREE.Group(); yaw.add(boom);
     const outer = new THREE.Mesh(beam(0.32 * s, 0.32 * s, K.red), MAT), inner = new THREE.Mesh(beam(0.2 * s, 0.2 * s, K.paint), MAT); boom.add(outer, inner);
     const tip = new THREE.Group(); boom.add(tip);
     const drop = 0.9 * s;
-    tip.add(new Batch().cyl(0.025 * s, 0.025 * s, drop * 0.55, 5, K.dark, 0, -drop * 0.275, 0).box(0.34 * s, 0.1 * s, 0.22 * s, K.grey, 0, -drop * 0.55, 0).mesh(MAT));
-    const jawGeo = new Batch().box(0.09 * s, 0.5 * s, 0.26 * s, K.steel, 0, -0.25 * s, 0).box(0.14 * s, 0.1 * s, 0.26 * s, K.grey, -0.02 * s, -0.5 * s, 0).mesh(MAT).geometry;
+    tip.add(new Batch().cyl(0.025 * s, 0.025 * s, drop * 0.55 - 0.05 * s, 5, K.dark, 0, -(drop * 0.55 - 0.05 * s) / 2, 0).box(0.34 * s, 0.1 * s, 0.22 * s, K.grey, 0, -drop * 0.55, 0).mesh(MAT));
+    const jawGeo = new Batch().box(0.09 * s, 0.45 * s, 0.26 * s, K.steel, 0, -0.225 * s, 0).box(0.14 * s, 0.1 * s, 0.26 * s, K.grey, -0.02 * s, -0.5 * s, 0).mesh(MAT).geometry;
     const jawGeoR = jawGeo.clone().scale(-1, 1, 1); // the right jaw's tooth points inward too
     const jawL = new THREE.Mesh(jawGeo, MAT), jawR = new THREE.Mesh(jawGeoR, MAT);
-    jawL.position.set(-0.15 * s, -drop * 0.55, 0); jawR.position.set(0.15 * s, -drop * 0.55, 0); tip.add(jawL, jawR);
-    const load = new THREE.Mesh(heapGeo, heapMat); load.scale.set(0.22 * s, 0.2 * s, 0.14 * s); load.position.y = -drop * 0.55 - 0.22 * s; load.visible = false; tip.add(load);
+    jawL.position.set(-0.15 * s, -drop * 0.55 - 0.06 * s, 0); jawR.position.set(0.15 * s, -drop * 0.55 - 0.06 * s, 0); tip.add(jawL, jawR);
+    const load = new THREE.Mesh(heapGeo, heapMat); load.scale.set(0.22 * s, 0.2 * s, 0.14 * s); load.position.y = -drop * 0.55 - 0.28 * s; load.visible = false; tip.add(load);
 
     // the side hose: a yaw group on the left side, a pitch group, a unit-long tube scaled to the length and a nozzle at its end
     const hyaw = new THREE.Group(); hyaw.position.set(ho.x, ho.y, ho.z); root.add(hyaw);
     const hpitch = new THREE.Group(); hyaw.add(hpitch);
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
-    const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.1 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
+    const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
     return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, jawL, jawR, load, drop, s, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, lift: 1.3 * s, minLen: 0.8 * s };
@@ -168,7 +180,7 @@ export function createMachineView(scene, heightfield) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
     const flat = geo.toNonIndexed(); geo.dispose(); flat.computeVertexNormals();
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(flat, mat); mesh.visible = false; group.add(mesh); return mesh;
+    const mesh = new THREE.Mesh(flat, mat); mesh.scale.x = 1.25; mesh.visible = false; group.add(mesh); return mesh; // (a little wider than before: the running gear now stands clear of the body)
   })();
   let tarpState = 0, tarpT = 0; // 0 off, 1 on, 2 sliding off
   const _tp = { y: 0, z: 0, tilt: 0, opacity: 1 };
