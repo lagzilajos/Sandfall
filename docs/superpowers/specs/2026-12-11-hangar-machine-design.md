@@ -361,3 +361,23 @@ The phase-4 ladders also count toward the machine's look.
   'No room for sand there' once the ground is full: sweep the arm on). A stream of sand (a thin body plus pooled grains) falls from the spout to the ground while it pours and the bed's heap drops.
   No fuel is burnt. Stops when the bed is empty or the button is released.
 - **HUD:** the seat hint reads `E — get out · W/S arm · A/D swing · Space/Shift boom · R/F spout · hold click pour`; the GRAB tile shows `PIPE  30 / s`.
+
+## Designer changes (2026-12-17): a water tank under the bed
+
+"An upgrade: under the sand bed a flat box goes in that can hold water, and you suck it up."
+
+- **Upgrade:** a new hangar column `mwater` ('Machine water tank', coins, locked and sanitized to 0 without the machine key, `noStats`): none, then
+  60 / 120 / 240 sips for 1200 / 3000 / 7000 coins (`MACHINE.water`, `MACHINE.costs.water`). It does not count toward the machine's look.
+  `machineStats.waterMax` (0 = none); machine state `water` (sips) is saved and clamped to the tank you own (older saves: empty).
+  For scale: the evaporator's pot holds 30..160 sips and the pump sacks 20..400, so one full load of the biggest tank fills the biggest pot and starts the reserve.
+- **Model:** a flat blue-grey box hung under the chassis frame between the wheels (its top sunk 0.05 k into the frame's underside, clear of the rear deck, the wheels
+  and the tracks), two dark straps, and on each side a filler cap with a flange and a level gauge whose blue fill follows the water. Same for the three looks, shown
+  only when owned. With tracks the belts hide it from the side (it hangs between them); it shows between the wheels on wheels.
+- **Suck water:** in the cab, **hold E** within `MACHINE.range` (6 m) of the machine's edge of open water: the sea (ground below the sea) or the water still inside
+  a placed wall (drains `wall.water`); the same rule the hand scoop uses, the pond (a prop, drinking water) does not count. 12 sips/s (`MACHINE.waterRate`),
+  burns fuel like sucking sand; refuses `No fuel`, `Water tank full`, `No water here`. The hose swings out to the water (a bit past the shore's edge, the nozzle dipping in) with a water swirl.
+- **Unload:** **hold E** within range of the evaporator (or its reserve tank): the water pours into the pot, then the reserve (`pourAmount`, only what fits) at 20 sips/s
+  (`MACHINE.unloadRate`), no fuel; refuses `Water tank empty` / `Evaporator full`. The hose points at the funnel, no swirl.
+- **Order** when several are in range (`suckTarget`): the evaporator first while the machine carries water (the cauldron stands next to it), then hourglass sand / cauldron fuel (the nearer of the two), then the evaporator, then open water; so next to the
+  evaporator you never suck water. Without a water tank nothing changes (a tap of E gets out, anywhere).
+- **HUD:** a WATER tile (sips / max) beside Fuel, shown only with the tank; hints `Hold E — suck water`, `Hold E — fill evaporator`.

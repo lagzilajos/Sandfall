@@ -4,15 +4,17 @@ import { MACHINE, PLANET_RADIUS as R } from '../config.js';
 import { throwSand, canBuildAt } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
 import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
+import { inside, onBand, level as wallLevel, drain } from './wall.js';
+import { pourAmount, pourFull } from './evaporator.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 const EPS = 1e-6;
 
-/** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; grabT: seconds left of a grab in progress;
+/** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; water: sips of seawater in the water tank under the bed; grabT: seconds left of a grab in progress;
  *  grabLoad: sand held in the grab's jaws (0 = empty); crane: where the arm points (yaw in radians (wraps round, -PI..PI), 0 = straight back, PI = forward over the bed, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised; drop = metres the grab's jaws hang above their resting height just over the ground, 0 .. craneDropMax). */
 export function newMachine() {
-  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, grabLoad: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
+  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, water: 0, grabT: 0, grabLoad: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
 }
 
 /** Put the machine down (the first purchase also fills the tank). */
@@ -80,7 +82,7 @@ export function extMinAt(yaw, ms) {
 }
 const clampExt = (e, ms, yaw = 0) => { const lo = extMinAt(yaw, ms); return Math.max(lo, Math.min(Math.max(lo, ms.reach ?? 6), e)); };
 export function machineToSave(m) {
-  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, grabLoad: m.grabLoad, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
+  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, water: m.water, grabLoad: m.grabLoad, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
 }
 
 /** Anything missing or invalid gives an unplaced machine; bed and fuel are clamped to the stats you own. */
@@ -95,6 +97,7 @@ export function machineFromSave(d, ms) {
   m.pos.copy(pos); m.heading.copy(heading.normalize()); m.placed = true;
   m.bed = fin(d.bed) ? Math.max(0, Math.min(ms.bedMax, d.bed)) : 0;
   m.fuel = fin(d.fuel) ? Math.max(0, Math.min(ms.fuelMax, d.fuel)) : 0;
+  m.water = fin(d.water) ? Math.max(0, Math.min(ms.waterMax || 0, d.water)) : 0; // (older saves: empty; no tank = nothing)
   const c = d.crane; // older saves: the default arm (straight back, 3 m)
   m.grabLoad = fin(d.grabLoad) ? Math.max(0, Math.min(ms.pipe ? Infinity : (ms.grab ?? Infinity), d.grabLoad)) : 0; // (older saves: empty jaws; with the pour pipe the load goes back into the bed below)
   if (c && fin(c.yaw)) m.crane.yaw = wrapYaw(c.yaw);
@@ -137,6 +140,68 @@ export function suckFuel(m, cauldron, dt, ms) {
   const taken = Math.min((ms.fuelRate ?? MACHINE.fuelRate) * dt, cauldron.fuel, ms.fuelMax - m.fuel);
   cauldron.fuel = Math.max(0, cauldron.fuel - taken); m.fuel += taken;
   return res(_fr, taken > 0, taken, undefined);
+}
+
+const _wr = { ok: false, taken: 0, reason: undefined }, _ur = { ok: false, taken: 0, reason: undefined };
+/** Suck seawater into the water tank under the bed (burns fuel like sand). `source` is what findWater found: 'sea' (endless) or 'wall' (the enclosure's water: `wall.water` goes down);
+ *  null = nothing in range. Refuses with 'notank' (none bought) | 'nofuel' | 'full' | 'dry' (no water in range, or the enclosure ran dry). Read the result before the next call. */
+export function suckWater(m, dt, ms, source, wall = null) {
+  if (!(ms.waterMax > 0)) return res(_wr, false, 0, 'notank');
+  if (m.fuel <= EPS) return res(_wr, false, 0, 'nofuel');
+  if (m.water >= ms.waterMax - EPS) return res(_wr, false, 0, 'full');
+  if (!source || (source === 'wall' && !(wall && wall.water > EPS))) return res(_wr, false, 0, 'dry');
+  const want = Math.min((ms.waterRate ?? MACHINE.waterRate) * dt, ms.waterMax - m.water);
+  const taken = source === 'wall' ? drain(wall, want) : want;
+  m.water = Math.min(ms.waterMax, m.water + taken);
+  burn(m, dt);
+  return res(_wr, taken > 0, taken, undefined);
+}
+/** Pour the water tank into the evaporator (the pot first, the overflow into the reserve tank: `pourAmount`, the same rule as the pump's sack); burns nothing.
+ *  Refuses with 'empty' (nothing in the tank) | 'full' (no room left in the evaporator). Read the result before the next call. */
+export function unloadWater(m, evap, dt, ms) {
+  if (m.water <= EPS) return res(_ur, false, 0, 'empty');
+  if (pourFull(evap)) return res(_ur, false, 0, 'full');
+  const poured = pourAmount(evap, Math.min((ms.unloadRate ?? MACHINE.unloadRate) * dt, m.water));
+  m.water = Math.max(0, m.water - poured); if (m.water < EPS) m.water = 0;
+  return res(_ur, poured > 0, poured, undefined);
+}
+
+/** The ground a hold-E suck acts on when several are in range: the evaporator first while the machine carries water (`evap` is only true then; the cauldron stands right next to it),
+ *  then the hourglass's sand and the cauldron's fuel (the nearer of the two), then the evaporator (unload), then open water. So next to the evaporator you never suck water.
+ *  `glass` / `pot`: metres from the machine to the hourglass / cauldron (Infinity = out of range); `evap` / `water`: in range or not. Returns 'sand' | 'fuel' | 'evap' | 'water' | null. */
+export function suckTarget(glass, pot, evap, water, carrying = false) {
+  if (evap && carrying) return 'evap';
+  if (glass < Infinity || pot < Infinity) return glass <= pot ? 'sand' : 'fuel';
+  return evap ? 'evap' : water ? 'water' : null;
+}
+
+/** Is there seawater a hold-E suck may take at this unit direction: the open sea (the ground is below the sea; not under the wall's bags, the pond is a prop and does not count), or the water still held inside a placed wall. Returns 'sea' | 'wall' | null. */
+export function waterAt(hf, dir) {
+  const w = hf.wall, g = hf.groundHeight(dir);
+  if (w && inside(w, dir.x, dir.y, dir.z)) return w.water > EPS && g < wallLevel(w) - 0.02 ? 'wall' : null;
+  if (w && onBand(w, dir.x, dir.y, dir.z)) return null;
+  return g < -0.02 ? 'sea' : null;
+}
+const _fwP = new THREE.Vector3(), _fwL = new THREE.Vector3(), _fwD = new THREE.Vector3();
+const WATER_RINGS = 8, WATER_ANGLES = 16;
+/** The nearest water within hold-E reach of the machine's edge (MACHINE.range; sampled on rings round the machine, nearest ring first): writes its unit direction to `out` (up to 1.5 m further out than the first hit, still in the same water) and returns 'sea' | 'wall', or null with none. */
+export function findWater(m, ms, hf, out) {
+  _fwL.crossVectors(m.pos, m.heading);
+  for (let i = 0; i < WATER_RINGS; i++) {
+    const d = ms.radius + 0.5 + (MACHINE.range - 0.5) * i / (WATER_RINGS - 1);
+    for (let k = 0; k < WATER_ANGLES; k++) {
+      const a = k * 2 * Math.PI / WATER_ANGLES;
+      _fwP.copy(m.heading).multiplyScalar(Math.cos(a) * d).addScaledVector(_fwL, Math.sin(a) * d);
+      stepBy(m.pos, _fwP, _fwD);
+      const src = waterAt(hf, _fwD);
+      if (src) { // water here: carry on out along the same ray while it is still the same water, so the hose's nozzle ends in deeper water, not on the shore's edge
+        out.copy(_fwD);
+        for (let e = 1; e <= 2; e++) { _fwP.copy(m.heading).multiplyScalar(Math.cos(a) * (d + 0.75 * e)).addScaledVector(_fwL, Math.sin(a) * (d + 0.75 * e)); stepBy(m.pos, _fwP, _fwD); if (waterAt(hf, _fwD) !== src) break; out.copy(_fwD); }
+        return src;
+      }
+    }
+  }
+  return null;
 }
 
 /** Pour the jerrycan into the tank, up to the tank size; the rest stays in the can. */
