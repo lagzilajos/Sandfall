@@ -382,10 +382,10 @@ test('admin keys: 1 grid, 2 treasure; they never reach the hotbar while admin is
 });
 
 
-test('admin keys 3 and 4 give 50 coins and 50 sand (and never reach the hotbar)', () => {
+test('admin keys 3 and 4 give 1000 coins and 1000 sand (and never reach the hotbar)', () => {
   const l = newAdminLayers();
-  expect(routeNumberKey(true, l, 2)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[0] }); expect(ADMIN_GIFTS[0]).toMatchObject({ id: 'coins', amount: 50 });
-  expect(routeNumberKey(true, l, 3)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[1] }); expect(ADMIN_GIFTS[1]).toMatchObject({ id: 'sand', amount: 50 });
+  expect(routeNumberKey(true, l, 2)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[0] }); expect(ADMIN_GIFTS[0]).toMatchObject({ id: 'coins', amount: 1000 });
+  expect(routeNumberKey(true, l, 3)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[1] }); expect(ADMIN_GIFTS[1]).toMatchObject({ id: 'sand', amount: 1000 });
   expect(routeNumberKey(false, l, 2).gift).toBeNull();
-  expect(adminGiftLine()).toBe('3 +50 coins \u00b7 4 +50 sand');
+  expect(adminGiftLine()).toBe('3 +1000 coins \u00b7 4 +1000 sand');
 });

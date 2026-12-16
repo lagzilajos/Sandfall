@@ -32,16 +32,16 @@ export function toggleAdminLayer(layers, slot) {
   layers[l.id] = !layers[l.id];
   return l.id;
 }
-/** The keys after the layers give you things (admin only): key 3 = 50 coins, key 4 = 50 sand in the workbench bank. */
+/** The keys after the layers give you things (admin only): key 3 = 1000 coins, key 4 = 1000 sand in the workbench bank. */
 export const ADMIN_GIFTS = [
-  { id: 'coins', name: '+50 coins', amount: 50 },
-  { id: 'sand', name: '+50 sand', amount: 50 },
+  { id: 'coins', name: '+1000 coins', amount: 1000 },
+  { id: 'sand', name: '+1000 sand', amount: 1000 },
 ];
 /** "1 Grid ✓ · 2 Treasure glow ✗" */
 export function adminLayerLine(layers) {
   return ADMIN_LAYERS.map((l, i) => `${i + 1} ${l.name} ${layers[l.id] ? '\u2713' : '\u2717'}`).join(' \u00b7 ');
 }
-/** "3 +50 coins · 4 +50 sand" */
+/** "3 +1000 coins · 4 +1000 sand" */
 export const adminGiftLine = () => ADMIN_GIFTS.map((g, i) => `${ADMIN_LAYERS.length + i + 1} ${g.name}`).join(' \u00b7 ');
 /** Where a number key goes (slot 0..8 = keys 1..9, -1 = none): in admin mode it toggles a layer (or, for the keys after the layers, gives a
  *  gift) and never reaches the hotbar; otherwise only keys 1..6 reach it. Returns { slot, toggled, gift } (the hotbar slot to use or -1, the
