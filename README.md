@@ -16,6 +16,10 @@ On Windows PowerShell, if you get *"running scripts is disabled"*, use `npm.cmd 
 
 Open the address Vite prints (usually http://localhost:5173) and click **Start**.
 
+## Treasure radar
+
+The shop (inside the hut) sells a **treasure radar** for 800 coins: a small handheld panel with a round green screen at the lower right of your view (it comes up, bigger, when you look down). You are in the middle, what is ahead is up, a sweep line turns round, and the 25 most valuable treasure finds on the seabed within range are dots coloured by its value (bronze-grey cheap, green, blue, purple, gold for the best); the most valuable find in range has its coin value written beside it. Finds you already took do not show. Its range grows in three more shop steps: 15 m, 30 m (1500 coins), 60 m (4000), 120 m (10000).
+
 ## Controls
 
 | Key | Action |

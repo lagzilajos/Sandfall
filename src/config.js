@@ -94,6 +94,13 @@ export const HANGAR_DOOR_RANGE = 2.5; // metres from the spot just outside the h
 export const CRANEBENCH_RANGE = 2.2; // metres from the spot in front of the crane bench (inside the hangar) where E opens its menu
 export const HANGAR_MENU_RANGE = 1.4; // metres from the spot in front of the hangar's work counter (inside) where E opens its menu
 export const HUT_DOOR_RANGE = 1.7; // metres from the spot just outside the door where the locked door prompt works
+// the treasure radar (shop, 4 steps: the first buys it): a handheld panel at the lower right of your view that shows the finds on the seabed
+// around you. `ranges` (m) and `prices` (coins) per step; `blips` = most dots drawn (the most valuable in range); `redraw` = seconds between screen redraws;
+// `colors` = dot colour by coin value (the highest `from` that is <= the value wins); `sweep` = seconds per turn of the sweep line
+export const RADAR = {
+  ranges: [15, 30, 60, 120], prices: [800, 1500, 4000, 10000], blips: 25, redraw: 0.1, sweep: 3,
+  colors: [{ from: 0, color: '#b9a48a' }, { from: 15, color: '#6ee07a' }, { from: 50, color: '#4aa8ff' }, { from: 200, color: '#d66bff' }, { from: 500, color: '#ffd24a' }],
+};
 export const SHOP_PRICES = { shovel: 40, sack: 90, bucket: 180, bigsack: 400, pump: 50 }; // coins (the treasure net's prices are in TREASURE.net)
 export const PUMP_RANGE = 2; // metres: stand this close to a placed hand pump to work it (hold click) or pick it up (E)
 export const PUMP_PLACE_REACH = 5; // metres: the pump can be put on the wall top this far from where you stand

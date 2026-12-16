@@ -1,6 +1,6 @@
 // Workbench upgrades (the skill tree). Pure rules, no DOM. For now upgrades are paid with sand delivered to the
 // bench (the "bank"); money from the steam loop replaces that later.
-import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE, PILE_MAX, MACHINE } from '../config.js';
+import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE, PILE_MAX, MACHINE, RADAR } from '../config.js';
 import { cauldronStats } from './cauldron.js';
 
 /** Each branch: levels[0] is what you start with; costs[i] buys levels[i + 1]. */
@@ -186,8 +186,8 @@ export const maxLevel = (b) => { let m = b.levels.length - 1; while (m > 0 && b.
 
 export function newUpgrades() {
   // shop: what was bought with money. tool = shop tool steps owned (0..4, see SHOP_TOOLS); pump = the pump you own (0 none, 1 hand pump, 2 foot pump, 3 motor pump, 4 double motor pump, 5 giant pump);
-  // net = treasure net steps owned (0..3, TREASURE.net in config.js: how many finds the bag holds); furnace = the evaporator ladders you own { size, speed, money, reserve }, the first three 0..5 and the reserve water tank 0..4 (FURNACE in config.js); cauldron = the four fuel cauldron ladders { size, recipe, can: 0..3, stir: 0..1 } (FUEL.upgrades)
-  return { bank: 0, levels: Object.fromEntries(BRANCHES.map((b) => [b.id, 0])), shop: { tool: 0, pump: 0, net: 0, furnace: { size: 0, speed: 0, money: 0, reserve: 0 }, cauldron: { size: 0, recipe: 0, can: 0, stir: 0 } } }; // (shop.hangarKey = 1 appears once the Hangar key is bought: shop group 'key')
+  // net = treasure net steps owned (0..3, TREASURE.net in config.js: how many finds the bag holds); radar = treasure radar steps owned (0..4, RADAR in config.js: its range); furnace = the evaporator ladders you own { size, speed, money, reserve }, the first three 0..5 and the reserve water tank 0..4 (FURNACE in config.js); cauldron = the four fuel cauldron ladders { size, recipe, can: 0..3, stir: 0..1 } (FUEL.upgrades)
+  return { bank: 0, levels: Object.fromEntries(BRANCHES.map((b) => [b.id, 0])), shop: { tool: 0, pump: 0, net: 0, radar: 0, furnace: { size: 0, speed: 0, money: 0, reserve: 0 }, cauldron: { size: 0, recipe: 0, can: 0, stir: 0 } } }; // (shop.hangarKey = 1 appears once the Hangar key is bought: shop group 'key')
 }
 
 /** The numbers the game uses, from the current levels. */
@@ -205,6 +205,7 @@ export function statsFor(up) {
   s.pump = s.pumpStep >= 1;
   s.cauldronOn = s.pumpStep >= 3; // the fuel cauldron stands in the work yard only once you own the motor pump (§7.21)
   s.netLevel = Math.max(0, Math.min(TREASURE.net.length, up.shop?.net || 0));
+  s.radarRange = up.shop?.radar > 0 ? RADAR.ranges[Math.min(up.shop.radar, RADAR.ranges.length) - 1] : 0; // metres the radar reaches (0 = no radar)
   s.bagMax = s.netLevel > 0 ? TREASURE.net[s.netLevel - 1].capacity : TREASURE.bagStart; // how many treasure finds you can carry
   s.furnace = { size: up.shop?.furnace?.size || 0, speed: up.shop?.furnace?.speed || 0, money: up.shop?.furnace?.money || 0, reserve: up.shop?.furnace?.reserve || 0 };
   s.cauldronLevels = { size: 0, recipe: 0, can: 0, stir: 0, ...up.shop?.cauldron };
@@ -296,6 +297,7 @@ export function sanitizeUpgrades(d) {
     if (Number.isInteger(d.shop.pump) && d.shop.pump >= 1 && up.levels.wall >= 1) up.shop.pump = Math.min(PUMP_STEPS_FOR_SALE, d.shop.pump); // (old saves: 1 = the hand pump)
     if (Number.isInteger(d.shop.hangarKey) && d.shop.hangarKey >= 1) up.shop.hangarKey = 1; // the Hangar key: 0..1 (older saves: none)
     if (Number.isInteger(d.shop.net)) up.shop.net = Math.max(0, Math.min(TREASURE.net.length, d.shop.net)); // (older saves: no net)
+    if (Number.isInteger(d.shop.radar)) up.shop.radar = Math.max(0, Math.min(RADAR.ranges.length, d.shop.radar)); // the treasure radar: 0..4 (older saves: not owned)
     if (d.shop.furnace && typeof d.shop.furnace === 'object') { // (an older single-number furnace is ignored)
       for (const k of ['size', 'speed', 'money']) if (Number.isInteger(d.shop.furnace[k])) up.shop.furnace[k] = Math.max(0, Math.min(FURNACE_MAX, d.shop.furnace[k]));
       if (Number.isInteger(d.shop.furnace.reserve)) up.shop.furnace.reserve = Math.max(0, Math.min(RESERVE_MAX, d.shop.furnace.reserve)); // the reserve water tank: 0..4 (older saves: none)

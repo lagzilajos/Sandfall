@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Heightfield } from './world/heightfield.js';
 import { TerrainChunks } from './render/terrainChunks.js';
 import { createScenery } from './render/scenery.js';
-import { MAX_DT } from './config.js';
+import { MAX_DT, RADAR } from './config.js';
+import { radarBlips } from './game/radar.js';
 import { spawnState, stepPlayer, cameraFromPlayer, settleInWater } from './player/controller.js';
 import { createInput } from './player/input.js';
 import { newSandState, tickPile, putBack, scoop, throwTarget, throwSand, canBuildAt, wallThrow, distanceToHourglass } from './game/sand.js';
@@ -92,6 +93,7 @@ const adminPanel = createAdminPanel();
 let adminOn = false;
 const adminLayers = newAdminLayers(); // admin mode: number keys 1.. toggle these (1 grid, 2 treasure glow)
 const treasure = newTreasure(); // loose finds, your treasure bag, the shelf, the ids of the seabed finds you took (design §7.19)
+let radarT = 0, radarN = 0; const radarBlipsOut = [], radarLists = [null, null]; // the treasure radar's dots (reused) and the lists they come from
 const field = createField(); // the treasure that lies on the seabed around you (generated as you walk, the same every time)
 const treasureView = createTreasureView(scene, heightfield);
 function applyAdminLayers() { adminOverlay.setVisible(adminOn && adminLayers.grid); treasureView.setGlows(adminOn && adminLayers.treasure); }
@@ -882,6 +884,12 @@ function frame(now) {
   throwFx.update(dt);
   wallGauge.update(dt, heightfield.wall, camera);
   treasureView.update(dt, camera, { lists: [field.list, treasure.finds], collected: treasure.collected, seen: treasure.seen, wall: heightfield.wall });
+  { // the treasure radar: the panel follows your pitch every frame; its dots are worked out and its screen redrawn about 10 times a second
+    const radarOn = stats.radarRange > 0 && !inCab && !surv.passedOut;
+    hands.setRadar(radarOn ? stats.radarRange : 0, player.pitch);
+    radarT -= dt;
+    if (radarOn && radarT <= 0) { radarT = RADAR.redraw; radarLists[0] = field.list; radarLists[1] = treasure.finds; radarN = radarBlips(radarLists, treasure.collected, player.pos, player.forward, stats.radarRange, radarBlipsOut); hands.radarScan(radarBlipsOut, radarN, radarBlipsOut.hasTop ? radarBlipsOut.top : null); }
+  }
   hands.setKey(hut.key || hangar.key); // the Hut key (bought at the bench) rests in your empty right hand
   hands.setFind(heldFind(treasure)); // the find you picked up last rests in your right hand
   terrain.update(camera);
