@@ -22,7 +22,7 @@ export function jawAnim(kind, t) {
   if (kind > 0) return { open: 0.5 * (1 - ease(t / 0.8)), load: ease(t / 0.8) };
   return { open: t < 0.35 ? 0.5 + 0.5 * ease(t / 0.35) : 1 - 0.5 * ease((t - 0.65) / 0.35), load: 1 - ease((t - 0.3) / 0.4) };
 }
-const OPEN_REST = 0.5, OPEN_MAX_RAD = 0.6; // resting half open; fully open is 0.6 rad per jaw
+const LOADED_OPEN = 0.3, OPEN_REST = 0.5, OPEN_MAX_RAD = 0.6; // resting half open; fully open is 0.6 rad per jaw
 
 export { boomRise }; // (the boom's geometry is pure and lives in game/machine.js, which clamps the grab's cable with it)
 
@@ -63,7 +63,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
   const group = new THREE.Group(); group.visible = false; scene.add(group);
-  const loadGeo = new THREE.BoxGeometry(1, 1, 1), heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
+  const heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
   const radarScreen = createRadarScreen(); // one screen texture shared by the three cabs (only the look in view is ever drawn)
   const radarBody = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const radarRim = new THREE.MeshLambertMaterial({ color: '#1d2428', flatShading: true });
@@ -195,7 +195,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const jawGeoR = jawGeo.clone().scale(-1, 1, 1); // the right jaw's tooth points inward too
     const jawL = new THREE.Mesh(jawGeo, MAT), jawR = new THREE.Mesh(jawGeoR, MAT);
     jawL.position.set(-0.15 * s, -0.06 * s, 0); jawR.position.set(0.15 * s, -0.06 * s, 0); hook.add(jawL, jawR);
-    const load = new THREE.Mesh(loadGeo, heapMat); load.visible = false; hook.add(load); // the sand held in the jaws: a box between them (its sides sunk 2 cm into the jaws, its foot into the teeth), scaled by the load
+    const load = new THREE.Mesh(heapGeo, heapMat); load.visible = false; hook.add(load); // the sand held in the jaws: a faceted heap like the bed's, filling the bucket and bulging over the jaws' tops, through the gap and past the plates' ends; scaled by the load
 
     // the side hose: a yaw group on the left side, a pitch group, a unit-long tube scaled to the length and a nozzle at its end
     const hyaw = new THREE.Group(); hyaw.position.set(ho.x, ho.y, ho.z); root.add(hyaw);
@@ -234,9 +234,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const jawsY = lerp(bp.y, Math.max(tgtLocal.y + MACHINE.craneRest + dropNow, floorNow), swing) + arc + L.hang; // where the hook block hangs (model frame)
     const cl = Math.max(MACHINE.craneCableMin * s, py + rise - jawsY); // (the cable never gets shorter than that, so the jaws never touch the tip)
     L.cable.scale.y = cl; L.hook.position.y = -cl;
-    const a = OPEN_MAX_RAD * open; L.jawL.rotation.z = -a; L.jawR.rotation.z = a;
-    const ld = Math.max(0, loadNow); L.load.visible = ld > 0.01; // the load's box: between the jaws' inner faces (their gap is 0.21 s), its foot 2 cm into the teeth
-    if (L.load.visible) { const hgt = (0.06 + 0.2 * Math.min(1, ld)) * s; L.load.scale.set(0.25 * s, hgt, 0.3 * s); L.load.position.y = -0.47 * s + hgt / 2; }
+    const ld = Math.max(0, loadNow); L.load.visible = ld > 0.01;
+    const a = OPEN_MAX_RAD * (L.load.visible ? Math.max(open, LOADED_OPEN) : open); L.jawL.rotation.z = -a; L.jawR.rotation.z = a; // (with sand in them the jaws only close part way: the heap shows through the gap)
+    if (L.load.visible) { const g = Math.sqrt(Math.min(1, ld)); L.load.scale.set((0.09 + 0.16 * g) * s, (0.05 + 0.25 * g) * s, (0.1 + 0.12 * g) * s); L.load.position.y = (-0.5 + 0.1 * g) * s; L.load.rotation.y = 0.5; }
   }
 
   const view = {
@@ -331,8 +331,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); loadGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
-      group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo && o.geometry !== loadGeo) o.geometry.dispose(); });
+      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };
   view.setLook(0, false);
