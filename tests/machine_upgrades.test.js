@@ -7,7 +7,7 @@ test('without the machine: not owned, small look, start steps', () => {
 });
 test('everything bought: giant look and the top numbers', () => {
   const up = newUpgrades(); Object.assign(up.levels, { machine: 1, mbed: 3, mgrab: 3, mtank: 3, mreach: 3, mspeed: 3, mengine: 3, msuck: 3 });
-  expect(machineStats(up)).toMatchObject({ owned: true, look: 2, bedMax: 2400, grab: 100, fuelMax: 800, radius: 3.2, reach: 18, dropRadius: 5 });
+  expect(machineStats(up)).toMatchObject({ owned: true, look: 2, bedMax: 2400, grab: 0, pipe: true, pourRate: MACHINE.pourRate / MACHINE.crane[3], fuelMax: 800, radius: 3.2, reach: 18, dropRadius: MACHINE.pipeRadius });
   expect(statsFor(up).machine).toEqual(machineStats(up)); expect(statsFor(up).pileMax).toBe(2400);
 });
 test('looks change with the number of steps bought (seven ladders: medium from 5, giant from 11)', () => {

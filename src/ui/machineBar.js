@@ -1,4 +1,4 @@
-// The big machine's little bar (shown instead of the hotbar while you sit in the cab): bed load, grab size (`12 / 20` while the jaws hold sand), fuel.
+// The big machine's little bar (shown instead of the hotbar while you sit in the cab): bed load, grab size (`12 / 20` while the jaws hold sand; `PIPE 30 / s` with the pour pipe), fuel.
 export function createMachineBar() {
   const el = document.createElement('div');
   el.id = 'machinebar';
@@ -27,7 +27,7 @@ export function createMachineBar() {
   const bedN = bed.querySelector('.n'), bedMax = bed.querySelector('small'), bedI = bed.querySelector('i');
   const grabN = q('.grab .n'), grabS = q('.grab small');
   const fuelN = fuel.querySelector('.n'), fuelMaxEl = fuel.querySelector('small'), fuelI = fuel.querySelector('i');
-  const prev = { bed: -1, bedMax: -1, grab: -1, load: -1, fuel: -1, fuelMax: -1 };
+  const prev = { bed: -1, bedMax: -1, grab: -1, load: -1, pour: -1, fuel: -1, fuelMax: -1 };
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   let shakeTimer = 0;
   return {
@@ -36,11 +36,12 @@ export function createMachineBar() {
     shake() { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); clearTimeout(shakeTimer); shakeTimer = setTimeout(() => el.classList.remove('shake'), 320); },
     setVisible(on) { el.style.display = on ? 'flex' : 'none'; },
     /** Only touches the page when a shown number changes (called every frame in the cab). */
-    update({ bed: b, bedMax: bm, grab, load = 0, fuel: f, fuelMax: fm }) {
+    update({ bed: b, bedMax: bm, grab, load = 0, pour = 0, fuel: f, fuelMax: fm }) {
       const bi = Math.round(b), fi = Math.ceil(f - 1e-6);
       if (bi !== prev.bed || bm !== prev.bedMax) { prev.bed = bi; prev.bedMax = bm; bedN.textContent = String(bi); bedMax.textContent = `/ ${bm}`; bedI.style.width = `${clamp01(b / bm) * 100}%`; }
       const li = Math.round(load); // holding sand: `12 / 20`, else the grab's size
-      if (grab !== prev.grab || li !== prev.load) { prev.grab = grab; prev.load = li; grabN.textContent = String(li > 0 ? li : grab); grabS.textContent = li > 0 ? `/ ${grab}` : ''; }
+      const pr = Math.round(pour); // with the pour pipe: `PIPE  30 / s`
+      if (grab !== prev.grab || li !== prev.load || pr !== prev.pour) { prev.grab = grab; prev.load = li; prev.pour = pr; if (pr > 0) { grabN.textContent = 'PIPE'; grabS.textContent = `${pr} / s`; } else { grabN.textContent = String(li > 0 ? li : grab); grabS.textContent = li > 0 ? `/ ${grab}` : ''; } }
       if (fi !== prev.fuel || fm !== prev.fuelMax) { prev.fuel = fi; prev.fuelMax = fm; fuelN.textContent = String(Math.max(0, fi)); fuelMaxEl.textContent = `/ ${fm}`; fuelI.style.width = `${clamp01(f / fm) * 100}%`; fuel.classList.toggle('low', f / fm < 0.15); }
     },
   };

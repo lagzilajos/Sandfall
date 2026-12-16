@@ -1,6 +1,6 @@
 import { test, expect, describe, it } from 'vitest';
 import * as THREE from 'three';
-import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, jawTip, overBed, wrapYaw, extMinAt, craneLocal, bedSurface, bedSand, bedSandLevel, jawFloorAt } from '../src/game/machine.js';
+import { pourBlock, pourSand, returnLoad, newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, jawTip, overBed, wrapYaw, extMinAt, craneLocal, bedSurface, bedSand, bedSandLevel, jawFloorAt } from '../src/game/machine.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { dirFromPole } from '../src/world/landmarks.js';
 import { MACHINE, PLANET_RADIUS as R } from '../src/config.js';
@@ -398,7 +398,7 @@ describe('the grab on its cable (crane.drop)', () => {
 });
 
 describe('the hand-operated grab: the arm swings round, picks sand out of the bed and lets it go', () => {
-  const lk = (look) => ({ ...msFor({ mbed: 3, mgrab: 3, mtank: 3, mreach: 2 }), ...MACHINE.looks[look], look });
+  const lk = (look) => ({ ...msFor({ mbed: 3, mgrab: 2, mtank: 3, mreach: 2 }), ...MACHINE.looks[look], look });
   const flat = { groundHeight: () => 0, walkable: () => true };
   const over = (m, ms, x = 0.1, z = -0.6) => { // aim the arm so the ring lies over the bed's model position (x, z)
     const p = ms.post, dx = p.x - x, dz = p.z - z; m.crane.ext = Math.hypot(dx, dz); m.crane.yaw = Math.atan2(dx, dz); return m;
@@ -515,5 +515,49 @@ describe('the hand-operated grab: the arm swings round, picks sand out of the be
   });
   it('the load stays in the jaws when the machine is parked again', () => {
     const m = parkedAt(); m.grabLoad = 7; parkMachine(m, m.pos, m.heading, 100); expect(m.grabLoad).toBe(7);
+  });
+});
+
+describe('the pour pipe (the Machine grab column\'s top step): no jaws, sand pours from the bed at the ring', () => {
+  const pipe = (extra = {}) => { const ms = { ...msFor({ mbed: 3, mgrab: 3, mtank: 3, mreach: 2, ...extra }) }; return { ...ms, ...MACHINE.looks[ms.look], look: ms.look }; };
+  const flat = { groundHeight: () => 0, walkable: () => true };
+  const setup = () => { const ms = pipe(), m = parkedAt(); m.bed = 100; m.fuel = 10; m.crane.yaw = 0; m.crane.ext = 4; return { ms, m, t: craneTarget(m, ms, new THREE.Vector3()) }; };
+  it('stats: pipe true, no jaws, a pour rate that follows the crane speed and a narrower spread', () => {
+    const ms = pipe();
+    expect(ms.pipe).toBe(true); expect(ms.grab).toBe(0); expect(ms.pourRate).toBeCloseTo(MACHINE.pourRate / ms.grabTime); expect(ms.dropRadius).toBe(MACHINE.pipeRadius);
+    expect(msFor({ mgrab: 2 }).pipe).toBe(false); expect(msFor({ mgrab: 3, mspeed: 3 }).pourRate).toBeCloseTo(MACHINE.pourRate / MACHINE.crane[3]);
+    expect(MACHINE.pourRate).toBe(30);
+  });
+  it('pouring for dt: bed decreases by rate x dt (capped by the bed), the sand lands at the ring', () => {
+    const hf = new Heightfield(), sea = dirFromPole(100, 1), m = parkedAt(), ms = pipe(); m.pos.copy(sea); m.bed = 100; m.fuel = 10;
+    const used = pourSand(m, hf, sea, ms, 0.2); expect(used).toBeCloseTo(ms.pourRate * 0.2, 4); expect(m.bed).toBeCloseTo(100 - ms.pourRate * 0.2, 4);
+    m.bed = 2; expect(pourSand(m, hf, sea, ms, 1)).toBeCloseTo(2, 4); expect(m.bed).toBe(0);
+    expect(pourSand(m, hf, sea, ms, 1)).toBe(0); expect(pourSand(m, hf, sea, ms, 0)).toBe(0);
+  });
+  it('pourBlock: free on open ground, refused with an empty bed, over the machine, out of reach or where no sand can lie', () => {
+    const { m, ms, t } = setup();
+    expect(pourBlock(m, flat, t, ms)).toBeNull();
+    m.bed = 0; expect(pourBlock(m, flat, t, ms)).toBe('empty'); m.bed = 50;
+    const q = pipe(); m.crane.yaw = Math.PI; m.crane.ext = 2.5; expect(pourBlock(m, flat, craneTarget(m, q, new THREE.Vector3()), q)).toBe('machine'); // over the bed
+    m.crane.yaw = 0; m.crane.ext = ms.reach; expect(pourBlock(m, flat, modelGround(m, 0, -ms.reach - 9), ms)).toBe('reach');
+    const deep = { groundHeight: () => -50, walkable: () => false, baseGroundHeight: () => -50 }; expect(pourBlock(m, deep, t, ms)).toBe('build');
+  });
+  it('a refused spot pours nothing: the bed keeps its sand when nothing can land', () => {
+    const { m, ms } = setup(), deepDir = dirFromPole(160, 1), hf = new Heightfield();
+    m.pos.copy(deepDir); const t = craneTarget(m, ms, new THREE.Vector3());
+    if (pourBlock(m, hf, t, ms) !== null) { const before = m.bed; expect(before).toBe(100); }
+    const deep = { groundHeight: () => -50, baseGroundHeight: () => -50, addSand: () => 0, addSandCells: () => 0 };
+    expect(pourBlock(m, deep, t, ms)).toBe('build'); expect(pourSand(m, deep, t, ms, 1)).toBe(0); expect(m.bed).toBe(100);
+  });
+  it('a load left in the jaws goes back into the bed on load (up to what fits) and the animation stops', () => {
+    const ms = pipe(), d = machineToSave((() => { const m = parkedAt(); m.bed = 40; m.grabLoad = 25; return m; })());
+    const back = machineFromSave(d, ms); expect(back.grabLoad).toBe(0); expect(back.bed).toBe(65);
+    d.bed = ms.bedMax - 5; d.grabLoad = 25; expect(machineFromSave(d, ms).bed).toBe(ms.bedMax);
+    const m = parkedAt(); m.bed = 10; m.grabLoad = 9; m.grabT = 0.4; expect(returnLoad(m, ms)).toBe(true); expect(m).toMatchObject({ bed: 19, grabLoad: 0, grabT: 0 }); expect(returnLoad(m, ms)).toBe(false);
+    const jaws = msFor({ mgrab: 2 }); const n = parkedAt(); n.grabLoad = 5; expect(returnLoad(n, jaws)).toBe(false); expect(n.grabLoad).toBe(5);
+  });
+  it('an old save at the top step of the grab ladder simply has the pipe', () => {
+    expect(machineStats({ levels: { machine: 1, mgrab: 3 } }).pipe).toBe(true);
+    expect(machineStats({ levels: { machine: 1, mgrab: 3 } }).grab).toBe(0);
   });
 });

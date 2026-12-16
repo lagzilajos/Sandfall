@@ -346,3 +346,18 @@ The phase-4 ladders also count toward the machine's look.
 - **Look and bar:** jaws half open when empty, shut with a small sand box between them when loaded (it scales with the load); the GRAB tile
   shows `12 / 20` while holding. The load stays in the jaws when you get out or drive.
 
+## Designer changes (2026-12-16): the Machine grab column's top step is a pour pipe
+
+"At the Machine grab column, the max level should be: instead of the grab, a pipe, and the sand can be poured out."
+
+- **Ladder:** the last step of `mgrab` ('Grab 100') is now **Pour pipe** (same price, 'pours sand straight from the bed'). `machineStats` gives `pipe: true`,
+  `grab: 0`, `pourRate = MACHINE.pourRate (30 sand/s) / crane time` (so it scales with the crane bench's Crane speed) and `dropRadius = MACHINE.pipeRadius` (3 m).
+  Old saves at that level simply have the pipe; a load left in the jaws (a save from before, or one held when the pipe is bought) goes back into the bed (`returnLoad`), `grabLoad` stays 0.
+- **Model:** the cable and jaws are hidden; a corrugated hose runs from an intake (a flared mouth through the bed's rear wall) up the column's left side into the column under
+  the turret, a rigid pipe runs along the top of the boom to an elbow at the tip, and a spout hangs from it whose inner tube telescopes down to the ring (R / F / wheel still set the height).
+  Parts overlap by a visible margin (no coplanar faces); everything is built once and only shown / scaled per frame.
+- **Pouring:** in the crane seat, **hold the left button**: `pourSand` takes rate x dt from the bed (in 0.1 s steps) and lands it at the ring with the throw rules
+  (`pourBlock`: bed has sand, not over the machine, in reach, where sand can lie). The ring is yellow where it can pour, red where it can't (one note + shake per press;
+  'No room for sand there' once the ground is full: sweep the arm on). A stream of sand (a thin body plus pooled grains) falls from the spout to the ground while it pours and the bed's heap drops.
+  No fuel is burnt. Stops when the bed is empty or the button is released.
+- **HUD:** the seat hint reads `E — get out · W/S arm · A/D swing · Space/Shift boom · R/F spout · hold click pour`; the GRAB tile shows `PIPE  30 / s`.

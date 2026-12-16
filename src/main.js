@@ -38,7 +38,7 @@ import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
-import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -183,8 +183,9 @@ let inCab = false, seated = false, cabYaw = 0, cabPitch = 0, cabHint = ''; // ca
 const _cabPos = new THREE.Vector3(), _cabFwd = new THREE.Vector3(), _cabRight = new THREE.Vector3(), _cabM = new THREE.Matrix4(), _cabQ = new THREE.Quaternion(), _AXIS_X = new THREE.Vector3(1, 0, 0);
 const _exit = new THREE.Vector3(), _mDoor = new THREE.Vector3(), _savePos = new THREE.Vector3(), _saveLast = new THREE.Vector3();
 const _noDrive = { moved: false, reason: undefined }, _cabHud = { surv: null, hintText: '', swimming: false, money: 0, showMoney: false }; // reused every frame in the cab
+const POUR_STEP = 0.1, _pourFail = new THREE.Vector3(); let pouring = false, pourRefused = false, pourAcc = 0; // pouring: the pour pipe's stream runs this frame; pourRefused: this press was already refused (one note and shake per press)
 let cabNote = '', cabNoteT = 0; // a short message that stays for a moment ("Can't get out here")
-const _mvArgs = { bedFill: 0, grab: null, hose: null, driving: 0, crane: null }, _barArgs = { bed: 0, bedMax: 1, grab: 0, fuel: 0, fuelMax: 1 };
+const _mvArgs = { bedFill: 0, grab: null, hose: null, driving: 0, crane: null, pipe: false, pour: null }, _pourArg = { to: new THREE.Vector3() }, _barArgs = { bed: 0, bedMax: 1, grab: 0, fuel: 0, fuelMax: 1 };
 const _hose = { at: new THREE.Vector3(), kind: 'sand' }, _grab = { t: 0, kind: 1, frac: 0, to: new THREE.Vector3() }; // reused every frame (machineView.update)
 const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = new THREE.Vector3(), _seatSpot = new THREE.Vector3(), _craneArg = { yaw: 0, ext: 3, lift: 0.3, drop: 2, floor: 0, load: 0, at: new THREE.Vector3() }; // _craneArg: the arm's state for the model (at = the ground point under the grab)
 const smooth01 = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
@@ -245,6 +246,7 @@ function seatFrame(inp, dt, ms) {
   camera.position.copy(_cabPos);
   // the ring under the grab: empty jaws: yellow over the bed when a click would pick, red otherwise; with a load: white where it can go (into the bed, or on the ground), red where it can't
   craneTarget(machine, ms, _aimCap);
+  if (ms.pipe) { pipeFrame(inp, dt, ms); cabTail(dt, ms); return; }
   const loaded = machine.grabLoad > 0, over = overBed(machine, ms), floor = jawFloor(machine, ms);
   const why = loaded ? grabBlock(machine, heightfield, _aimCap, ms, heightfield.wall) : pickBlock(machine, ms);
   marker.visible = true;
@@ -262,6 +264,31 @@ function seatFrame(inp, dt, ms) {
     }
   }
   cabTail(dt, ms);
+}
+/** The crane seat with the pour pipe (the ring is already at `_aimCap`): the ring shows where the stream lands (yellow = it can pour, red = it can't); HOLD the left button to pour from the bed at the pour rate until the
+ *  bed is empty or you let go; a red ring pours nothing (one note and shake per press). */
+function pipeFrame(inp, dt, ms) {
+  const why = pourBlock(machine, heightfield, _aimCap, ms, heightfield.wall), floor = jawFloor(machine, ms);
+  marker.visible = true;
+  marker.scale.setScalar(ms.dropRadius / THROW_RADIUS);
+  marker.material.color.set(why === null ? (inp.fireHeld ? '#fff3c4' : '#ffd23a') : '#ff5a4a');
+  marker.position.copy(_aimCap).multiplyScalar(PLANET_RADIUS + (floor > 0 ? heightfield.groundHeight(machine.pos) + floor : Math.max(0, heightfield.groundHeight(_aimCap))) + 0.08);
+  marker.quaternion.setFromUnitVectors(_Y, _aimCap);
+  const held = !!inp.fireHeld, was = pouring;
+  pouring = false;
+  if (!held) { pourRefused = false; pourAcc = 0; }
+  else if (pourRefused && _aimCap.dot(_pourFail) < 1 - 1e-7) pourRefused = false; // (the ring moved on: try again)
+  if (held && !pourRefused) {
+    if (why === null) {
+      pouring = true; pourAcc += dt; _pourArg.to.copy(_aimCap).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_aimCap)));
+      if (pourAcc >= POUR_STEP) { // (the sand lands in steps of a tenth of a second: the heightfield's landing work is not done every frame)
+        const used = pourSand(machine, heightfield, _aimCap, ms, pourAcc, heightfield.wall); pourAcc = 0;
+        if (used <= 0) { pouring = false; pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = 'No room for sand there'; cabNoteT = 1.6; }
+      }
+    } else { pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = why === 'empty' ? 'Bed empty' : why === 'machine' ? 'Not on the machine' : why === 'reach' ? 'Out of reach' : "Can't pour there"; cabNoteT = 1.4; }
+  }
+  _mvArgs.pour = pouring ? _pourArg : null;
+  if (was && !pouring) save(); // (the bed's new level goes into the save when the stream stops)
 }
 /** One frame in the cab: look around, drive, the player follows the machine, the camera sits at the cab eye. */
 function cabFrame(inp, dt) {
@@ -307,12 +334,13 @@ function cabFrame(inp, dt) {
   camera.position.copy(_cabPos); // straight from the model's cab eye (going through player.pos + EYE_HEIGHT would sit ~0.8 m too low)
   cabTail(dt, ms);
 }
+const SEAT_HINT = 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F cable · click grab/drop', SEAT_HINT_PIPE = 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F spout · hold click pour';
 /** The cab's and the seat's shared end of the frame: the machine bar and the hint (in the machine you don't get thirsty). */
 function cabTail(dt, ms) {
-  _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.load = machine.grabLoad; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax;
+  _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.load = machine.grabLoad; _barArgs.pour = ms.pipe ? ms.pourRate : 0; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax;
   machineBar.update(_barArgs);
   if (cabNoteT > 0) cabNoteT -= dt;
-  _cabHud.surv = surv; _cabHud.hintText = cabHint || (cabNoteT > 0 ? cabNote : seated ? 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F cable · click grab/drop' : 'E — get out'); _cabHud.money = wallet.money; _cabHud.showMoney = evap.used;
+  _cabHud.surv = surv; _cabHud.hintText = cabHint || (cabNoteT > 0 ? cabNote : seated ? (stats.machine.pipe ? SEAT_HINT_PIPE : SEAT_HINT) : 'E — get out'); _cabHud.money = wallet.money; _cabHud.showMoney = evap.used;
   hud.update(_cabHud);
 }
 const shelf = createShelf(hutView.group); // the trophy shelf stands inside the hut (§7.22)
@@ -909,6 +937,7 @@ function frame(now) {
   hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });
   if (machine.placed) { // the machine's picture: its pose is already set in the cab; the bed heap shows the load
     if (!inCab) { syncMachine(); _mvArgs.driving = 0; _mvArgs.hose = null; }
+    { const ms = stats.machine; if (ms.pipe && returnLoad(machine, ms)) { grabKind = 0; grabFall = false; save(); } _mvArgs.pipe = !!ms.pipe; if (!(inCab && seated && ms.pipe)) { pouring = false; _mvArgs.pour = null; } } // (the pour pipe has no jaws: a load left in them goes back into the bed)
     if (machine.grabT > 0) { // the jaws close (pick) or open (drop); at the end of a drop the sand has landed at the spot you clicked
       machine.grabT = Math.max(0, machine.grabT - dt);
       const ms = stats.machine; _grab.t = 1 - machine.grabT / (ms.grabTime || MACHINE.grabTime); _grab.kind = grabKind;

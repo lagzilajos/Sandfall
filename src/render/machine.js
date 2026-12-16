@@ -223,13 +223,32 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     jawL.position.set(-0.15 * s, -0.06 * s, 0); jawR.position.set(0.15 * s, -0.06 * s, 0); hook.add(jawL, jawR);
     const load = new THREE.Mesh(heapGeo, heapMat); load.visible = false; hook.add(load); // the sand held in the jaws: a faceted heap like the bed's, filling the bucket and bulging over the jaws' tops, through the gap and past the plates' ends; scaled by the load
 
+    // the pour pipe (the Machine grab column's top step; shown instead of the cable and the jaws): an intake in the bed's rear wall, a corrugated hose up the column's left side into the column under the turret, a rigid pipe
+    // along the boom (above it, sunk into the bars) and, hung at the boom's tip on an elbow, a spout whose inner tube telescopes down to the ring (R / F). Everything overlaps what it sits on by a visible margin.
+    const hr = 0.075 * s, pr = 0.1 * s, bpr = 0.15 * s, pa = 0.2 * s; // hose radius, boom pipe / spout radius, the pipe's height above the boom's axis
+    const hx = cr.x + 0.21 * s, yIn = o.deck + fl + 0.2 * k, zIn = bd.z0 + tk + 0.35 * k, yTop = cr.py - 0.25 * s - 0.12 * s;
+    const PS = new Batch();
+    PS.cyl(hr, hr, zIn - 0.05 * k - cr.z, 8, '#6b7781', hx, yIn, (zIn - 0.05 * k + cr.z) / 2, Math.PI / 2, 0, 0); // the intake: through the rear wall into the bed ...
+    PS.cyl(0.13 * s, hr, 0.2 * s, 8, K.grey, hx, yIn, zIn - 0.1 * s, Math.PI / 2, 0, 0); // ... with a flared mouth
+    PS.add(new THREE.SphereGeometry(0.105 * s, 8, 6), K.grey, hx, yIn, cr.z); // elbow behind the wall (half sunk in the column)
+    PS.cyl(hr, hr, yTop - yIn, 8, '#6b7781', hx, (yIn + yTop) / 2, cr.z); // the hose up the column
+    for (let y = yIn + 0.3 * s; y < yTop - 0.2 * s; y += 0.22 * s) PS.cyl(hr * 1.25, hr * 1.25, 0.04 * s, 8, K.grey, hx, y, cr.z); // corrugation rings
+    PS.add(new THREE.SphereGeometry(0.105 * s, 8, 6), K.grey, hx, yTop, cr.z); // and into the column under the turret
+    const pipeStatic = PS.mesh(MAT); pipeStatic.visible = false; root.add(pipeStatic);
+    const pipeBoom = new THREE.Mesh(new Batch().cyl(bpr, bpr, 1, 8, K.steel, 0, pa, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); pipeBoom.visible = false; boom.add(pipeBoom); // unit-long, scaled to the boom
+    const spoutG = new THREE.Group(); spoutG.visible = false; tip.add(spoutG); // at the elbow (placed from the boom's pitch)
+    spoutG.add(new Batch().add(new THREE.SphereGeometry(0.18 * s, 8, 6), K.grey, 0, 0, 0).cyl(pr, pr, 0.5 * s, 8, K.steel, 0, -0.25 * s, 0).mesh(MAT));
+    const spoutIn = new THREE.Group(); spoutIn.position.y = -0.3 * s; spoutG.add(spoutIn); // the telescoping tube starts 0.3 s down inside the fixed one
+    const spoutTube = new THREE.Mesh(new Batch().cyl(0.065 * s, 0.065 * s, 1, 8, K.steel, 0, -0.5, 0).mesh(MAT).geometry, MAT);
+    const spoutCollar = new THREE.Mesh(new Batch().cyl(0.082 * s, 0.082 * s, 0.08 * s, 8, K.paint2, 0, 0, 0).mesh(MAT).geometry, MAT); spoutIn.add(spoutTube, spoutCollar);
+
     // the side hose: a yaw group on the left side, a pitch group, a unit-long tube scaled to the length and a nozzle at its end
     const hyaw = new THREE.Group(); hyaw.position.set(ho.x, ho.y, ho.z); root.add(hyaw);
     const hpitch = new THREE.Group(); hyaw.add(hpitch);
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, radarG, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, hyaw, hpitch, tube, nozzle,
+    return { root, radarG, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -241,6 +260,26 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   let swing = 0, open = OPEN_REST, loadNow = 0, floorNow = 0, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
   const tgtLocal = new THREE.Vector3(), hoseLocal = new THREE.Vector3(), hoseWorldUp = new THREE.Vector3();
   let liftNow = MACHINE.craneLift, dropNow = MACHINE.craneDrop;
+
+  // The pour pipe's sand stream (built once, in the world frame): a thin body from the spout's end to the ground point plus a pool of grains falling along it; only shown while `pour` ({ to: world ground point }) is given.
+  const STREAM_N = 28, streamG = new THREE.Group(); streamG.visible = false; streamG.frustumCulled = false; scene.add(streamG);
+  const streamBody = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 1, 6), heapMat), grains = [], grainOff = [];
+  streamBody.frustumCulled = false; streamG.add(streamBody);
+  for (let i = 0; i < STREAM_N; i++) { const g = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), heapMat); g.frustumCulled = false; streamG.add(g); grains.push(g); grainOff.push(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.16)); }
+  const _sf = new THREE.Vector3(), _sd = new THREE.Vector3(); let streamT = 0;
+  function pourStream(dt, L, pour) {
+    streamG.visible = !!pour; if (!pour) return;
+    streamT += dt;
+    L.spoutG.updateWorldMatrix(true, false); L.spoutG.getWorldPosition(_sf); _sf.addScaledVector(_sd.copy(_sf).normalize(), -L.spoutDrop); // the nozzle's end
+    _sd.copy(pour.to).sub(_sf); const len = _sd.length();
+    if (len < 0.05) { streamG.visible = false; return; }
+    _sd.multiplyScalar(1 / len);
+    streamBody.position.copy(_sf).addScaledVector(_sd, len / 2); streamBody.quaternion.setFromUnitVectors(_v.set(0, 1, 0), _sd); streamBody.scale.set(L.s, len, L.s);
+    for (let i = 0; i < STREAM_N; i++) {
+      const u = (streamT * 1.8 + i / STREAM_N) % 1, g = grains[i], w = 0.4 + 0.6 * u;
+      g.position.copy(_sf).addScaledVector(_sd, len * Math.pow(u, 1.5)).addScaledVector(grainOff[i], w * L.s); g.scale.setScalar(L.s * (0.8 + 0.5 * grainOff[i].x * 3));
+    }
+  }
 
   function toLocal(w, out) { return out.copy(w).sub(group.position).applyQuaternion(_qInv); }
 
@@ -257,6 +296,15 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     L.yaw.rotation.y = yaw; L.boom.rotation.x = -pitch;
     L.outer.scale.z = len * 0.62; L.inner.scale.z = len + 0.05 * s; // (the inner bar reaches past the tip: the cable hangs from inside it)
     L.tip.position.z = len; L.tip.rotation.x = pitch;
+    const pipeOn = L.pipeOn;
+    L.cable.visible = L.hook.visible = !pipeOn; L.pipeStatic.visible = L.pipeBoom.visible = L.spoutG.visible = pipeOn;
+    if (pipeOn) { // the pour pipe: the rigid pipe follows the boom, the spout hangs at its elbow and its inner tube reaches down to where the nozzle should be (never below the sand / rim under it)
+      const cp = Math.cos(pitch), sp = Math.sin(pitch), endY = lerp(bp.y, Math.max(tgtLocal.y + MACHINE.craneRest + dropNow, floorNow), swing) + arc;
+      L.pipeBoom.scale.z = len; L.spoutG.position.set(0, L.pa * cp, -L.pa * sp);
+      const ls = Math.max(0.9 * s, py + rise + L.pa * cp - endY), li = ls - 0.34 * s; // (from the elbow's centre to the collar's underside; at least 0.9 s so the collar stays clear of the fixed tube's end)
+      L.spoutTube.scale.y = li; L.spoutCollar.position.y = -li; L.spoutDrop = ls;
+      return;
+    }
     const jawsY = lerp(bp.y, Math.max(tgtLocal.y + MACHINE.craneRest + dropNow, floorNow), swing) + arc + L.hang; // where the hook block hangs (model frame)
     const cl = Math.max(MACHINE.craneCableMin * s, py + rise - jawsY); // (the cable never gets shorter than that, so the jaws never touch the tip)
     L.cable.scale.y = cl; L.hook.position.y = -cl;
@@ -296,9 +344,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       group.updateMatrixWorld(true);
       _qInv.copy(group.quaternion).invert();
     },
-    update(dt, { bedFill = 0, grab = null, hose = null, driving = 0, crane = null } = {}) {
+    update(dt, { bedFill = 0, grab = null, hose = null, driving = 0, crane = null, pipe = false, pour = null } = {}) {
       if (!(dt > 0)) dt = 0;
-      const L = looks[look];
+      const L = looks[look]; L.pipeOn = !!pipe;
       view.tickTarp(dt);
       // sand heap
       const f = clamp01(bedFill);
@@ -328,6 +376,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
         open += ((loadWant > 0 ? 0 : OPEN_REST) - open) * Math.min(1, dt * 8); loadNow = loadWant;
       }
       pose(L);
+      pourStream(dt, L, pipe && pour && ringed && swing > 0.9 ? pour : null);
       // hose
       const want = hose ? 1 : 0;
       hoseT = clamp01(hoseT + (want ? dt : -dt) * 2.2);
@@ -349,7 +398,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The cab eye position in world coordinates (for the camera). */
     cabWorld(out) { const L = looks[look]; return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
     /** Where the jaws' tips are in world coordinates right now (as of the last update): the sand falls from here. */
-    jawsWorld(out) { const L = looks[look]; L.hook.updateWorldMatrix(true, false); L.hook.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.hang); },
+    jawsWorld(out) { const L = looks[look]; if (L.pipeOn) { L.spoutG.updateWorldMatrix(true, false); L.spoutG.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.spoutDrop); } L.hook.updateWorldMatrix(true, false); L.hook.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.hang); },
     /** The seated eye point of the crane seat in world coordinates (behind and above the crane, looking back along the boom). */
     seatWorld(out) { const L = looks[look]; return out.set(L.seat.px, L.seat.eyeY, L.seat.zs).applyQuaternion(group.quaternion).add(group.position); },
     /** The ground spot behind the machine where you stand to climb into the crane seat, in world coordinates. */
@@ -357,7 +406,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

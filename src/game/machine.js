@@ -96,13 +96,21 @@ export function machineFromSave(d, ms) {
   m.bed = fin(d.bed) ? Math.max(0, Math.min(ms.bedMax, d.bed)) : 0;
   m.fuel = fin(d.fuel) ? Math.max(0, Math.min(ms.fuelMax, d.fuel)) : 0;
   const c = d.crane; // older saves: the default arm (straight back, 3 m)
-  m.grabLoad = fin(d.grabLoad) ? Math.max(0, Math.min(ms.grab ?? Infinity, d.grabLoad)) : 0; // (older saves: empty jaws)
+  m.grabLoad = fin(d.grabLoad) ? Math.max(0, Math.min(ms.pipe ? Infinity : (ms.grab ?? Infinity), d.grabLoad)) : 0; // (older saves: empty jaws; with the pour pipe the load goes back into the bed below)
   if (c && fin(c.yaw)) m.crane.yaw = wrapYaw(c.yaw);
   if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms, m.crane.yaw);
   if (c && fin(c.lift)) m.crane.lift = clampLift(c.lift); // (older saves: the default lift)
   if (c && fin(c.drop)) m.crane.drop = c.drop; // (older saves: the default hang)
+  returnLoad(m, ms);
   clampCraneDrop(m, ms);
   return m;
+}
+
+/** With the pour pipe fitted there are no jaws: any sand still held in them (a save from before the pipe, or one bought while holding a load) goes back into the bed (up to what fits), the grab's animation stops. Returns true if something changed. */
+export function returnLoad(m, ms) {
+  if (!ms.pipe || (m.grabLoad <= 0 && m.grabT <= 0)) return false;
+  m.bed = Math.min(ms.bedMax, m.bed + m.grabLoad); m.grabLoad = 0; m.grabT = 0;
+  return true;
 }
 
 /** Burn fuel for `seconds` of driving or sucking. */
@@ -210,6 +218,21 @@ export function grabBlock(m, hf, targetDir, ms, wall = null) {
   if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach'; // the arm's reach is measured from the crane post
   if (!canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
   return null;
+}
+
+/** Why the pour pipe can't pour now (null = it can): the bed holds sand, the ring is not over the machine's own body (the bed, deck, cab), it is in the arm's reach and sand can lie there (the jaws' drop rules). */
+export function pourBlock(m, hf, targetDir, ms, wall = null) {
+  if (m.bed <= EPS) return 'empty';
+  if (jawFloor(m, ms) > 0) return 'machine';
+  if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach';
+  if (!canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
+  return null;
+}
+/** The pipe pours for `dt` seconds: `pourRate` x dt leaves the bed (at most what it holds) and falls at targetDir with the landing rules of a throw (what can't land stays in the bed). Returns the amount that left the bed. */
+export function pourSand(m, hf, targetDir, ms, dt, wall = null) {
+  const amount = Math.min((ms.pourRate ?? MACHINE.pourRate) * Math.max(0, dt), m.bed);
+  if (amount <= 0) return 0;
+  return throwSand(m, targetDir, hf, amount, ms.dropRadius, wall, 'bed').used;
 }
 
 /** The grab's open / close animation starts (it takes the crane's grab time). */
