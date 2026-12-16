@@ -326,3 +326,23 @@ The phase-4 ladders also count toward the machine's look.
 
 - The treasure radar is no longer a shop item or a handheld device (designer: "The radar should only be in the machine, and be bought in the hangar"). It is a **seventh hangar column**, `Radar` (`mradar`, between the fuel tank and the tracks): coins, 800 / 1500 / 4000 / 10000 for 15 / 30 / 60 / 120 m, `noStats`, locked until the machine key is owned and sanitized to 0 without it. A save that bought the radar in the shop keeps its step in `shop.radar` and gets it as `mradar` once the key is owned.
 - In the cab, on the driver's right (model -x), stands a small console with a round screen turned and tilted towards the driver's eye, in all three looks: out of the forward view, readable looking right / down-right. Present only when the radar is owned; drawn only while you sit in the cab (not the crane seat, nothing on foot), about 10 times a second. The screen shows the machine in the middle with its heading up and the 25 most valuable finds in range. Details: main spec §7.23.
+
+## Designer changes (2026-12-16): pick up the sand from the truck bed by hand
+
+"And let me be able to pick up the sand from the truck bed." The automatic grab cycle is gone; the crane is fully hand-operated.
+
+- **Swing over the bed:** the arm swings all the way round (yaw wraps, no stop), so the grab can hang over the whole bed. The shortest arm
+  follows the swing (`extMinAt`): straight back it is still the look's `extMin` (the operator's head), towards the bed it may come in
+  close to the post. The boom and turret stay far above the eye at every yaw (tests). Looking forward from the seat the eye leans out to
+  the side you look to, so the column does not hide the bed.
+- **Pick:** with empty jaws, a click while the ring is inside the bed, the bed has sand, there is fuel (0.1) and the jaws hang down at the
+  sand (within 0.25 m): the jaws close (the crane's grab time), up to the grab size moves from the bed into `grabLoad` (saved) and the heap
+  shrinks. Over the bed the jaws stop at the sand surface / the bed floor (never through walls or floor); over the rest of the machine at the
+  rim, deck, cab roof or wheels.
+- **Drop:** with a load, a click opens the jaws: over the bed the sand goes back (up to `bedMax`, the rest stays in the jaws), elsewhere
+  it falls from the jaws to the ring's ground point (`grabBlock`: not over the machine, in reach, where sand can lie; what cannot land stays in the jaws).
+- **Ring:** yellow = a pick is ready, white = the load can go there, red = the click would be refused (empty jaws away from the bed, too
+  high, empty bed, bed full, invalid drop spot); a short message and the bar shakes.
+- **Look and bar:** jaws half open when empty, shut with a small sand box between them when loaded (it scales with the load); the GRAB tile
+  shows `12 / 20` while holding. The load stays in the jaws when you get out or drive.
+

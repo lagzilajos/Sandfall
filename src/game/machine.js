@@ -10,9 +10,9 @@ const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 const EPS = 1e-6;
 
 /** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; grabT: seconds left of a grab in progress;
- *  crane: where the arm points (yaw in radians, 0 = straight back, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised; drop = metres the grab's jaws hang above their resting height just over the ground, 0 .. craneDropMax). */
+ *  grabLoad: sand held in the grab's jaws (0 = empty); crane: where the arm points (yaw in radians (wraps round, -PI..PI), 0 = straight back, PI = forward over the bed, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised; drop = metres the grab's jaws hang above their resting height just over the ground, 0 .. craneDropMax). */
 export function newMachine() {
-  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
+  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, grabLoad: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
 }
 
 /** Put the machine down (the first purchase also fills the tank). */
@@ -22,7 +22,7 @@ export function parkMachine(m, dir, heading, fuelMax) {
   m.heading.copy(heading).addScaledVector(m.pos, -heading.dot(m.pos));
   if (m.heading.lengthSq() < 1e-9) m.heading.set(0, 0, 1).addScaledVector(m.pos, -m.pos.z);
   m.heading.normalize();
-  m.placed = true; m.grabT = 0;
+  m.placed = true; m.grabT = 0; // (a load in the jaws stays there)
   if (first) m.fuel = fuelMax;
   return m;
 }
@@ -66,11 +66,21 @@ export function clampCraneDrop(m, ms) {
   c.drop = Math.max(0, Math.min(craneDropMax(m, ms), k));
   return c.drop !== d;
 }
-const clampYaw = (y) => Math.max(-MACHINE.craneYawMax, Math.min(MACHINE.craneYawMax, y));
+/** Turn an angle into -PI..PI (the arm swings round without a stop). Pure. */
+export const wrapYaw = (y) => { const t = Math.PI * 2; y -= t * Math.round(y / t); return y; };
 const clampLift = (l) => Math.max(0, Math.min(1, l));
-const clampExt = (e, ms) => { const lo = Math.max(MACHINE.craneExtMin, ms.extMin ?? 0); return Math.max(lo, Math.min(Math.max(lo, ms.reach ?? 6), e)); }; // (extMin: the look's shortest reach, the seat sits behind the post)
+const lookOf = (ms) => MACHINE.looks[ms.look | 0] || MACHINE.looks[0];
+/** The shortest arm at `yaw`: the grab stays `extMin - eyeBack` (horizontally) from the operator's eye, who sits `eyeBack` behind the post; so straight back it is `extMin`, and swung round
+ *  towards the bed (over the machine, away from the seat) the arm may come in close to the post, but never below `craneExtMin` x the crane's size (the turret and column). Pure. */
+export function extMinAt(yaw, ms) {
+  const lk = lookOf(ms), abs = MACHINE.craneExtMin * lk.craneS;
+  if (!(ms.extMin > 0) || !(lk.eyeBack > 0)) return Math.max(abs, ms.extMin ?? 0);
+  const e = lk.eyeBack, D = Math.max(e, ms.extMin - e), sn = e * Math.sin(yaw);
+  return Math.max(abs, e * Math.cos(yaw) + Math.sqrt(Math.max(0, D * D - sn * sn)));
+}
+const clampExt = (e, ms, yaw = 0) => { const lo = extMinAt(yaw, ms); return Math.max(lo, Math.min(Math.max(lo, ms.reach ?? 6), e)); };
 export function machineToSave(m) {
-  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
+  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, grabLoad: m.grabLoad, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
 }
 
 /** Anything missing or invalid gives an unplaced machine; bed and fuel are clamped to the stats you own. */
@@ -86,8 +96,9 @@ export function machineFromSave(d, ms) {
   m.bed = fin(d.bed) ? Math.max(0, Math.min(ms.bedMax, d.bed)) : 0;
   m.fuel = fin(d.fuel) ? Math.max(0, Math.min(ms.fuelMax, d.fuel)) : 0;
   const c = d.crane; // older saves: the default arm (straight back, 3 m)
-  if (c && fin(c.yaw)) m.crane.yaw = clampYaw(c.yaw);
-  if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms);
+  m.grabLoad = fin(d.grabLoad) ? Math.max(0, Math.min(ms.grab ?? Infinity, d.grabLoad)) : 0; // (older saves: empty jaws)
+  if (c && fin(c.yaw)) m.crane.yaw = wrapYaw(c.yaw);
+  if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms, m.crane.yaw);
   if (c && fin(c.lift)) m.crane.lift = clampLift(c.lift); // (older saves: the default lift)
   if (c && fin(c.drop)) m.crane.drop = c.drop; // (older saves: the default hang)
   clampCraneDrop(m, ms);
@@ -128,22 +139,82 @@ export function pourCan(m, cauldron, ms) {
   return { ok: true, added };
 }
 
-/** Why a grab can't start now (null = it can). */
-export function grabBlock(m, hf, targetDir, ms, wall = null) {
+/** Where the grab's ring is, in the machine's model frame (x to the left, z forward): from the crane post, `crane.ext` metres along the back direction turned by `crane.yaw`. Writes to and returns `out`. */
+export function craneLocal(m, ms, out = { x: 0, z: 0 }) {
+  const { post } = lookOf(ms), { yaw, ext } = m.crane;
+  out.x = post.x - ext * Math.sin(yaw); out.z = post.z - ext * Math.cos(yaw);
+  return out;
+}
+const _cl = { x: 0, z: 0 };
+const bedBox = (lk) => { const b = lk.body, bw = b.hw - 0.05; return { x: bw - b.tk, z0: b.bed[0] + b.tk, z1: b.bed[1] - b.tk, bw, bz: (b.bed[0] + b.bed[1]) / 2 }; }; // the bed's inside (half width, z range)
+/** The sand's top over the bed at model position (x, z), metres above the machine's ground: the heap's ellipsoid (the render's heap, scaled by the fill) or the bed floor. Pure. */
+export function bedSurface(lk, fill, x, z) {
+  const b = lk.body, k = b.k, bb = bedBox(lk), floor = b.deck + 0.12 * k, f = Math.max(0, Math.min(1, fill));
+  if (f <= 0.01) return floor;
+  const r = 0.45 + 0.55 * Math.sqrt(f), hw = (bb.bw - b.tk - 0.05) * r, hl = ((b.bed[1] - b.bed[0]) / 2 - b.tk - 0.02) * r, dz = z - bb.bz;
+  const q = 1 - (x * x) / (hw * hw) - (dz * dz) / (hl * hl);
+  return q <= 0 ? floor : Math.max(floor, b.deck + 0.1 * k + (b.bed[2] + 0.65 * k) * f * Math.sqrt(q));
+}
+/** Is model position (x, z) inside the bed where the open grab clears the walls (the bed's inside, pulled in by the jaws' reach)? */
+function inBed(lk, x, z) { const bb = bedBox(lk), s = lk.craneS, mx = 0.45 * s, mz = 0.2 * s; return Math.abs(x) <= bb.x - mx && z >= bb.z0 + mz && z <= bb.z1 - mz; }
+/** The lowest height the jaws' tips can hang at over model position (x, z): the sand over the bed's inside, the rim over its walls, the deck / cab roof / wheels over the rest of the machine, 0 beside it. Pure. */
+export function jawFloorAt(lk, fill, x, z) {
+  const b = lk.body, k = b.k, ax = Math.abs(x), s = lk.craneS;
+  let h = 0;
+  if (ax <= b.hw && z >= b.tail && z <= b.hl) h = b.deck + 0.06 * k; // the body, the rear deck and the bumpers
+  if (ax <= b.hw + 0.2 * s && z >= b.bed[0] - 0.2 * s && z <= b.bed[1] + 0.2 * s) h = Math.max(h, inBed(lk, x, z) ? bedSurface(lk, fill, x, z) : b.deck + b.bed[2] + 0.1 * k); // the bed: sand inside, the wall tops round it
+  if (ax <= b.cab[2] + 0.2 * s && z >= b.cab[0] - 0.2 * s && z <= b.cab[1] + 0.2 * s) h = Math.max(h, b.cab[3] + 0.2 * k); // the cab (roof, beacon)
+  if (ax <= b.gear[0] + 0.2 * s && ax >= b.hw - 0.05 && Math.abs(z) <= b.gear[1]) h = Math.max(h, b.gear[2]); // the wheels / tracks and their guards
+  return h;
+}
+/** The jaws' lowest height at the ring now (0 beside the machine). */
+export function jawFloor(m, ms) { const lk = lookOf(ms), p = craneLocal(m, ms, _cl); return jawFloorAt(lk, m.bed / Math.max(1, ms.bedMax), p.x, p.z); }
+/** Is the ring over the bed's inside (where the grab can pick sand and put it back)? */
+export function overBed(m, ms) { const p = craneLocal(m, ms, _cl); return inBed(lookOf(ms), p.x, p.z); }
+/** The jaws' tips' height above the machine's ground right now: where the cable lets them hang, but never below what is under them. */
+export function jawTip(m, ms) { return Math.max(MACHINE.craneRest + m.crane.drop, jawFloor(m, ms)); }
+
+/** Why a pick can't start now (null = it can): the ring must be over the bed's inside, the bed must hold sand, the tank some fuel and the jaws must hang down at the sand (within `pickTol`). */
+export function pickBlock(m, ms) {
   if (m.grabT > 0) return 'busy';
+  if (m.grabLoad > EPS) return 'loaded';
+  if (!overBed(m, ms)) return 'away';
   if (m.bed <= EPS) return 'empty';
   if (m.fuel < MACHINE.grabFuel - EPS) return 'nofuel';
+  if (jawTip(m, ms) > jawFloor(m, ms) + MACHINE.pickTol) return 'high';
+  return null;
+}
+/** Pick: the jaws close (grabT counts the animation down), up to ms.grab leaves the bed into the jaws, a little fuel burns. Returns the amount. */
+export function pickSand(m, ms) {
+  const n = Math.min(ms.grab, m.bed);
+  m.bed = Math.max(0, m.bed - n); if (m.bed < 1e-4) m.bed = 0;
+  m.grabLoad = n; m.fuel = Math.max(0, m.fuel - MACHINE.grabFuel);
+  startGrab(m, ms);
+  return n;
+}
+/** Why the jaws can't let go now (null = they can): not while busy, with sand in them, over the bed's inside only when it has room, not over the rest of the machine, in reach and where sand can lie. */
+export function grabBlock(m, hf, targetDir, ms, wall = null) {
+  if (m.grabT > 0) return 'busy';
+  if (m.grabLoad <= EPS) return 'empty';
+  if (overBed(m, ms)) return m.bed >= ms.bedMax - EPS ? 'full' : null;
+  if (jawFloor(m, ms) > 0) return 'machine';
   if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach'; // the arm's reach is measured from the crane post
   if (!canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
   return null;
 }
 
-export function startGrab(m, ms) { m.grabT = ms.grabTime ?? MACHINE.grabTime; m.fuel = Math.max(0, m.fuel - MACHINE.grabFuel); }
+/** The grab's open / close animation starts (it takes the crane's grab time). */
+export function startGrab(m, ms) { m.grabT = ms.grabTime ?? MACHINE.grabTime; }
 
-/** The grab lets go: drop up to ms.grab from the bed at targetDir (all or nothing like hand throwing is decided by grabBlock). */
+/** The jaws let go: over the bed the sand goes back into it (up to what fits, the rest stays in the jaws), elsewhere it falls at targetDir (what can't land stays in the jaws). Returns `used`: the amount that left the jaws. */
 export function finishGrab(m, hf, targetDir, ms, wall = null) {
-  const { used } = throwSand(m, targetDir, hf, ms.grab, ms.dropRadius, wall, 'bed');
-  return { used };
+  if (overBed(m, ms)) {
+    const used = Math.max(0, Math.min(m.grabLoad, ms.bedMax - m.bed));
+    m.bed += used; m.grabLoad = Math.max(0, m.grabLoad - used); if (m.grabLoad < 1e-4) m.grabLoad = 0;
+    return { used, toBed: true };
+  }
+  const { used } = throwSand(m, targetDir, hf, m.grabLoad, ms.dropRadius, wall, 'grabLoad');
+  return { used, toBed: false };
 }
 
 const _d = new THREE.Vector3(), _h = new THREE.Vector3(), _e = new THREE.Vector3(), _th = new THREE.Vector3();
@@ -280,12 +351,12 @@ export function craneTarget(m, ms, out = new THREE.Vector3()) {
   return modelGround(m, ms.post.x - ext * Math.sin(yaw), ms.post.z - ext * Math.cos(yaw), out);
 }
 /** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative), Space raises the boom and Shift lowers it (input.jump / input.sprint): 4 m/s, 1.2 rad/s and 0.5 lift/s,
- *  all scaled by the crane speed (1 / grabTime); R / F (input.cableUp / cableDown) raise / lower the grab at 2 m/s the same way, and `input.wheel` notches (positive = up) move it 0.4 m each. Ignored while a grab runs. Clamps yaw to +-craneYawMax, the extension to [1.5, reach] the lift to 0..1 and the drop to 0..craneDropMax (also after the boom moved). Returns true if anything moved. */
+ *  all scaled by the crane speed (1 / grabTime); R / F (input.cableUp / cableDown) raise / lower the grab at 2 m/s the same way, and `input.wheel` notches (positive = up) move it 0.4 m each. Ignored while a grab runs. Wraps yaw round -PI..PI (no stop), clamps the extension to [extMinAt(yaw), reach] the lift to 0..1 and the drop to 0..craneDropMax (also after the boom moved). Returns true if anything moved. */
 export function steerCrane(m, input, dt, ms) {
   const c = m.crane, f = 1 / (ms.grabTime || MACHINE.grabTime);
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0)), ml = (input.jump ? 1 : 0) - (input.sprint ? 1 : 0);
   const y = c.yaw, e = c.ext, l = c.lift, dr = c.drop, md = (input.cableUp ? 1 : 0) - (input.cableDown ? 1 : 0);
-  if (m.grabT <= 0) { c.yaw = clampYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms); c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); c.drop = dr + md * MACHINE.craneDropSpeed * f * dt + (input.wheel || 0) * MACHINE.craneDropStep; }
+  if (m.grabT <= 0) { c.yaw = wrapYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms, c.yaw); c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); c.drop = dr + md * MACHINE.craneDropSpeed * f * dt + (input.wheel || 0) * MACHINE.craneDropStep; }
   clampCraneDrop(m, ms);
   return c.yaw !== y || c.ext !== e || c.lift !== l || c.drop !== dr;
 }

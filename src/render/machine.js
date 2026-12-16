@@ -15,12 +15,14 @@ const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
 const lerp = (a, b, t) => a + (b - a) * t;
 const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
-/** The crane grab's timeline for t in 0..1: closes over the bed (0..0.25), swings to the target (0.3..0.75), opens there (0.75..1). Pure. */
-export function grabPhase(t) {
+/** The jaws' open / close animation for t in 0..1 (pure). A pick (kind 1) closes them from half open to shut and the sand in them grows to full (load 1); a drop (kind -1) opens them wide (0..0.35), lets the sand go
+ *  (it shrinks away between 0.3 and 0.7) and closes them back to half open (0.65..1). `open` 0 = shut, 0.5 = resting, 1 = wide; `load` is the share of the load that is still in the jaws. */
+export function jawAnim(kind, t) {
   t = clamp01(t);
-  const open = t < 0.5 ? 1 - ease(t / 0.25) : ease((t - 0.75) / 0.25);
-  return { swing: ease((t - 0.3) / 0.45), open, toTarget: t >= 0.5 };
+  if (kind > 0) return { open: 0.5 * (1 - ease(t / 0.8)), load: ease(t / 0.8) };
+  return { open: t < 0.35 ? 0.5 + 0.5 * ease(t / 0.35) : 1 - 0.5 * ease((t - 0.65) / 0.35), load: 1 - ease((t - 0.3) / 0.4) };
 }
+const OPEN_REST = 0.5, OPEN_MAX_RAD = 0.6; // resting half open; fully open is 0.6 rad per jaw
 
 export { boomRise }; // (the boom's geometry is pure and lives in game/machine.js, which clamps the grab's cable with it)
 
@@ -61,7 +63,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
   const group = new THREE.Group(); group.visible = false; scene.add(group);
-  const heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
+  const loadGeo = new THREE.BoxGeometry(1, 1, 1), heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
   const radarScreen = createRadarScreen(); // one screen texture shared by the three cabs (only the look in view is ever drawn)
   const radarBody = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const radarRim = new THREE.MeshLambertMaterial({ color: '#1d2428', flatShading: true });
@@ -193,7 +195,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const jawGeoR = jawGeo.clone().scale(-1, 1, 1); // the right jaw's tooth points inward too
     const jawL = new THREE.Mesh(jawGeo, MAT), jawR = new THREE.Mesh(jawGeoR, MAT);
     jawL.position.set(-0.15 * s, -0.06 * s, 0); jawR.position.set(0.15 * s, -0.06 * s, 0); hook.add(jawL, jawR);
-    const load = new THREE.Mesh(heapGeo, heapMat); load.scale.set(0.22 * s, 0.2 * s, 0.14 * s); load.position.y = -0.28 * s; load.visible = false; hook.add(load);
+    const load = new THREE.Mesh(loadGeo, heapMat); load.visible = false; hook.add(load); // the sand held in the jaws: a box between them (its sides sunk 2 cm into the jaws, its foot into the teeth), scaled by the load
 
     // the side hose: a yaw group on the left side, a pitch group, a unit-long tube scaled to the length and a nozzle at its end
     const hyaw = new THREE.Group(); hyaw.position.set(ho.x, ho.y, ho.z); root.add(hyaw);
@@ -210,28 +212,31 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   let look = 0, tracks = false; looks[0].root.visible = true;
 
   // persistent animation state (no allocation in update)
-  let swing = 0, open = 0.15, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
+  let swing = 0, open = OPEN_REST, loadNow = 0, floorNow = 0, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
   const tgtLocal = new THREE.Vector3(), hoseLocal = new THREE.Vector3(), hoseWorldUp = new THREE.Vector3();
   let liftNow = MACHINE.craneLift, dropNow = MACHINE.craneDrop;
 
   function toLocal(w, out) { return out.copy(w).sub(group.position).applyQuaternion(_qInv); }
 
   function pose(L) {
-    // The tip: swings (in polar coordinates round the post) from over the bed to over the ring; at the ring it sits `boomRise(ext, lift)` above the turret, straight above the ring, so the boom's pitch comes
-    // from the lift and the cable just gets longer or shorter; the jaws hang just above the ground over the ring (or down into the bed at swing 0). The boom reaches the tip, its two bars telescoping.
+    // The tip: from over the bed (folded, while the tarp is on) to over the ring (polar coordinates round the post). At the ring it sits `boomRise(ext, lift)` above the turret, straight above the ring,
+    // so the boom's pitch comes from the lift and the cable just gets longer or shorter; the jaws hang `drop` above the ground over the ring, but never below what is under them (the sand, the bed's rim, the
+    // deck: `floorNow`, metres above the machine's ground). The boom reaches the tip, its two bars telescoping.
     const cr = LOOKS[look].crane, py = cr.py, cx = cr.x, cz = cr.z, s = L.s, bp = L.bedPt, arc = Math.sin(Math.PI * swing) * L.bump;
     const bdx = bp.x - cx, bdz = bp.z - cz, tdx = tgtLocal.x - cx, tdz = tgtLocal.z - cz;
     const ba = Math.atan2(bdx, bdz), ta = Math.atan2(tdx, tdz), bd = Math.hypot(bdx, bdz), td = Math.hypot(tdx, tdz);
     const yaw = ba + angDiff(ba, ta) * swing, d = lerp(bd, td, swing);
-    const rise = lerp(0.15 * s, boomRise(td, liftNow, s), swing) + arc; // (over the bed the boom is nearly level)
+    const rise = lerp(0.15 * s, boomRise(td, liftNow, s), swing) + arc; // (folded over the bed the boom is nearly level)
     const len = Math.max(L.minLen, Math.hypot(d, rise)), pitch = Math.atan2(rise, Math.max(d, 1e-3));
     L.yaw.rotation.y = yaw; L.boom.rotation.x = -pitch;
     L.outer.scale.z = len * 0.62; L.inner.scale.z = len + 0.05 * s; // (the inner bar reaches past the tip: the cable hangs from inside it)
     L.tip.position.z = len; L.tip.rotation.x = pitch;
-    const jawsY = lerp(bp.y, tgtLocal.y + MACHINE.craneRest + dropNow, swing) + arc + L.hang; // where the hook block hangs (model frame): the jaws' tips `dropNow` above their resting height over the ring / just above the heap
+    const jawsY = lerp(bp.y, Math.max(tgtLocal.y + MACHINE.craneRest + dropNow, floorNow), swing) + arc + L.hang; // where the hook block hangs (model frame)
     const cl = Math.max(MACHINE.craneCableMin * s, py + rise - jawsY); // (the cable never gets shorter than that, so the jaws never touch the tip)
     L.cable.scale.y = cl; L.hook.position.y = -cl;
-    const a = 0.95 * open; L.jawL.rotation.z = -a; L.jawR.rotation.z = a;
+    const a = OPEN_MAX_RAD * open; L.jawL.rotation.z = -a; L.jawR.rotation.z = a;
+    const ld = Math.max(0, loadNow); L.load.visible = ld > 0.01; // the load's box: between the jaws' inner faces (their gap is 0.21 s), its foot 2 cm into the teeth
+    if (L.load.visible) { const hgt = (0.06 + 0.2 * Math.min(1, ld)) * s; L.load.scale.set(0.25 * s, hgt, 0.3 * s); L.load.position.y = -0.47 * s + hgt / 2; }
   }
 
   const view = {
@@ -276,22 +281,25 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       // wheels / tracks (the shown gear's spinners)
       const v = typeof driving === 'number' ? driving : (driving ? 8 : 0);
       if (v) for (let i = 0; i < L.spinners.length; i++) L.spinners[i].m.rotation.x += v * dt / L.spinners[i].r;
-      // crane: idle, the arm hangs over the ring (crane.at, or crane.yaw / ext) unless the tarp is on (then it stays folded over the bed); a grab dips to the bed, swings back over the target and opens
+      // crane: the arm hangs over the ring (crane.at, or crane.yaw / ext) unless the tarp is on (then it stays folded over the bed); the jaws are open when empty, shut with sand in them when loaded;
+      // a grab {t 0..1, kind 1 pick / -1 drop, frac} plays the jaws' closing / opening and the load growing / going
       const ringed = !!crane && !tarp.shown();
+      let loadWant = 0;
       if (ringed) {
         if (Number.isFinite(crane.lift)) liftNow = clamp01(crane.lift);
         if (Number.isFinite(crane.drop)) dropNow = Math.max(0, crane.drop);
+        floorNow = Number.isFinite(crane.floor) ? Math.max(0, crane.floor) : 0;
+        loadWant = Number.isFinite(crane.load) ? clamp01(crane.load) : 0;
         if (crane.at) toLocal(crane.at, tgtLocal);
         else { const po = LOOKS[look].crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
       }
-      if (grab) {
-        const ph = grabPhase(grab.t); open = ph.open;
-        toLocal(grab.to, tgtLocal);
-        swing = ph.swing + (ringed ? (1 - ph.swing) * (1 - ease(grab.t / 0.3)) * (grab.t < 0.3 ? 1 : 0) : 0); // from hanging over the ring down to the bed (grabPhase starts over the bed)
-        L.load.visible = f > 0 && open < 0.6;
+      if (grab && ringed) {
+        const an = jawAnim(grab.kind, grab.t); open = an.open; loadNow = (grab.frac || 0) * an.load;
+        swing += Math.max(-dt * 1.4, Math.min(dt * 1.4, 1 - swing));
       } else {
         const want = ringed ? 1 : 0;
-        swing += Math.max(-dt * 1.4, Math.min(dt * 1.4, want - swing)); open += (0.15 - open) * Math.min(1, dt * 6); L.load.visible = false;
+        swing += Math.max(-dt * 1.4, Math.min(dt * 1.4, want - swing));
+        open += ((loadWant > 0 ? 0 : OPEN_REST) - open) * Math.min(1, dt * 8); loadNow = loadWant;
       }
       pose(L);
       // hose
@@ -323,8 +331,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
-      group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
+      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); loadGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo && o.geometry !== loadGeo) o.geometry.dispose(); });
     },
   };
   view.setLook(0, false);

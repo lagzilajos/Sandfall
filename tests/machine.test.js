@@ -1,6 +1,6 @@
 import { test, expect, describe, it } from 'vitest';
 import * as THREE from 'three';
-import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab } from '../src/game/machine.js';
+import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, jawTip, overBed, wrapYaw, extMinAt, craneLocal, bedSurface, jawFloorAt } from '../src/game/machine.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { dirFromPole } from '../src/world/landmarks.js';
 import { MACHINE, PLANET_RADIUS as R } from '../src/config.js';
@@ -42,36 +42,34 @@ test('burn never goes below 0', () => {
 });
 
 const land = () => { const hf = new Heightfield(); const dir = dirFromPole(40, 1); expect(hf.groundHeight(dir)).toBeGreaterThan(0); return { hf, dir }; };
-test('grabBlock reasons', () => {
+test('grabBlock reasons (the jaws let go): busy, nothing in them, then the ground rules', () => {
   const { hf, dir } = land();
-  const m = mk({ pos: dir.clone() });
+  const m = mk({ pos: dir.clone(), grabLoad: 0 });
   expect(grabBlock(m, hf, dir, ms)).toBe('empty');
-  m.bed = 50; m.fuel = 0.05;
-  expect(grabBlock(m, hf, dir, ms)).toBe('nofuel');
-  m.fuel = 5;
+  m.grabLoad = 15;
   expect(grabBlock(m, hf, dir, ms)).toBeNull();
   m.grabT = 0.5; expect(grabBlock(m, hf, dir, ms)).toBe('busy');
 });
 test('grabBlock reach: target 7 m away with reach 6', () => {
   const { hf, dir } = land();
-  const m = mk({ pos: dir.clone(), bed: 50 });
+  const m = mk({ pos: dir.clone(), grabLoad: 10 });
   const far = new THREE.Vector3().copy(dir).applyAxisAngle(new THREE.Vector3(0, 0, 1), 7 / R);
   expect(grabBlock(m, hf, far, ms)).toBe('reach');
 });
 test('grabBlock build: deep water refuses', () => {
   const hf = new Heightfield();
   const sea = dirFromPole(500, 1);
-  const m = mk({ pos: sea.clone(), bed: 50 });
+  const m = mk({ pos: sea.clone(), grabLoad: 10 });
   expect(grabBlock(m, hf, sea, { ...ms, reach: 10 })).toBe('build');
 });
-test('startGrab takes fuel; finishGrab drops min(grab, bed)', () => {
+test('startGrab only runs the jaws\' animation; finishGrab drops the load (all of it, up to what can land)', () => {
   const hf = new Heightfield(), dir = dirFromPole(100, 1); // shallow water: lots of room for sand
-  const m = mk({ pos: dir.clone(), bed: 50, fuel: 5 });
+  const m = mk({ pos: dir.clone(), bed: 50, grabLoad: 20, fuel: 5 });
   startGrab(m, ms);
-  expect(m.fuel).toBeCloseTo(5 - MACHINE.grabFuel); expect(m.grabT).toBe(MACHINE.grabTime);
-  expect(finishGrab(m, hf, dir, ms).used).toBeCloseTo(20);
-  expect(m.bed).toBeCloseTo(30);
-  m.bed = 8; expect(finishGrab(m, hf, dirFromPole(100, 2), ms).used).toBeCloseTo(8); expect(m.bed).toBe(0);
+  expect(m.fuel).toBe(5); expect(m.grabT).toBe(MACHINE.grabTime);
+  expect(finishGrab(m, hf, dir, ms).used).toBeCloseTo(20); // the drop amount is the jaws' load, not the bed
+  expect(m.grabLoad).toBe(0); expect(m.bed).toBe(50);
+  m.grabLoad = 8; expect(finishGrab(m, hf, dirFromPole(100, 2), ms).used).toBeCloseTo(8); expect(m.grabLoad).toBe(0);
 });
 
 test('save: invalid is unplaced', () => {
@@ -178,9 +176,9 @@ test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane s
   steerCrane(m, { moveX: -1 }, 0.5, ms); expect(m.crane.yaw).toBeCloseTo(0.6); // A swings left (positive yaw)
   steerCrane(m, { moveX: 1 }, 1, ms); expect(m.crane.yaw).toBeCloseTo(0.6 - 1.2); // D swings right
   for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: 1, moveX: 1 }, 0.1, ms);
-  expect(m.crane.ext).toBe(ms.reach); expect(m.crane.yaw).toBeCloseTo(-1.6);
-  for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: -1, moveX: -1 }, 0.1, ms);
-  expect(m.crane.ext).toBe(ms.extMin); expect(m.crane.yaw).toBeCloseTo(1.6);
+  expect(m.crane.ext).toBe(ms.reach); expect(Math.abs(m.crane.yaw)).toBeLessThanOrEqual(Math.PI); // (the swing just goes round, wrapped)
+  m.crane.yaw = 0; for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: -1 }, 0.1, ms);
+  expect(m.crane.ext).toBeCloseTo(ms.extMin, 9); // straight back the arm's shortest is the look's extMin
   // faster crane: 1 / 0.5 s = x2
   const fast = msFor({ mspeed: 2 }), m2 = newMachine();
   expect(fast.grabTime).toBe(0.5);
@@ -210,7 +208,7 @@ test('craneTarget: ext metres from the post straight back, turned by yaw (A = to
 });
 test('crane: the reach is measured from the post, so the arm at full extension is never "out of reach"; far targets still are', () => {
   const ms = msFor(), m = parkedAt(), flat = { groundHeight: () => 0, walkable: () => true }, t = new THREE.Vector3();
-  m.bed = 100; m.fuel = 10; m.crane.ext = ms.reach; m.crane.yaw = 0.7;
+  m.bed = 100; m.fuel = 10; m.grabLoad = 10; m.crane.ext = ms.reach; m.crane.yaw = 0.7;
   craneTarget(m, ms, t);
   expect(grabBlock(m, flat, t, ms)).toBe(null);
   expect(grabBlock(m, flat, modelGround(m, 0, -ms.reach - 3), ms)).toBe('reach');
@@ -221,12 +219,12 @@ test('crane: saved and loaded, clamped on load, default for old saves', () => {
   expect(back.crane).toEqual({ yaw: -1.1, ext: 4.5, lift: 0.3, drop: 2 });
   m.crane.lift = 0.85; expect(machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms).crane.lift).toBeCloseTo(0.85);
   const wild = machineToSave(m); wild.crane = { yaw: 9, ext: 99 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 1.6, ext: ms.reach, lift: 0.3, drop: 2 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 9 - 2 * Math.PI, ext: ms.reach, lift: 0.3, drop: 2 }); // (the angle wraps round)
   wild.crane = { yaw: 0, ext: 3, lift: 7 }; expect(machineFromSave(wild, ms).crane.lift).toBe(1);
   wild.crane = { yaw: 0, ext: 3, lift: -2 }; expect(machineFromSave(wild, ms).crane.lift).toBe(0);
   wild.crane = { yaw: 0, ext: 3, lift: 'x' }; expect(machineFromSave(wild, ms).crane.lift).toBe(0.3);
   wild.crane = { yaw: -9, ext: -1 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -1.6, ext: ms.extMin, lift: 0.3, drop: 2 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -9 + 2 * Math.PI, ext: extMinAt(-9 + 2 * Math.PI, ms), lift: 0.3, drop: 2 });
   wild.crane = { yaw: 'x', ext: NaN };
   expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
   delete wild.crane;
@@ -373,7 +371,7 @@ describe('the grab on its cable (crane.drop)', () => {
     const high = m.crane.drop; expect(high).toBe(craneDropMax(m, ms));
     steerCrane(m, { jump: false, sprint: true }, 1, ms); // boom down (lift 0.5 less)
     expect(m.crane.lift).toBeCloseTo(0.5); expect(m.crane.drop).toBeLessThan(high); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
-    steerCrane(m, { moveZ: -1 }, 5, ms); expect(m.crane.ext).toBe(ms.extMin);
+    steerCrane(m, { moveZ: -1 }, 5, ms); expect(m.crane.ext).toBeCloseTo(ms.extMin, 9);
     expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms)); expect(m.crane.drop).toBeGreaterThanOrEqual(0);
     m.crane.drop = 99; expect(clampCraneDrop(m, ms)).toBe(true); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
     expect(clampCraneDrop(m, ms)).toBe(false);
@@ -396,5 +394,120 @@ describe('the grab on its cable (crane.drop)', () => {
     wild.crane = { yaw: 0, ext: 3, lift: 0.3 }; expect(machineFromSave(wild, ms).crane.drop).toBe(2); // an older save
     delete wild.crane; expect(machineFromSave(wild, ms).crane.drop).toBe(2);
     wild.crane = { yaw: 0, ext: 18, lift: 0, drop: 5 }; const back = machineFromSave(wild, ms); expect(back.crane.drop).toBeCloseTo(craneDropMax(back, ms)); // clamped against the loaded boom
+  });
+});
+
+describe('the hand-operated grab: the arm swings round, picks sand out of the bed and lets it go', () => {
+  const lk = (look) => ({ ...msFor({ mbed: 3, mgrab: 3, mtank: 3, mreach: 2 }), ...MACHINE.looks[look], look });
+  const flat = { groundHeight: () => 0, walkable: () => true };
+  const over = (m, ms, x = 0.1, z = -0.6) => { // aim the arm so the ring lies over the bed's model position (x, z)
+    const p = ms.post, dx = p.x - x, dz = p.z - z; m.crane.ext = Math.hypot(dx, dz); m.crane.yaw = Math.atan2(dx, dz); return m;
+  };
+  const ready = (look = 0) => { const ms = lk(look), m = parkedAt(); m.bed = 100; m.fuel = 10; return { ms, m }; };
+  it('yaw wraps round -PI..PI with no stop; the arm can point straight forward over the bed', () => {
+    expect(wrapYaw(0)).toBe(0); expect(wrapYaw(Math.PI * 2)).toBeCloseTo(0, 12); expect(wrapYaw(3.5)).toBeCloseTo(3.5 - 2 * Math.PI, 12); expect(wrapYaw(-3.5)).toBeCloseTo(-3.5 + 2 * Math.PI, 12);
+    const ms = lk(0), m = newMachine();
+    for (let i = 0; i < 200; i++) { steerCrane(m, { moveX: -1 }, 0.05, ms); expect(Math.abs(m.crane.yaw)).toBeLessThanOrEqual(Math.PI + 1e-9); }
+    m.crane.yaw = 0; steerCrane(m, { moveX: -1 }, 1.4 * Math.PI / 1.2 * 1.0, ms); // A for 1.4 PI / rate seconds: through the front and out the other side
+    expect(m.crane.yaw).toBeCloseTo(1.4 * Math.PI - 2 * Math.PI, 6);
+  });
+  it('the shortest arm follows the swing: the look\'s extMin straight back, shorter towards the bed, never below the turret\'s clearance', () => {
+    for (let look = 0; look < 3; look++) {
+      const ms = lk(look), l = MACHINE.looks[look];
+      expect(extMinAt(0, ms)).toBeCloseTo(l.extMin, 9);
+      expect(extMinAt(Math.PI, ms)).toBeLessThan(l.extMin - 0.5); expect(extMinAt(Math.PI, ms)).toBeGreaterThanOrEqual(MACHINE.craneExtMin * l.craneS - 1e-9);
+      for (let y = -Math.PI; y <= Math.PI; y += 0.1) expect(extMinAt(y, ms)).toBeLessThanOrEqual(l.extMin + 1e-9);
+    }
+    const m = newMachine(), ms = lk(0); m.crane.ext = 0.7; m.crane.yaw = Math.PI;
+    steerCrane(m, { moveX: 1 }, 0.5, ms); expect(m.crane.ext).toBeGreaterThan(0.7); // swung round towards the seat the arm has to come out
+    expect(m.crane.ext).toBeGreaterThanOrEqual(extMinAt(m.crane.yaw, ms) - 1e-9);
+  });
+  it('craneLocal and overBed: the ring is over the bed only inside its walls (pulled in by the jaws)', () => {
+    for (let look = 0; look < 3; look++) {
+      const ms = lk(look), b = MACHINE.looks[look].body, m = newMachine(), mid = (b.bed[0] + b.bed[1]) / 2;
+      over(m, ms, 0, mid); const p = craneLocal(m, ms); expect(p.x).toBeCloseTo(0, 9); expect(p.z).toBeCloseTo(mid, 9); expect(overBed(m, ms)).toBe(true);
+      over(m, ms, b.hw + 0.5, mid); expect(overBed(m, ms)).toBe(false); // beside the machine
+      over(m, ms, 0, b.bed[0] + 0.02); expect(overBed(m, ms)).toBe(false); // over the rear wall
+      over(m, ms, 0, b.bed[1] - 0.02); expect(overBed(m, ms)).toBe(false); // over the front wall
+      over(m, ms, b.hw - 0.05 - b.tk - 0.05, mid); expect(overBed(m, ms)).toBe(false); // too close to a side wall for the open jaws
+      m.crane.yaw = 0; m.crane.ext = 3; expect(overBed(m, ms)).toBe(false); // straight back
+    }
+  });
+  it('the sand surface: the floor with an empty bed, the heap higher towards its middle, never above the full heap', () => {
+    const l = MACHINE.looks[0], b = l.body, mid = (b.bed[0] + b.bed[1]) / 2, floor = b.deck + 0.12 * b.k;
+    expect(bedSurface(l, 0, 0, mid)).toBeCloseTo(floor, 9);
+    expect(bedSurface(l, 1, 0, mid)).toBeCloseTo(b.deck + 0.1 * b.k + b.bed[2] + 0.65 * b.k, 9);
+    expect(bedSurface(l, 0.5, 0, mid)).toBeGreaterThan(bedSurface(l, 0.5, 0.3, mid + 0.3)); expect(bedSurface(l, 0.5, 0.3, mid + 0.3)).toBeGreaterThanOrEqual(floor);
+    expect(bedSurface(l, 0.2, 0, mid)).toBeLessThan(bedSurface(l, 0.8, 0, mid));
+  });
+  it('the jaws\' floor: sand over the bed, the rim over its walls, the deck / cab / wheels over the rest of the machine, 0 beside it', () => {
+    for (let look = 0; look < 3; look++) {
+      const l = MACHINE.looks[look], b = l.body, mid = (b.bed[0] + b.bed[1]) / 2;
+      expect(jawFloorAt(l, 0.5, 0, mid)).toBeCloseTo(bedSurface(l, 0.5, 0, mid), 9);
+      expect(jawFloorAt(l, 0.5, 0, b.bed[0])).toBeGreaterThan(b.deck + b.bed[2]); // over the wall: higher than the wall's top
+      expect(jawFloorAt(l, 0.5, 0, (b.cab[0] + b.cab[1]) / 2)).toBeGreaterThan(b.cab[3]); // over the cab roof
+      expect(jawFloorAt(l, 0.5, b.hw + 0.4, 0)).toBeGreaterThan(b.deck); // over a wheel
+      expect(jawFloorAt(l, 0.5, 0, b.tail + 0.3)).toBeGreaterThan(b.deck); // over the rear deck
+      expect(jawFloorAt(l, 0.5, b.gear[0] + 1.5, 0)).toBe(0); expect(jawFloorAt(l, 0.5, 0, b.tail - 1)).toBe(0); expect(jawFloorAt(l, 0.5, 0, b.hl + 1)).toBe(0);
+    }
+  });
+  it('pick: needs the ring over the bed, sand in it, the jaws down at the sand and some fuel', () => {
+    const { m, ms } = ready();
+    expect(pickBlock(m, ms)).toBe('away'); // the default arm is straight back, off the machine
+    over(m, ms); m.crane.drop = 0;
+    expect(jawTip(m, ms)).toBeCloseTo(jawFloor(m, ms), 9); // lowered: the jaws stop at the sand
+    expect(pickBlock(m, ms)).toBeNull();
+    m.crane.drop = jawFloor(m, ms) - MACHINE.craneRest + MACHINE.pickTol - 0.02; expect(pickBlock(m, ms)).toBeNull(); // a little high, within the tolerance (the drop is metres above the resting height)
+    m.crane.drop = jawFloor(m, ms) - MACHINE.craneRest + MACHINE.pickTol + 0.1; expect(pickBlock(m, ms)).toBe('high');
+    m.crane.drop = 0; m.bed = 0; expect(pickBlock(m, ms)).toBe('empty');
+    m.bed = 100; m.fuel = 0; expect(pickBlock(m, ms)).toBe('nofuel');
+    m.fuel = 5; m.grabLoad = 3; expect(pickBlock(m, ms)).toBe('loaded');
+    m.grabLoad = 0; m.grabT = 0.3; expect(pickBlock(m, ms)).toBe('busy');
+    m.grabT = 0; over(m, ms, 3, -0.6); expect(pickBlock(m, ms)).toBe('away');
+  });
+  it('over the bed the jaws never go below the sand, even with the cable all the way down', () => {
+    for (let look = 0; look < 3; look++) {
+      const { m, ms } = ready(look), b = MACHINE.looks[look].body; over(m, ms, 0, (b.bed[0] + b.bed[1]) / 2); m.crane.drop = 0;
+      expect(jawTip(m, ms)).toBeGreaterThanOrEqual(b.deck + 0.12 * b.k); expect(jawTip(m, ms)).toBeGreaterThan(MACHINE.craneRest + 0.5);
+      m.bed = 0; expect(jawTip(m, ms)).toBeGreaterThanOrEqual(b.deck + 0.12 * b.k); // an empty bed: the floor
+    }
+  });
+  it('pick amount: min(grab, bed) leaves the bed into the jaws, a little fuel burns and the animation runs', () => {
+    const { m, ms } = ready(); over(m, ms); m.crane.drop = 0;
+    expect(pickSand(m, ms)).toBe(ms.grab); expect(m.grabLoad).toBe(ms.grab); expect(m.bed).toBeCloseTo(100 - ms.grab);
+    expect(m.fuel).toBeCloseTo(10 - MACHINE.grabFuel); expect(m.grabT).toBe(ms.grabTime);
+    const n = parkedAt(); n.bed = 8; n.fuel = 5; over(n, ms); n.crane.drop = 0;
+    expect(pickSand(n, ms)).toBe(8); expect(n.grabLoad).toBe(8); expect(n.bed).toBe(0);
+  });
+  it('drop: the jaws\' amount lands at the ring (not from the bed); refused over the machine, with nothing in the jaws, out of reach or in deep water', () => {
+    const { m, ms } = ready(); m.grabLoad = 12; m.crane.yaw = 0; m.crane.ext = 4;
+    const t = craneTarget(m, ms, new THREE.Vector3());
+    expect(grabBlock(m, flat, t, ms)).toBeNull();
+    const hf = new Heightfield(), sea = dirFromPole(100, 1), mm = parkedAt(); mm.pos.copy(sea); mm.grabLoad = 12; mm.bed = 70;
+    expect(finishGrab(mm, hf, sea, ms)).toMatchObject({ used: expect.closeTo(12, 5), toBed: false }); expect(mm.grabLoad).toBe(0); expect(mm.bed).toBe(70);
+    m.crane.yaw = 0; m.crane.ext = 4; m.grabLoad = 0; expect(grabBlock(m, flat, t, ms)).toBe('empty');
+    m.grabLoad = 5; over(m, ms, ms.body.hw + 0.4, 0); expect(grabBlock(m, flat, t, ms)).toBe('machine'); // over a wheel
+    m.crane.yaw = 0; m.crane.ext = ms.reach; expect(grabBlock(m, flat, modelGround(m, 0, -ms.reach - 9), ms)).toBe('reach');
+  });
+  it('drop back into the bed: over it the load goes into the bed up to bedMax, the rest stays in the jaws; a full bed refuses', () => {
+    const { m, ms } = ready(); over(m, ms); m.grabLoad = 20; m.bed = 100;
+    expect(grabBlock(m, flat, craneTarget(m, ms, new THREE.Vector3()), ms)).toBeNull();
+    expect(finishGrab(m, flat, craneTarget(m, ms, new THREE.Vector3()), ms)).toMatchObject({ used: 20, toBed: true }); expect(m.bed).toBe(120); expect(m.grabLoad).toBe(0);
+    m.bed = ms.bedMax - 5; m.grabLoad = 20; finishGrab(m, flat, craneTarget(m, ms, new THREE.Vector3()), ms);
+    expect(m.bed).toBe(ms.bedMax); expect(m.grabLoad).toBeCloseTo(15);
+    expect(grabBlock(m, flat, craneTarget(m, ms, new THREE.Vector3()), ms)).toBe('full');
+  });
+  it('save and load: grabLoad is kept, clamped to the grab size, 0 for old saves and junk', () => {
+    const ms = lk(0), m = parkedAt(); m.grabLoad = 13;
+    expect(machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms).grabLoad).toBe(13);
+    const d = machineToSave(m);
+    d.grabLoad = 9999; expect(machineFromSave(d, ms).grabLoad).toBe(ms.grab);
+    d.grabLoad = -5; expect(machineFromSave(d, ms).grabLoad).toBe(0);
+    d.grabLoad = 'x'; expect(machineFromSave(d, ms).grabLoad).toBe(0);
+    delete d.grabLoad; expect(machineFromSave(d, ms).grabLoad).toBe(0);
+    expect(newMachine().grabLoad).toBe(0);
+  });
+  it('the load stays in the jaws when the machine is parked again', () => {
+    const m = parkedAt(); m.grabLoad = 7; parkMachine(m, m.pos, m.heading, 100); expect(m.grabLoad).toBe(7);
   });
 });

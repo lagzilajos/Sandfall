@@ -38,7 +38,7 @@ import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
-import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -185,10 +185,12 @@ const _exit = new THREE.Vector3(), _mDoor = new THREE.Vector3(), _savePos = new 
 const _noDrive = { moved: false, reason: undefined }, _cabHud = { surv: null, hintText: '', swimming: false, money: 0, showMoney: false }; // reused every frame in the cab
 let cabNote = '', cabNoteT = 0; // a short message that stays for a moment ("Can't get out here")
 const _mvArgs = { bedFill: 0, grab: null, hose: null, driving: 0, crane: null }, _barArgs = { bed: 0, bedMax: 1, grab: 0, fuel: 0, fuelMax: 1 };
-const _hose = { at: new THREE.Vector3(), kind: 'sand' }, _grab = { t: 0, from: new THREE.Vector3(), to: new THREE.Vector3() }; // reused every frame (machineView.update)
-const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = new THREE.Vector3(), _seatSpot = new THREE.Vector3(), _craneArg = { yaw: 0, ext: 3, lift: 0.3, drop: 2, at: new THREE.Vector3() }; // _craneArg: the arm's state for the model (at = the ground point under the grab)
+const _hose = { at: new THREE.Vector3(), kind: 'sand' }, _grab = { t: 0, kind: 1, frac: 0, to: new THREE.Vector3() }; // reused every frame (machineView.update)
+const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = new THREE.Vector3(), _seatSpot = new THREE.Vector3(), _craneArg = { yaw: 0, ext: 3, lift: 0.3, drop: 2, floor: 0, load: 0, at: new THREE.Vector3() }; // _craneArg: the arm's state for the model (at = the ground point under the grab)
+const smooth01 = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+const _lean = new THREE.Vector3(); // the seat's sideways lean (left of the machine)
 const _eHold = { t: 0, wait: false }; // E in a suck range: a tap gets out, a hold sucks (game/machine.js tapHold)
-let wasSucking = false, sucking = false, suckRefused = false, grabbing = false, grabFall = false; const _fallFrom = new THREE.Vector3(); // sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
+let wasSucking = false, sucking = false, suckRefused = false, grabKind = 0, grabFall = false; const _fallFrom = new THREE.Vector3(); // grabKind: the grab's animation (1 = pick, -1 = drop, 0 = none); sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
 const MACHINE_POUR_RANGE = 3; // metres from the machine's edge where F pours the jerrycan into its tank
 /** Keep the machine's picture, look and solid circle in step with its state (the circle is off while you drive it). */
 function syncMachine() {
@@ -224,31 +226,40 @@ function leaveCab(force = false) {
   syncMachine(); // the circle is solid again
   return true;
 }
-/** One frame in the crane seat: look around from the seat, W / S / A / D / Space / Shift move the arm, R / F or the wheel raise and lower the grab, the ring shows where the grab hangs, a click drops the sand there, E gets out. */
+/** One frame in the crane seat: look around from the seat (all the way round), W / S / A / D / Space / Shift move the arm, R / F or the wheel raise and lower the grab, the ring shows where the grab hangs; a click
+ *  with empty jaws picks the sand up from the bed (ring over the bed's sand, jaws down at it), a click with a load lets it go (into the bed over it, else onto the ground at the ring); E gets out. */
 function seatFrame(inp, dt, ms) {
-  cabYaw = Math.max(-2.4, Math.min(2.4, cabYaw + (inp.lookDX || 0))); cabPitch = Math.max(-1.2, Math.min(1.2, cabPitch - (inp.lookDY || 0)));
+  cabYaw = wrapYaw(cabYaw + (inp.lookDX || 0)); cabPitch = Math.max(-1.2, Math.min(1.2, cabPitch - (inp.lookDY || 0)));
   if (inp.interact && leaveCab()) { save(); return; } // (the arm's new spot goes into the save)
   steerCrane(machine, inp, dt, ms); // (nothing moves while a grab runs; the grab's hang is clamped to what the boom's tip allows)
   sucking = false; _mvArgs.driving = 0; _mvArgs.hose = null; cabHint = '';
   syncMachine();
   putPlayerAt(machine.pos); player.pitch = cabPitch; player.lastSafe.copy(player.pos);
   machineView.seatWorld(_cabPos);
+  { const lean = Math.sign(cabYaw) * 0.35 * ms.craneS * smooth01((Math.abs(cabYaw) - 1.3) / 0.9); // looking forward over the bed you lean out to the side you look to, round the column
+    if (lean) _cabPos.addScaledVector(_lean.crossVectors(machine.pos, machine.heading), lean); }
   _cabFwd.copy(machine.heading).negate().applyAxisAngle(machine.pos, -cabYaw); player.forward.copy(_cabFwd); // (the operator faces backwards: yaw 0 looks along the boom)
   _cabRight.crossVectors(_cabFwd, machine.pos).normalize();
   _cabM.makeBasis(_cabRight, machine.pos, _cabFwd.negate());
   camera.quaternion.setFromRotationMatrix(_cabM).multiply(_cabQ.setFromAxisAngle(_AXIS_X, cabPitch));
   camera.position.copy(_cabPos);
-  // the ring on the ground under the grab: red where the sand can't go (sea, out of reach), or when the bed is empty / the tank dry; click drops a grab-load there
+  // the ring under the grab: empty jaws: yellow over the bed when a click would pick, red otherwise; with a load: white where it can go (into the bed, or on the ground), red where it can't
   craneTarget(machine, ms, _aimCap);
-  const why = grabBlock(machine, heightfield, _aimCap, ms, heightfield.wall);
+  const loaded = machine.grabLoad > 0, over = overBed(machine, ms), floor = jawFloor(machine, ms);
+  const why = loaded ? grabBlock(machine, heightfield, _aimCap, ms, heightfield.wall) : pickBlock(machine, ms);
   marker.visible = true;
-  marker.scale.setScalar(ms.dropRadius / THROW_RADIUS);
-  marker.material.color.set(why === 'build' || why === 'reach' || why === 'empty' || why === 'nofuel' ? '#ff5a4a' : '#fff3c4');
-  marker.position.copy(_aimCap).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_aimCap)) + 0.08);
+  marker.scale.setScalar((loaded && !over ? ms.dropRadius : 0.5 * ms.craneS) / THROW_RADIUS); // (over the bed, or with empty jaws, the ring is just the jaws' size)
+  marker.material.color.set(why === 'busy' || why === null ? (loaded ? '#fff3c4' : '#ffd23a') : '#ff5a4a');
+  marker.position.copy(_aimCap).multiplyScalar(PLANET_RADIUS + (floor > 0 ? heightfield.groundHeight(machine.pos) + floor : Math.max(0, heightfield.groundHeight(_aimCap))) + 0.08);
   marker.quaternion.setFromUnitVectors(_Y, _aimCap);
   if (inp.throw) {
-    if (why === null) { _grabTarget.copy(_aimCap); startGrab(machine, ms); grabbing = true; _grab.from.copy(machine.pos); }
-    else if (why !== 'busy') { machineBar.shake(); cabHint = why === 'nofuel' ? 'No fuel' : why === 'empty' ? 'Bed empty' : why === 'build' || why === 'reach' ? "Can't drop there" : ''; }
+    if (why === null) {
+      if (loaded) { _grabTarget.copy(_aimCap); startGrab(machine, ms); grabKind = -1; _grab.frac = machine.grabLoad / ms.grab; }
+      else { _grab.frac = pickSand(machine, ms) / ms.grab; grabKind = 1; save(); }
+    } else if (why !== 'busy') {
+      machineBar.shake();
+      cabNote = why === 'nofuel' ? 'No fuel' : why === 'empty' ? (loaded ? 'Nothing in the grab' : 'Bed empty') : why === 'high' ? 'Lower the grab into the sand' : why === 'away' ? 'Swing over the bed' : why === 'loaded' ? 'Grab is full' : why === 'full' ? 'Bed full' : why === 'machine' ? 'Not on the machine' : "Can't drop there"; cabNoteT = 1.4;
+    }
   }
   cabTail(dt, ms);
 }
@@ -301,10 +312,10 @@ function cabTail(dt, ms) {
   cabCtxT -= dt; // thirst keeps ticking: the survival context (it allocates) is looked up a few times a second
   if (cabCtxT <= 0 || !cabCtx) { cabCtx = survivalContext(player.pos, heightfield); cabCtx.swimming = false; cabCtx.inWater = null; cabCtxT = 0.25; }
   tickSurvival(surv, cabCtx, dt);
-  _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax;
+  _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.load = machine.grabLoad; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax;
   machineBar.update(_barArgs);
   if (cabNoteT > 0) cabNoteT -= dt;
-  _cabHud.surv = surv; _cabHud.hintText = cabHint || (cabNoteT > 0 ? cabNote : seated ? 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F cable · click drop' : 'E — get out'); _cabHud.money = wallet.money; _cabHud.showMoney = evap.used;
+  _cabHud.surv = surv; _cabHud.hintText = cabHint || (cabNoteT > 0 ? cabNote : seated ? 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F cable · click grab/drop' : 'E — get out'); _cabHud.money = wallet.money; _cabHud.showMoney = evap.used;
   hud.update(_cabHud);
 }
 const shelf = createShelf(hutView.group); // the trophy shelf stands inside the hut (§7.22)
@@ -399,7 +410,7 @@ const save = () => {
 };
 function applyLoaded(l) {
   if (inCab) leaveCab(true); // every load starts on foot
-  grabbing = false; grabFall = false; // (a grab in progress belongs to the machine that was replaced)
+  grabKind = 0; grabFall = false; // (a grab in progress belongs to the machine that was replaced)
   player.pos.copy(l.player.pos); player.forward.copy(l.player.forward); player.pitch = l.player.pitch;
   player.lastSafe.copy(l.player.lastSafe); player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0; // never load into the water
   Object.assign(sand, l.sand); Object.assign(surv, l.surv); Object.assign(upgrades, l.upgrades);
@@ -901,14 +912,19 @@ function frame(now) {
   hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });
   if (machine.placed) { // the machine's picture: its pose is already set in the cab; the bed heap shows the load
     if (!inCab) { syncMachine(); _mvArgs.driving = 0; _mvArgs.hose = null; }
-    if (machine.grabT > 0) { // the crane swings; at the end the grab lets go at the spot you clicked
+    if (machine.grabT > 0) { // the jaws close (pick) or open (drop); at the end of a drop the sand has landed at the spot you clicked
       machine.grabT = Math.max(0, machine.grabT - dt);
-      _grab.t = 1 - machine.grabT / (stats.machine.grabTime || MACHINE.grabTime); _grab.to.copy(_grabTarget).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_grabTarget))); _grab.from.copy(machine.pos); // (to = the ring's ground point in world coordinates)
-      if (grabbing && !grabFall && _grab.t >= 0.78) { grabFall = true; machineView.jawsWorld(_fallFrom); if (machine.bed > 0) throwFx.fall(_fallFrom, _grab.to); } // the jaws open: the sand falls from where they hang to the ground at the ring
-      if (machine.grabT <= 0) { finishGrab(machine, heightfield, _grabTarget, stats.machine, heightfield.wall); grabbing = false; grabFall = false; save(); }
+      const ms = stats.machine; _grab.t = 1 - machine.grabT / (ms.grabTime || MACHINE.grabTime); _grab.kind = grabKind;
+      if (grabKind < 0 && !grabFall && _grab.t >= 0.35) { // the jaws are open: the sand falls from where they hang to the ring (over the bed: onto the sand)
+        grabFall = true; machineView.jawsWorld(_fallFrom);
+        if (overBed(machine, ms)) _grab.to.copy(_grabTarget).multiplyScalar(PLANET_RADIUS + heightfield.groundHeight(machine.pos) + jawFloor(machine, ms));
+        else _grab.to.copy(_grabTarget).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_grabTarget)));
+        if (machine.grabLoad > 0) throwFx.fall(_fallFrom, _grab.to);
+      }
+      if (machine.grabT <= 0) { if (grabKind < 0 && finishGrab(machine, heightfield, _grabTarget, ms, heightfield.wall).used <= 0 && machine.grabLoad > 0) { cabNote = 'No room for sand there'; cabNoteT = 1.6; machineBar.shake(); } grabKind = 0; grabFall = false; save(); }
     }
-    _mvArgs.grab = machine.grabT > 0 ? _grab : null;
-    { const ms = stats.machine; clampCraneDrop(machine, ms); _craneArg.yaw = machine.crane.yaw; _craneArg.ext = machine.crane.ext; _craneArg.lift = machine.crane.lift; _craneArg.drop = machine.crane.drop; craneTarget(machine, ms, _craneArg.at); _craneArg.at.multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_craneArg.at))); _mvArgs.crane = _craneArg; } // the boom follows the arm's state (the jaws hang over the ring)
+    _mvArgs.grab = machine.grabT > 0 && grabKind !== 0 ? _grab : null;
+    { const ms = stats.machine; clampCraneDrop(machine, ms); _craneArg.yaw = machine.crane.yaw; _craneArg.ext = machine.crane.ext; _craneArg.lift = machine.crane.lift; _craneArg.drop = machine.crane.drop; _craneArg.floor = jawFloor(machine, ms); _craneArg.load = ms.grab > 0 ? machine.grabLoad / ms.grab : 0; craneTarget(machine, ms, _craneArg.at); _craneArg.at.multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_craneArg.at))); _mvArgs.crane = _craneArg; } // the boom follows the arm's state (the jaws hang over the ring)
     _mvArgs.bedFill = machine.bed / Math.max(1, stats.machine.bedMax); machineView.update(dt, _mvArgs);
   }
   renderAll(!surv.passedOut && !inCab && !hands.isHidden());

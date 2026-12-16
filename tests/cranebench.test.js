@@ -73,7 +73,7 @@ test('suction and fuel suction follow the suction ladder; the grab time follows 
   const f = park(); f.fuel = 0.5; const c = { fuel: 100 }; suckFuel(f, c, 1, ms); expect(f.fuel - 0.5).toBeCloseTo(20, 6);
   const g = park(); g.bed = 10; startGrab(g, ms); expect(g.grabT).toBe(0.35);
   const h = park(); h.bed = 10; startGrab(h, { grab: 20 }); expect(h.grabT).toBe(MACHINE.grabTime);
-  const r = park(); r.bed = 10; const far = dirFromPole(15, 0.3); expect(grabBlock(r, flat, far, machineStats(up()))).toBe('reach'); expect(grabBlock(r, flat, far, machineStats(up({ mreach: 2 })))).toBe('reach'); expect(grabBlock(r, flat, far, machineStats(up({ mreach: 3 })))).toBe(null);
+  const r = park(); r.bed = 10; r.grabLoad = 5; const far = dirFromPole(15, 0.3); expect(grabBlock(r, flat, far, machineStats(up()))).toBe('reach'); expect(grabBlock(r, flat, far, machineStats(up({ mreach: 2 })))).toBe('reach'); expect(grabBlock(r, flat, far, machineStats(up({ mreach: 3 })))).toBe(null);
 });
 
 test('canEnter: from any side within 1.5 m of the circle edge, but not under the tarp, not through a wall', () => {

@@ -1,32 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { grabPhase, tarpPose, TARP_SECONDS, boomRise, LOOKS } from '../src/render/machine.js';
+import { jawAnim, tarpPose, TARP_SECONDS, boomRise, LOOKS } from '../src/render/machine.js';
 import { createTarp, curtainGeometry } from '../src/render/tarp.js';
 import { MACHINE } from '../src/config.js';
+import { extMinAt } from '../src/game/machine.js';
 import { TARPFRAME, HANGAR } from '../src/world/landmarks.js';
 
-describe('grabPhase', () => {
-  it('starts at the bed with the grab open', () => {
-    const p = grabPhase(0);
-    expect(p.swing).toBe(0); expect(p.open).toBe(1); expect(p.toTarget).toBe(false);
+describe('jawAnim', () => {
+  it('a pick closes the jaws from half open to shut while the sand in them grows to full', () => {
+    expect(jawAnim(1, 0)).toEqual({ open: 0.5, load: 0 });
+    const e = jawAnim(1, 1); expect(e.open).toBe(0); expect(e.load).toBe(1);
+    let po = 0.5, pl = 0;
+    for (let i = 0; i <= 20; i++) { const a = jawAnim(1, i / 20); expect(a.open).toBeLessThanOrEqual(po + 1e-12); expect(a.load).toBeGreaterThanOrEqual(pl - 1e-12); po = a.open; pl = a.load; }
   });
-  it('is closed over the bed at 0.3', () => {
-    const p = grabPhase(0.3);
-    expect(p.open).toBe(0); expect(p.swing).toBeLessThan(0.05); expect(p.toTarget).toBe(false);
+  it('a drop opens the jaws wide, the sand goes, and they come back to half open', () => {
+    expect(jawAnim(-1, 0)).toEqual({ open: 0.5, load: 1 });
+    expect(jawAnim(-1, 0.35).open).toBe(1); expect(jawAnim(-1, 0.3).load).toBe(1); expect(jawAnim(-1, 0.7).load).toBe(0);
+    const e = jawAnim(-1, 1); expect(e.open).toBe(0.5); expect(e.load).toBe(0);
+    for (let i = 0; i <= 20; i++) { const a = jawAnim(-1, i / 20); expect(a.open).toBeGreaterThanOrEqual(0.5 - 1e-12); expect(a.open).toBeLessThanOrEqual(1); }
   });
-  it('is closed and on the way to the target at 0.7', () => {
-    const p = grabPhase(0.7);
-    expect(p.open).toBe(0); expect(p.swing).toBeGreaterThan(0.7); expect(p.swing).toBeLessThan(1); expect(p.toTarget).toBe(true);
-  });
-  it('ends over the target with the grab open', () => {
-    const p = grabPhase(1);
-    expect(p.swing).toBe(1); expect(p.open).toBe(1); expect(p.toTarget).toBe(true);
-  });
-  it('clamps t and swings monotonically', () => {
-    expect(grabPhase(-1).swing).toBe(0); expect(grabPhase(5).swing).toBe(1);
-    let prev = 0;
-    for (let i = 0; i <= 20; i++) { const s = grabPhase(i / 20).swing; expect(s).toBeGreaterThanOrEqual(prev); prev = s; }
-  });
+  it('clamps t', () => { expect(jawAnim(1, -3).load).toBe(0); expect(jawAnim(-1, 9).open).toBe(0.5); });
 });
 
 describe('tarpPose', () => {
@@ -115,13 +108,32 @@ describe('the rear deck', () => {
       expect(o.crane.py - 0.16 * s).toBeGreaterThan(t.eyeY + 0.5);
     });
   });
-  it('a hanging grab at the shortest arm swung anywhere in the yaw range stays 0.9 m from the eye (horizontal)', () => {
+  it('a hanging grab at the shortest arm swung round the whole circle stays 0.9 m from the eye (horizontal)', () => {
     LOOKS.forEach((o, i) => {
-      const t = o.seat, ext = MACHINE.looks[i].extMin;
-      for (let y = -MACHINE.craneYawMax; y <= MACHINE.craneYawMax + 1e-9; y += 0.05) {
-        const gx = o.crane.x - ext * Math.sin(y), gz = o.crane.z - ext * Math.cos(y);
+      const t = o.seat, ms = MACHINE.looks[i];
+      for (let y = -Math.PI; y <= Math.PI + 1e-9; y += 0.05) {
+        const ext = extMinAt(y, ms), gx = o.crane.x - ext * Math.sin(y), gz = o.crane.z - ext * Math.cos(y);
         expect(Math.hypot(gx - t.px, gz - t.zs)).toBeGreaterThan(0.9);
+        expect(ext).toBeGreaterThanOrEqual(MACHINE.craneExtMin * o.crane.s - 1e-9);
       }
+    });
+  });
+  it('the boom and turret pass over the seat with a clear margin at every swing: the eye is outside the turret and well under it', () => {
+    LOOKS.forEach((o) => {
+      const s = o.crane.s, t = o.seat, turretR = Math.hypot(0.275 * s, 0.3 * s), boomLow = o.crane.py - 0.16 * s;
+      expect(Math.hypot(t.px - o.crane.x, t.zs - o.crane.z)).toBeGreaterThan(turretR + 0.05); // outside the turret's footprint at any yaw
+      expect(t.eyeY).toBeLessThan(o.crane.py - 0.25 * s - 0.5); // under the turret's underside by half a metre
+      expect(boomLow).toBeGreaterThan(t.eyeY + 0.5); // and the boom (it only rises from the turret) never below that
+    });
+  });
+  it('the game\'s body numbers (config looks[i].body) match the model: bed, cab, body, wheels, the eye behind the post', () => {
+    LOOKS.forEach((o, i) => {
+      const l = MACHINE.looks[i], b = l.body, bw = o.hw - 0.05, near = (a, c) => expect(a).toBeCloseTo(c, 2);
+      near(b.k, o.k); near(b.deck, o.deck); near(b.hw, o.hw); near(b.hl, o.hl); near(b.tk, 0.1 * o.k); near(b.tail, o.seat.z0);
+      near(b.bed[0], o.bed.z0); near(b.bed[1], o.bed.z1); near(b.bed[2], o.bed.wall);
+      near(b.cab[0], o.cab.z0); near(b.cab[1], o.cab.z1); near(b.cab[2], o.cab.hw); near(b.cab[3], o.cab.y1);
+      near(b.gear[0], bw + 0.08 * o.k + o.wheels.w); near(b.gear[1], o.wheels.z[0] + o.wheels.r); near(b.gear[2], 2 * o.wheels.r + 0.1 * o.k);
+      near(l.eyeBack, o.crane.z - o.seat.zs);
     });
   });
 });
