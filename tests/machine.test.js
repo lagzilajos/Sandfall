@@ -1,6 +1,6 @@
 import { test, expect, describe, it } from 'vitest';
 import * as THREE from 'three';
-import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, jawTip, overBed, wrapYaw, extMinAt, craneLocal, bedSurface, jawFloorAt } from '../src/game/machine.js';
+import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab, pickBlock, pickSand, jawFloor, jawTip, overBed, wrapYaw, extMinAt, craneLocal, bedSurface, bedSand, bedSandLevel, jawFloorAt } from '../src/game/machine.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { dirFromPole } from '../src/world/landmarks.js';
 import { MACHINE, PLANET_RADIUS as R } from '../src/config.js';
@@ -433,12 +433,18 @@ describe('the hand-operated grab: the arm swings round, picks sand out of the be
       m.crane.yaw = 0; m.crane.ext = 3; expect(overBed(m, ms)).toBe(false); // straight back
     }
   });
-  it('the sand surface: the floor with an empty bed, the heap higher towards its middle, never above the full heap', () => {
-    const l = MACHINE.looks[0], b = l.body, mid = (b.bed[0] + b.bed[1]) / 2, floor = b.deck + 0.12 * b.k;
-    expect(bedSurface(l, 0, 0, mid)).toBeCloseTo(floor, 9);
-    expect(bedSurface(l, 1, 0, mid)).toBeCloseTo(b.deck + 0.1 * b.k + b.bed[2] + 0.65 * b.k, 9);
-    expect(bedSurface(l, 0.5, 0, mid)).toBeGreaterThan(bedSurface(l, 0.5, 0.3, mid + 0.3)); expect(bedSurface(l, 0.5, 0.3, mid + 0.3)).toBeGreaterThanOrEqual(floor);
-    expect(bedSurface(l, 0.2, 0, mid)).toBeLessThan(bedSurface(l, 0.8, 0, mid));
+  it('the sand surface: the floor with an empty bed, rising with the fill to just under the rim, a gentle mound only near full', () => {
+    for (let look = 0; look < 3; look++) {
+      const l = MACHINE.looks[look], b = l.body, sd = bedSand(l), mid = (b.bed[0] + b.bed[1]) / 2, floor = b.deck + 0.12 * b.k, edge = sd.hw * 0.999;
+      expect(bedSurface(l, 0, 0, mid)).toBeCloseTo(floor, 9);
+      expect(sd.full).toBeLessThan(b.deck + b.bed[2]); expect(sd.full).toBeGreaterThan(b.deck + b.bed[2] - 0.1 * b.k); // full: just under the wall tops
+      for (const f of [0.2, 0.5, 0.7]) { expect(bedSurface(l, f, 0, mid)).toBeCloseTo(bedSandLevel(sd, f), 9); expect(bedSurface(l, f, edge, mid)).toBeCloseTo(bedSurface(l, f, 0, mid), 9); } // flat, wall to wall
+      expect(bedSurface(l, 0.2, 0, mid)).toBeLessThan(bedSurface(l, 0.8, 0, mid));
+      const top = bedSurface(l, 1, 0, mid); expect(top - sd.full).toBeCloseTo(sd.mound, 9); expect(sd.mound).toBeLessThanOrEqual(0.2); expect(sd.mound).toBeGreaterThanOrEqual(0.05);
+      expect(bedSurface(l, 1, edge, mid)).toBeCloseTo(sd.full, 3); // the mound dies out at the walls
+      expect(bedSurface(l, 1, 0, mid)).toBeGreaterThan(bedSurface(l, 1, 0.5 * sd.hw, mid));
+      expect(sd.hw).toBeLessThan(b.hw - 0.05 - b.tk); expect(sd.z0).toBeGreaterThan(b.bed[0] + b.tk); expect(sd.z1).toBeLessThan(b.bed[1] - b.tk); // inside the walls by a margin
+    }
   });
   it('the jaws\' floor: sand over the bed, the rim over its walls, the deck / cab / wheels over the rest of the machine, 0 beside it', () => {
     for (let look = 0; look < 3; look++) {

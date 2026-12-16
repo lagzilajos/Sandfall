@@ -5,7 +5,7 @@
 // setLook only toggles the visibility of the look and its gear; update() only turns existing meshes (no allocation per frame).
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS } from '../config.js';
-import { boomRise } from '../game/machine.js';
+import { boomRise, bedSand, bedSandLevel, bedSandMound, bedSandBump } from '../game/machine.js';
 import { Batch } from './batch.js';
 import { createSwirl } from './swirl.js';
 import { createRadarScreen } from './radarScreen.js';
@@ -29,6 +29,33 @@ export { boomRise }; // (the boom's geometry is pure and lives in game/machine.j
 export { tarpPose, TARP_SECONDS } from './tarp.js'; // (the tarp is a curtain box under the hangar roof, built with the hangar and driven from here: see render/tarp.js)
 
 const K = { paint: '#ffc93a', paint2: '#f0a028', dark: '#2a2c30', tyre: '#232427', grey: '#6d727a', steel: '#9aa1a8', red: '#c7352b', red2: '#9f2a22', light: '#fff0b0', sand: '#e3c88a', hose: '#3a3d42', floor: '#4a4d52' };
+
+// The bed's sand: a box-like body filling the bed's inside, its top a grid whose heights are set from the fill (flat level plus a gentle mound near full, a little fixed facet noise).
+const BN = 8, bedSandMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true, side: THREE.DoubleSide });
+function makeBedSand(sd, y0) {
+  const n = BN + 1, pos = new Float32Array((n * n + 4 * n) * 3), top = [], idx = [], noise = new Float32Array(n * n);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  const zc = (sd.z0 + sd.z1) / 2, hl = (sd.z1 - sd.z0) / 2;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const edge = i === 0 || j === 0 || i === BN || j === BN, q = j * n + i, jx = edge ? 0 : rnd() * 0.5, jz = edge ? 0 : rnd() * 0.5;
+    const u = (i + jx) / BN * 2 - 1, v = (j + jz) / BN * 2 - 1; top.push({ u, v });
+    pos[q * 3] = u * sd.hw; pos[q * 3 + 2] = zc + v * hl; noise[q] = edge ? 0 : rnd() * 0.04 * sd.k;
+  }
+  for (let j = 0; j < BN; j++) for (let i = 0; i < BN; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
+  // the four sides: each top edge vertex gets a twin on the bottom (y0)
+  const side = (list) => { const base = n * n + sideCount++ * n; for (let t = 0; t < n; t++) { const q = list[t]; pos[(base + t) * 3] = pos[q * 3]; pos[(base + t) * 3 + 1] = y0; pos[(base + t) * 3 + 2] = pos[q * 3 + 2]; } for (let t = 0; t < BN; t++) idx.push(list[t], base + t, list[t + 1], list[t + 1], base + t, base + t + 1); };
+  let sideCount = 0; const row = (j) => Array.from({ length: n }, (_, i) => j * n + i), col = (i) => Array.from({ length: n }, (_, j) => j * n + i);
+  side(row(0)); side(row(BN)); side(col(0)); side(col(BN));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, bedSandMat); m.frustumCulled = false; m.userData = { top, noise, y0, fill: -1, n };
+  return m;
+}
+function setBedSand(m, sd, f) {
+  const { top, noise } = m.userData, p = m.geometry.attributes.position.array, lvl = bedSandLevel(sd, f), mound = bedSandMound(sd, f), ny = Math.min(1, f * 4);
+  for (let q = 0; q < top.length; q++) p[q * 3 + 1] = lvl + mound * bedSandBump(top[q].u, top[q].v) + noise[q] * ny;
+  // side twins keep y0; the top edge vertices (noise 0, bump 0) sit at the flat level
+  m.geometry.attributes.position.needsUpdate = true; m.userData.fill = f;
+}
 
 const _v = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _m = new THREE.Matrix4(), _qInv = new THREE.Quaternion();
 const _tgt = { x: 0, y: 0, z: 0 };
@@ -157,30 +184,29 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // its screen turned and tilted to face the eye. A base box stands in the floor, the panel leans out of its top (its lower edge sunk in), a hood over the screen, two buttons on the base.
     // Hidden unless the radar is owned (setRadar). Sizes follow the cab (sk = sqrt of the look's scale, as the eye height does). Every part overlaps the one it sits on by a visible margin.
     const radarG = new THREE.Group(); radarG.visible = false; root.add(radarG);
-    { const ex = 0, ez = cz - 0.1, rx = -(c.hw - 0.3 * sk), rz = ez + 0.22 * sk, dx = ex - rx, dz = ez - rz, bh = 0.22 * sk, ry = sill + bh - 0.02;
+    { const rk = 0.6 * sk, ex = 0, ez = cz - 0.1, rx = -(c.hw - 0.3 * sk), rz = ez + 0.22 * sk, dx = ex - rx, dz = ez - rz, bh = 0.22 * rk, ry = sill + bh - 0.02;
       const cg = new THREE.Group(); cg.position.set(rx, ry, rz); cg.rotation.y = Math.atan2(dx, dz); radarG.add(cg);
       const RB = new Batch();
-      RB.box(0.44 * sk, bh + 0.04, 0.26 * sk, K.grey, 0, -(bh + 0.04) / 2 + 0.02, 0); // the base (its foot sunk 2 cm into the floor, top 2 cm above the pivot)
-      for (const bx of [-0.1 * sk, 0.1 * sk]) RB.cyl(0.026 * sk, 0.026 * sk, 0.05 * sk, 8, bx < 0 ? K.red : K.paint, bx, 0.03 * sk, 0.085 * sk); // two push buttons on the base's top, half sunk
+      RB.box(0.44 * rk, bh + 0.04, 0.26 * rk, K.grey, 0, -(bh + 0.04) / 2 + 0.02, 0); // the base (its foot sunk 2 cm into the floor, top 2 cm above the pivot)
+      for (const bx of [-0.1 * rk, 0.1 * rk]) RB.cyl(0.026 * rk, 0.026 * rk, 0.05 * rk, 8, bx < 0 ? K.red : K.paint, bx, 0.03 * rk, 0.085 * rk); // two push buttons on the base's top, half sunk
       const tilt = new THREE.Group(); cg.add(tilt);
-      const pw = 0.46 * sk, ph = 0.46 * sk, pd = 0.12 * sk, sr = 0.165 * sk, sink = 0.04 * sk;
+      const pw = 0.46 * rk, ph = 0.46 * rk, pd = 0.12 * rk, sr = 0.165 * rk, sink = 0.04 * rk;
       const up = Math.atan2(eye - ry, Math.hypot(dx, dz)); // how far above the horizontal the eye lies, seen from the console
       tilt.rotation.x = -Math.min(0.8, Math.max(0.2, up * 0.85));
       const PB = new Batch();
       PB.box(pw, ph, pd, '#3b4a52', 0, ph / 2 - sink, 0); // the panel (lower edge sunk into the base)
-      PB.box(pw + 0.05 * sk, 0.045 * sk, pd + 0.09 * sk, K.paint2, 0, ph - sink + 0.002 * sk, 0.03 * sk); // hood: wider and deeper than the panel, over its top edge
+      PB.box(pw + 0.05 * rk, 0.045 * rk, pd + 0.09 * rk, K.paint2, 0, ph - sink + 0.002 * rk, 0.03 * rk); // hood: wider and deeper than the panel, over its top edge
       tilt.add(PB.mesh(radarBody));
-      const cy = ph / 2 - sink - 0.01 * sk, bz = pd / 2;
-      const bezel = new THREE.Mesh(new THREE.TorusGeometry(sr + 0.01 * sk, 0.016 * sk, 6, 32), radarRim); // a dark ring, half sunk in the panel's face, round the screen's edge
+      const cy = ph / 2 - sink - 0.01 * rk, bz = pd / 2;
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(sr + 0.01 * rk, 0.016 * rk, 6, 32), radarRim); // a dark ring, half sunk in the panel's face, round the screen's edge
       bezel.position.set(0, cy, bz); tilt.add(bezel);
-      const scr = new THREE.Mesh(new THREE.CircleGeometry(sr, 40), radarScreen.material); scr.position.set(0, cy, bz + 0.012 * sk); tilt.add(scr);
+      const scr = new THREE.Mesh(new THREE.CircleGeometry(sr, 40), radarScreen.material); scr.position.set(0, cy, bz + 0.012 * rk); tilt.add(scr);
       cg.add(RB.mesh(radarBody));
     }
     root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm);
 
     // the sand heap on the bed
-    const heap = new THREE.Mesh(heapGeo, heapMat); heap.visible = false; heap.position.set(0, o.deck + 0.1 * k, bz); root.add(heap);
-    const heapW = bw - tk - 0.05, heapL = bl / 2 - tk - 0.02, heapH = bd.wall + 0.65 * k;
+    const sand = bedSand(MACHINE.looks[i]), heap = makeBedSand(sand, o.deck + fl * 0.5); heap.visible = false; root.add(heap); // (the body's bottom sits inside the floor slab, its sides a small margin inside the walls: nothing shows under or through the bed)
 
     // the crane: turret (yaws) -> boom (pitches, two telescoping bars) -> tip (hangs level) with a cable and two jaws
     const yaw = new THREE.Group(); yaw.position.set(cr.x, cr.py, cr.z); root.add(yaw);
@@ -203,7 +229,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, radarG, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, hyaw, hpitch, tube, nozzle,
+    return { root, radarG, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -277,7 +303,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       // sand heap
       const f = clamp01(bedFill);
       L.heap.visible = f > 0.01;
-      if (L.heap.visible) { const r = 0.45 + 0.55 * Math.sqrt(f); L.heap.scale.set(L.heapW * r, L.heapH * f, L.heapL * r); }
+      if (L.heap.visible && f !== L.heap.userData.fill) setBedSand(L.heap, L.sand, f);
       // wheels / tracks (the shown gear's spinners)
       const v = typeof driving === 'number' ? driving : (driving ? 8 : 0);
       if (v) for (let i = 0; i < L.spinners.length; i++) L.spinners[i].m.rotation.x += v * dt / L.spinners[i].r;
@@ -331,7 +357,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

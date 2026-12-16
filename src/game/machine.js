@@ -147,13 +147,22 @@ export function craneLocal(m, ms, out = { x: 0, z: 0 }) {
 }
 const _cl = { x: 0, z: 0 };
 const bedBox = (lk) => { const b = lk.body, bw = b.hw - 0.05; return { x: bw - b.tk, z0: b.bed[0] + b.tk, z1: b.bed[1] - b.tk, bw, bz: (b.bed[0] + b.bed[1]) / 2 }; }; // the bed's inside (half width, z range)
-/** The sand's top over the bed at model position (x, z), metres above the machine's ground: the heap's ellipsoid (the render's heap, scaled by the fill) or the bed floor. Pure. */
+/** The sand in the bed (render/machine.js draws exactly this): a body filling the bed's inside wall to wall (a small margin in), its flat top rising from the bed floor (empty) to just under the rim (full) with a gentle mound in the middle only near full. Pure. */
+export function bedSand(lk) {
+  const b = lk.body, k = b.k, bw = b.hw - 0.05, m = 0.02 * k, fl = 0.12 * k;
+  return { hw: bw - b.tk - m, z0: b.bed[0] + b.tk + m, z1: b.bed[1] - b.tk - m, floor: b.deck + fl, full: b.deck + b.bed[2] - 0.03 * k, mound: 0.09 * k, k };
+}
+/** The flat level of the sand's top at fill f (0..1) and the mound's height on top of it (0 until the bed is nearly full). */
+export function bedSandLevel(sd, f) { f = Math.max(0, Math.min(1, f)); return sd.floor + (sd.full - sd.floor) * f; }
+export function bedSandMound(sd, f) { f = Math.max(0, Math.min(1, f)); const t = Math.max(0, Math.min(1, (f - 0.75) / 0.25)); return sd.mound * t * t * (3 - 2 * t); }
+/** The mound's shape, 1 in the bed's middle and 0 at its edges: u, v are the position across and along the bed, each in -1..1. */
+export function bedSandBump(u, v) { return Math.max(0, 1 - u * u) * Math.max(0, 1 - v * v); }
+/** The sand's top over the bed at model position (x, z), metres above the machine's ground (the bed floor when empty). Pure. */
 export function bedSurface(lk, fill, x, z) {
-  const b = lk.body, k = b.k, bb = bedBox(lk), floor = b.deck + 0.12 * k, f = Math.max(0, Math.min(1, fill));
-  if (f <= 0.01) return floor;
-  const r = 0.45 + 0.55 * Math.sqrt(f), hw = (bb.bw - b.tk - 0.05) * r, hl = ((b.bed[1] - b.bed[0]) / 2 - b.tk - 0.02) * r, dz = z - bb.bz;
-  const q = 1 - (x * x) / (hw * hw) - (dz * dz) / (hl * hl);
-  return q <= 0 ? floor : Math.max(floor, b.deck + 0.1 * k + (b.bed[2] + 0.65 * k) * f * Math.sqrt(q));
+  const sd = bedSand(lk), f = Math.max(0, Math.min(1, fill));
+  if (f <= 0.01) return sd.floor;
+  const zc = (sd.z0 + sd.z1) / 2, u = x / sd.hw, v = (z - zc) / ((sd.z1 - sd.z0) / 2);
+  return bedSandLevel(sd, f) + bedSandMound(sd, f) * bedSandBump(u, v);
 }
 /** Is model position (x, z) inside the bed where the open grab clears the walls (the bed's inside, pulled in by the jaws' reach)? */
 function inBed(lk, x, z) { const bb = bedBox(lk), s = lk.craneS, mx = 0.45 * s, mz = 0.2 * s; return Math.abs(x) <= bb.x - mx && z >= bb.z0 + mz && z <= bb.z1 - mz; }
