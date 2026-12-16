@@ -179,7 +179,7 @@ const hangarView = createHangar(scene, heightfield);
 const machineView = createMachineView(scene, heightfield, hangarView.tarp);
 const machineBar = createMachineBar(); // bed / grab / fuel, shown instead of the hotbar while you sit in the cab
 // --- the big machine in the world: standing in the hangar, getting in and out, driving from the cab ---
-let inCab = false, seated = false, cabYaw = 0, cabPitch = 0, cabHint = '', cabCtx = null, cabCtxT = 0; // cabYaw / cabPitch: where you look, relative to the machine's heading
+let inCab = false, seated = false, cabYaw = 0, cabPitch = 0, cabHint = ''; // cabYaw / cabPitch: where you look, relative to the machine's heading
 const _cabPos = new THREE.Vector3(), _cabFwd = new THREE.Vector3(), _cabRight = new THREE.Vector3(), _cabM = new THREE.Matrix4(), _cabQ = new THREE.Quaternion(), _AXIS_X = new THREE.Vector3(1, 0, 0);
 const _exit = new THREE.Vector3(), _mDoor = new THREE.Vector3(), _savePos = new THREE.Vector3(), _saveLast = new THREE.Vector3();
 const _noDrive = { moved: false, reason: undefined }, _cabHud = { surv: null, hintText: '', swimming: false, money: 0, showMoney: false }; // reused every frame in the cab
@@ -209,7 +209,7 @@ function putPlayerAt(dir) {
   player.pos.copy(dir).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(dir)));
 }
 function enterCab(toSeat = false) {
-  inCab = true; seated = toSeat; cabYaw = 0; cabPitch = toSeat ? -0.3 : 0; // (in the seat you look a little down at the ring) cabHint = ''; cabCtx = null; cabCtxT = 0;
+  inCab = true; seated = toSeat; cabYaw = 0; cabPitch = toSeat ? -0.3 : 0; cabHint = ''; // (in the seat you look a little down at the ring)
   _eHold.t = 0; _eHold.wait = true; sucking = false; suckRefused = false; // the E that got you in is not a tap
   spillHandSea(handSea); marker.visible = false; wallMarker.mesh.visible = false; wallView.setGhost(null); ghostCheck = null; wallTimer = 0;
   player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0;
@@ -307,11 +307,8 @@ function cabFrame(inp, dt) {
   camera.position.copy(_cabPos); // straight from the model's cab eye (going through player.pos + EYE_HEIGHT would sit ~0.8 m too low)
   cabTail(dt, ms);
 }
-/** The cab's and the seat's shared end of the frame: thirst keeps ticking, the machine bar and the hint. */
+/** The cab's and the seat's shared end of the frame: the machine bar and the hint (in the machine you don't get thirsty). */
 function cabTail(dt, ms) {
-  cabCtxT -= dt; // thirst keeps ticking: the survival context (it allocates) is looked up a few times a second
-  if (cabCtxT <= 0 || !cabCtx) { cabCtx = survivalContext(player.pos, heightfield); cabCtx.swimming = false; cabCtx.inWater = null; cabCtxT = 0.25; }
-  tickSurvival(surv, cabCtx, dt);
   _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.load = machine.grabLoad; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax;
   machineBar.update(_barArgs);
   if (cabNoteT > 0) cabNoteT -= dt;

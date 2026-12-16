@@ -141,7 +141,7 @@ added for the other menus). It sells:
 - E near its cab door gets you in (`E — get in`), and E again gets you out next to the door.
 - While you're in:
   - the hotbar is replaced by a small machine bar: bed load, grab size and fuel;
-  - your thirst still runs;
+  - your thirst stands still (designer change 2026-12-16: you don't get thirsty in the machine);
   - you can't throw, scoop or use items.
 
 **Driving:**
