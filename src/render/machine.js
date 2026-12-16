@@ -62,20 +62,26 @@ const _tgt = { x: 0, y: 0, z: 0 };
 
 // Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
 export const LOOKS = [
-  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.45, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.484, w: 0.4 }, tracks: { x: 1.1, h: 0.836, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.65 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
+  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.27, wheels: { z: [1.0, -1.2], x: 0.88, r: 0.615, w: 0.4 }, tracks: { x: 1.1, h: 0.82, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.47 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
     crane: {}, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
-  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 2.16, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.702, w: 0.6 }, tracks: { x: 1.15, h: 1.144, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.76 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
+  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.86, wheels: { z: [1.5, -1.6], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.195, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.46 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
     crane: {}, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
-  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.36, wheels: { z: [2.0, -2.0], x: 1.72, r: 0.74, w: 0.85 }, tracks: { x: 1.65, h: 1.17, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.66, riser: 3.16 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
+  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.36, wheels: { z: [2.0, -2.15], x: 1.72, r: 1.137, w: 0.85 }, tracks: { x: 1.65, h: 1.41, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.66, riser: 3.16 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
     crane: {}, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
 // Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
-// socket sits on the bed's right wall (the cab-door side) a little above the deck. The whole body stands 0.45 k higher than it used to, on a slightly smaller running gear, so the water tank's two long boxes under the bed show above the wheels and the tracks.
+// socket sits on the bed's right wall (the cab-door side) a little above the deck. The running gear is in proportion to the body again: the tyres' radius is half the deck height (less the mudguards),
+// the mudguards are arches of angled segments (+-50 degrees, `ext` metres each way along z) hugging the tyre tops and meeting the body's underside at the deck, and the tracks are as tall as the
+// body allows (their flange just under the tanks). The water tanks sit between the arches ({z0, z1}), so they show from the side.
 LOOKS.forEach((o, i) => {
   o.cab.z0 = MACHINE.looks[i].cabRear; // (the cab's rear wall: game/machine.js entryKind reads it too)
   o.crane.py = MACHINE.looks[i].cranePy; o.crane.s = MACHINE.looks[i].craneS;
   o.crane.x = MACHINE.looks[i].post.x; o.crane.z = MACHINE.looks[i].post.z; o.spot = MACHINE.looks[i].spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
-  const bw = o.hw - 0.05;
+  const bw = o.hw - 0.05, wh = o.wheels;
+  wh.r = (o.deck - 0.04 * o.k) / 2; o.tracks.h = (o.deck - 0.43 * o.k) / 1.04; // tyre top + a 4 cm gap + a 5 cm arch = the deck + 0.05 k, the tracks' flange top 0.34 k under the deck
+  wh.gap = 0.04 * o.k; wh.th = 0.05 * o.k; wh.step = 20 * Math.PI / 180; wh.segs = 2; // the arch: 2 * segs + 1 plates, each turned by `step` from the one before
+  wh.ext = (wh.r + wh.gap + wh.th) / Math.cos(wh.step / 2) * Math.sin((wh.segs + 0.5) * wh.step) + 0.02 * o.k; // how far the arch reaches from the wheel's centre along z
+  o.tank = { z0: Math.max(o.bed.z0 + 0.05 * o.k, wh.z[1] + wh.ext + 0.06 * o.k), z1: Math.min(o.bed.z1 - 0.05 * o.k, wh.z[0] - wh.ext - 0.06 * o.k) }; // the water tanks: between the arches, under the bed
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
   o.hose.x = -(bw + 0.39 * o.k); o.hose.y = o.deck + 0.3 * o.k;
   // the rear deck behind the bed: a slab across the machine (its front end tucked under the bed floor, into the chassis frame and the bumper) carrying the crane post at its right rear corner
@@ -122,22 +128,22 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       for (let j = 0; j < 5; j++) { const a = j * Math.PI * 2 / 5; wb.box(w.w + 0.12 * k, w.r * 0.18, w.r * 0.18, K.dark, 0, Math.cos(a) * w.r * 0.45, Math.sin(a) * w.r * 0.45, a); }
       const geo = wb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) for (const z of w.z) { const m = new THREE.Mesh(geo, MAT); m.position.set(sx * w.x, w.r, z); gears[0].g.add(m); sp.push({ m, r: w.r }); }
-      // suspension. A coil-over (a damper with a coil spring round it, built from a stack of tilted rings) is a helper used by both gears
+      // suspension, all on the inside: an axle beam through the hubs of each axle and, under the chassis frame (inboard of the tyres, hidden behind them from the side), a coil-over from the beam up into the frame
       const yF = o.deck - o.fh, ax = w.r, hx = w.w / 2; // yF: the chassis frame's underside; ax: the axle's height (the hubs' centres)
       const coilX = chh - 0.2 * k; // the main springs stand under the chassis frame, inside the frame's width and clear of the saddle tanks' inner edge
+      const xin = Math.min(o.seat.hw, c.hw) - 0.04 * k, xout = o.wheels.x + hx + 0.05 * k, fw = xout - xin, fx = (xin + xout) / 2; // the arches: from inside the body's side (the rear deck, the cab, the bed floor all reach past xin) to a flare beyond the tyre
+      const dc = w.r + w.gap + w.th / 2, fl2 = 2 * (w.r + w.gap + w.th) * Math.tan(w.step / 2) + 0.02 * k;
       for (const z of w.z) {
         GB[0].box(2 * (w.x + hx + 0.15 * k), 0.14 * k, 0.14 * k, K.dark, 0, ax, z); // an axle beam between the hubs (through them, its ends proud of the hub caps)
         for (const sx of [-1, 1]) {
           coil(GB[0], sx * coilX, ax + 0.05 * k, yF + 0.03 * k, z, 0.1 * k, 0.026 * k, k, K.paint2); // the main coil-over from the axle up into the frame
           GB[0].box(0.26 * k, 0.06 * k, 0.26 * k, K.grey, sx * coilX, ax + 0.045 * k, z); // its seat on the axle
-          const xo = sx * (w.x + hx + 0.11 * k); // the outer coil-over: from a knuckle on the axle's end up under the mudguard, outside the tyre
-          GB[0].box(0.12 * k, 0.22 * k, 0.16 * k, K.dark, xo, ax + 0.03 * k, z); // the knuckle
-          coil(GB[0], xo, ax + 0.12 * k, 2 * w.r + 0.03 * k, z, 0.05 * k, 0.015 * k, k, K.paint2);
+          // the mudguard: an arch of angled plates round the tyre's top (their inner faces tangent to a circle 4 cm outside the tyre), its crown sunk into the body's underside at the deck
+          for (let j = -w.segs; j <= w.segs; j++) { const ph = j * w.step; GB[0].box(fw, w.th, fl2, K.paint2, sx * fx, ax + dc * Math.cos(ph), z + dc * Math.sin(ph), ph, 0, 0); }
         }
-        for (const sx of [-1, 1]) GB[0].box(w.w + 0.4 * k, 0.06 * k, 2 * w.r + 0.1 * k, K.paint2, sx * w.x, 2 * w.r + 0.04 * k, z); // a mudguard over each wheel (clear of the tyre, a flare wider than the tyre so the outer coil-over carries it)
       }
     }
-    { const t = o.tracks, wr = t.h * 0.42, gb = new Batch(), sp = gears[1].spinners, T = GB[1], m = 0.02 * k; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
+    { const t = o.tracks, wr = t.h * 0.42, coilX = chh - 0.2 * k, gb = new Batch(), sp = gears[1].spinners, T = GB[1], m = 0.02 * k; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
       gb.cyl(wr, wr, 0.14 * k, 8, K.grey, 0, 0, 0, 0, 0, Math.PI / 2);
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; gb.box(0.18 * k, wr * 0.22, wr * 0.22, K.steel, 0, Math.cos(a) * wr * 0.72, Math.sin(a) * wr * 0.72, a); }
       const geo = gb.mesh(MAT).geometry;
@@ -148,15 +154,16 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
         for (let z = -(L - h) / 2 + 0.3 * h; z <= (L - h) / 2 - 0.3 * h + 1e-6; z += 0.5 * k) T.box(t.w + 4 * m, h * 0.06, 0.16 * k, K.dark, x, h * 1.01, z); // cleats sitting on the flat top
         const ci = bw, co = Math.abs(x) + t.w / 2 - 0.05; // track cover: from the body's side out over the belt, clear above the rounded ends
         T.box(co - ci, 0.08 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.05 * k, 0); // the track frame's flange
-        // the bogie: a girder along the track on the flange (its inner half overhangs), two coil-over struts up to hanger plates under the chassis frame (one at each end of the girder), so the body visibly rests on the tracks
-        const yG = h * 1.04 + 0.06 * k, gT = yG + 0.07 * k, gl = L / 2 - h * 0.6, yT = o.deck + 0.03 * k - 0.34 * k, yM0 = yT - 0.05 * k, sxx = sx * (bw + 0.02 * k);
-        T.box(0.24 * k, 0.09 * k, 2 * gl, K.dark, sx * (bw + 0.02 * k), yG + 0.025 * k, 0);
-        for (const ez of [-1, 1]) {
-          const z = ez * gl * 0.62;
-          T.box(0.4 * k, o.deck - o.fh + 0.04 * k - yM0, 0.24 * k, K.grey, sx * (bw - 0.08 * k), (yM0 + o.deck - o.fh + 0.04 * k) / 2, z); // the hanger plate (its top sunk into the frame)
-          coil(T, sxx, gT - 0.02 * k, yM0 + 0.03 * k, z, 0.06 * k, 0.018 * k, k, K.paint2);
-        }
         for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const mm = new THREE.Mesh(geo, MAT); mm.position.set(x + sx * (t.w / 2 + 0.12 * k), h * 0.5, z); gears[1].g.add(mm); sp.push({ m: mm, r: wr }); }
+      }
+      // the suspension, on the inside: a cross beam through both belts at two points along them, and under the chassis frame (between the belts, hidden from the side) a coil-over from each beam up into the frame
+      for (const ez of [-1, 1]) {
+        const z = ez * (t.z - t.h * 0.5) * 0.6, yb = t.h * 0.5;
+        T.box(2 * t.x, 0.14 * k, 0.14 * k, K.dark, 0, yb, z);
+        for (const sx of [-1, 1]) {
+          coil(T, sx * coilX, yb + 0.05 * k, o.deck - o.fh + 0.03 * k, z, 0.1 * k, 0.026 * k, k, K.paint2);
+          T.box(0.26 * k, 0.06 * k, 0.26 * k, K.grey, sx * coilX, yb + 0.045 * k, z);
+        }
       }
     }
     gears.forEach((ge, j) => { ge.g.add(GB[j].mesh(MAT)); root.add(ge.g); });
@@ -190,7 +197,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
         B.box(0.07, 0.07, ze - zs, K.light, sx * xr, yb + rh, (zs + ze) / 2).box(0.07, 0.07, ze - zs, K.light, sx * xr, yb + rh * 0.55, (zs + ze) / 2);
         for (let z = zs; z < ze - 0.3; z += 0.9) B.box(pw, rh - 0.05, pw, K.light, sx * xr, yb + 0.05 + (rh - 0.05) / 2, z);
         B.box(pw, rh - 0.05, pw, K.light, sx * xr, yb + 0.05 + (rh - 0.05) / 2, ze);
-        B.box(xr + pw / 2 - rx0, 0.05, ze - zs + pw, K.steel, sx * (rx0 + xr + pw / 2) / 2, yb + 0.025, (zs + ze) / 2); // walkway plate (from the riser's side out under the posts)
+        B.box(xr + pw / 2 - rx0, 0.16, ze - zs + pw, K.steel, sx * (rx0 + xr + pw / 2) / 2, yb + 0.05, (zs + ze) / 2); // walkway plate (from the riser's side out under the posts; its top is 6 cm k above the deck, over the mudguards' crowns)
       }
       B.box(2 * (xr - 0.035), 0.07, 0.07, K.light, 0, yb + rh, ze);
     }
@@ -238,18 +245,19 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // seat) at the tank's rear end a hose reel sits on a bracket: two yellow flanges round a coil of dark hose turns, a crank, and the hose's tail with its nozzle clipped to the tank face (hidden while the hose is taken: setHoseOut).
     const tankG = new THREE.Group(); tankG.visible = false; root.add(tankG);
     const gaugeFills = []; let tankFillH = 0; const reel = { x: 0, y: 0, z: 0 }, tailG = new THREE.Group(); tankG.add(tailG);
-    { const th = 0.34 * k, top = o.deck + 0.03 * k, cy = top - th / 2, xo = bw + 0.05 * k, xi = chh - 0.06 * k, tx = (xo + xi) / 2, tw = xo - xi, tz0 = bd.z0 + 0.05 * k, tz1 = bd.z1 - 0.05 * k, tl = tz1 - tz0, tzc = (tz0 + tz1) / 2, TB = new Batch();
-      for (const sx of [-1, 1]) TB.box(tw, th, tl, '#7f95a6', sx * tx, cy, tzc); // the tanks
-      for (const sx of [-1, 1]) for (const z of [tzc - 0.1 * k, tz1 - 0.1 * k]) TB.box(tw + 0.06 * k, th + 0.06 * k, 0.1 * k, K.dark, sx * tx, cy, z); // two straps round each (a margin all round)
-      const slotH = th * 0.7, slotY = cy - slotH / 2, fillH = slotH - 0.06 * k, gz = tzc + 0.45 * k, fz = tzc + 0.12 * k;
-      for (const sx of [-1, 1]) {
+    { const th = 0.34 * k, top = o.deck + 0.03 * k, cy = top - th / 2, xo = bw + 0.05 * k, xi = chh - 0.06 * k, tx = (xo + xi) / 2, tw = xo - xi, tz0 = o.tank.z0, tz1 = o.tank.z1, tl = tz1 - tz0, tzc = (tz0 + tz1) / 2, TB = new Batch();
+      for (const sx of [-1, 1]) TB.box(tw, th, tl, '#7f95a6', sx * tx, cy, tzc); // the tanks (between the wheels' mudguards)
+      const sz = tz0 + 0.07 * k, szr = tz1 - 0.07 * k; // straps: one near the rear end of the right tank and one near the front end of the left tank (the reel sits at its rear end)
+      TB.box(tw + 0.06 * k, th + 0.06 * k, 0.1 * k, K.dark, -tx, cy, sz); TB.box(tw + 0.06 * k, th + 0.06 * k, 0.1 * k, K.dark, tx, cy, szr);
+      const slotH = th * 0.7, slotY = cy - slotH / 2, fillH = slotH - 0.06 * k, gz = tz0 + 0.46 * k, fz = tz0 + 0.25 * k;
+      for (const sx of [-1]) { // the filler and the level gauge on the right tank's outer face (the left tank's is taken by the reel)
         TB.box(0.1 * k, slotH, 0.1 * k, '#2f3a44', sx * xo, cy, gz); // the gauge's slot (half sunk in the side face)
         TB.cyl(0.13 * k, 0.13 * k, 0.05 * k, 10, K.dark, sx * (xo + 0.01 * k), cy, fz, 0, 0, Math.PI / 2); // the filler's flange ...
         TB.cyl(0.085 * k, 0.085 * k, 0.14 * k, 10, K.steel, sx * (xo + 0.03 * k), cy, fz, 0, 0, Math.PI / 2); // ... and its cap, proud of it
         const f = new THREE.Mesh(gaugeGeo, gaugeMat); f.position.set(sx * (xo + 0.03 * k), slotY + 0.03 * k, gz); f.scale.set(0.14 * k, fillH, 0.06 * k); f.visible = false; tankG.add(f); gaugeFills.push(f);
       }
       // the hose reel on the left tank's outer face, at the rear end
-      const rz = tz0 + 0.3 * k, c = (d) => xo + d * k; // c(d): x at d k out from the tank's face
+      const rz = tz0 + 0.24 * k, c = (d) => xo + d * k; // c(d): x at d k out from the tank's face
       TB.box(0.05 * k, 0.3 * k, 0.4 * k, K.dark, c(0.005), cy, rz); // the bracket plate (sunk 2 cm into the tank's face)
       TB.cyl(0.03 * k, 0.03 * k, 0.26 * k, 8, K.steel, c(0.14), cy, rz, 0, 0, Math.PI / 2); // the axle
       for (const d of [0.06, 0.21]) TB.cyl(0.16 * k, 0.16 * k, 0.03 * k, 12, K.paint2, c(d), cy, rz, 0, 0, Math.PI / 2); // the flanges
@@ -259,9 +267,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       TB.cyl(0.025 * k, 0.025 * k, 0.07 * k, 6, K.red, c(0.285), cy + 0.12 * k, rz, 0, 0, Math.PI / 2); // ... and its knob
       tankG.add(TB.mesh(MAT));
       const TT = new Batch(), ty = cy - 0.07 * k; // the tail leaves the coil's front side and ends in a steel nozzle clipped to the tank
-      TT.cyl(0.028 * k, 0.028 * k, 0.25 * k, 6, K.hose, c(0.135), ty, rz + 0.175 * k, Math.PI / 2, 0, 0);
-      TT.cyl(0.04 * k, 0.04 * k, 0.1 * k, 8, K.steel, c(0.135), ty, rz + 0.34 * k, Math.PI / 2, 0, 0);
-      TT.box(0.13 * k, 0.04 * k, 0.04 * k, K.steel, c(0.04), ty, rz + 0.34 * k); // the clip between the nozzle and the tank
+      TT.cyl(0.028 * k, 0.028 * k, 0.2 * k, 6, K.hose, c(0.135), ty, rz + 0.15 * k, Math.PI / 2, 0, 0);
+      TT.cyl(0.04 * k, 0.04 * k, 0.1 * k, 8, K.steel, c(0.135), ty, rz + 0.28 * k, Math.PI / 2, 0, 0);
+      TT.box(0.13 * k, 0.04 * k, 0.04 * k, K.steel, c(0.04), ty, rz + 0.28 * k); // the clip between the nozzle and the tank
       tailG.add(TT.mesh(MAT));
       tankFillH = fillH;
       reel.x = c(0.135); reel.y = ty; reel.z = rz + 0.14 * k; // where the hose leaves the coil when it is taken (model frame)

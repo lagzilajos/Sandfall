@@ -81,10 +81,21 @@ describe('the machine\'s height', () => {
   it('the config and the model agree on the tops (config cab / cranePy are the model\'s)', () => {
     LOOKS.forEach((o, i) => { expect(MACHINE.looks[i].body.cab[3]).toBeCloseTo(o.cab.y1, 2); expect(MACHINE.looks[i].cranePy).toBe(o.crane.py); });
   });
-  it('the tanks stand above the wheels and the tracks: the running gear\'s top is lower than the tank\'s underside', () => {
+  it('the running gear is in proportion: the tyres fill the space under the body, the mudguards\' crowns meet its underside, the tracks end 0.34 k under the deck', () => {
     LOOKS.forEach((o) => {
-      const tankBottom = o.deck + 0.03 * o.k - 0.34 * o.k, track = o.tracks.h * 1.04 + 0.1 * o.k + 0.09 * o.k;
-      expect(2 * o.wheels.r + 0.1 * o.k).toBeLessThan(tankBottom + 0.05); expect(track).toBeLessThan(tankBottom);
+      const w = o.wheels, crown = 2 * w.r + w.gap + w.th;
+      expect(crown).toBeGreaterThan(o.deck); expect(crown).toBeLessThan(o.deck + 0.12 * o.k); // the arch's crown is sunk into the floor slab (0.12 k thick), never above it
+      expect(2 * w.r).toBeGreaterThan(0.4 * o.deck); // big wheels (a real loader's), no air gap
+      const flange = o.tracks.h * 1.04 + 0.09 * o.k;
+      expect(flange).toBeLessThan(o.deck - 0.31 * o.k); expect(flange).toBeGreaterThan(o.deck - 0.4 * o.k); // under the tanks, no gap
+    });
+  });
+  it('the water tanks sit between the wheels\' mudguards (nothing of the arch reaches them), under the bed, and are still long enough to see', () => {
+    LOOKS.forEach((o) => {
+      const w = o.wheels, t = o.tank;
+      expect(t.z0).toBeGreaterThanOrEqual(w.z[1] + w.ext + 0.05 * o.k); expect(t.z1).toBeLessThanOrEqual(w.z[0] - w.ext - 0.05 * o.k);
+      expect(t.z0).toBeGreaterThanOrEqual(o.bed.z0); expect(t.z1).toBeLessThanOrEqual(o.bed.z1);
+      expect(t.z1 - t.z0).toBeGreaterThan(0.55 * o.k); // room for the reel (0.24 k + 0.33 k)
     });
   });
 });
@@ -158,7 +169,7 @@ describe('the rear deck', () => {
       near(b.k, o.k); near(b.deck, o.deck); near(b.hw, o.hw); near(b.hl, o.hl); near(b.tk, 0.1 * o.k); near(b.tail, o.seat.z0);
       near(b.bed[0], o.bed.z0); near(b.bed[1], o.bed.z1); near(b.bed[2], o.bed.wall);
       near(b.cab[0], o.cab.z0); near(b.cab[1], o.cab.z1); near(b.cab[2], o.cab.hw); near(b.cab[3], o.cab.y1);
-      near(b.gear[0], bw + 0.08 * o.k + o.wheels.w); near(b.gear[1], o.wheels.z[0] + o.wheels.r); near(b.gear[2], 2 * o.wheels.r + 0.1 * o.k);
+      near(b.gear[0], bw + 0.08 * o.k + o.wheels.w); near(b.gear[1], Math.max(...o.wheels.z.map(Math.abs)) + o.wheels.ext); near(b.gear[2], o.deck + 0.05 * o.k);
       near(l.eyeBack, o.crane.z - o.seat.zs);
     });
   });

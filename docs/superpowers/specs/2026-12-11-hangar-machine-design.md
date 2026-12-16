@@ -408,3 +408,6 @@ unload from the cab) stays, and sucking is done with the hose."
   `No fuel`, `No water here`. While it sucks the shared suction swirl (render/swirl.js, the motor pump's) turns on the water where you aim, the hose's end lies in the water,
   swellings run along the hose towards the reel and the nozzle in your hand shivers.
 - **The cab:** hold E no longer sucks water (`suckTarget` has no water target); the evaporator unload (carrying water wins over the cauldron) is unchanged.
+
+## Designer changes (2026-12-19): the machine's stance
+Wheels big again (radius half the deck height: 0.62 / 0.90 / 1.14 m) under a lower body, arched mudguards of angled plates joined to the body, tracks tall enough to meet it, all suspension inboard (beams + coil-overs under the chassis frame), the tanks shortened to the space between the mudguards (filler / gauge on the right tank, reel at the left tank's rear end). Small / medium heights dropped 0.18 / 0.30 m; every look's top stays at most 6.3 m (the giant is unchanged).
