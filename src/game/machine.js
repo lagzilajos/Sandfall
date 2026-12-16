@@ -10,9 +10,9 @@ const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 const EPS = 1e-6;
 
 /** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; grabT: seconds left of a grab in progress;
- *  crane: where the arm points (yaw in radians, 0 = straight back, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised). */
+ *  crane: where the arm points (yaw in radians, 0 = straight back, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised; drop = metres the grab's jaws hang above their resting height just over the ground, 0 .. craneDropMax). */
 export function newMachine() {
-  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift } };
+  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, grabT: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
 }
 
 /** Put the machine down (the first purchase also fills the tank). */
@@ -47,11 +47,30 @@ export function ensureParked(m, ms, dir, heading, hangarUnlocked = false) {
   return true;
 }
 
+/** The boom tip's height above the turret's axis for a tip `d` metres out (horizontally) at `lift` 0..1 (0 = fairly low, 1 = steep up) on a crane of size `s`: the boom pitch comes from the lift, but the tip never
+ *  rises above `craneRise * s` (a long reach at full lift just flattens the boom) and never sinks below the turret. Pure. */
+export function boomRise(d, lift, s) {
+  const [p0, p1] = MACHINE.craneLiftPitch, l = Math.max(0, Math.min(1, lift));
+  return Math.max(0, Math.min(d * Math.tan(p0 + (p1 - p0) * l), MACHINE.craneRise * s));
+}
+/** How far the grab can be pulled up: the jaws' tips may rise until the cable is down to its shortest (`craneCableMin` x the crane's size), measured from the model's ground under the ring
+ *  (metres above their resting height; never negative). It follows the boom's tip, so a lower boom (lift / ext) means a lower limit. `ms.look` picks the crane (default: the first). */
+export function craneDropMax(m, ms) {
+  const lk = MACHINE.looks[ms.look | 0] || MACHINE.looks[0], s = lk.craneS;
+  const tip = lk.cranePy + boomRise(m.crane.ext, m.crane.lift, s);
+  return Math.max(0, tip - 0.61 * s - MACHINE.craneCableMin * s - MACHINE.craneRest);
+}
+/** Pull the grab's drop back into 0 .. craneDropMax (call after anything that moves the boom's tip). Returns true if it changed. */
+export function clampCraneDrop(m, ms) {
+  const c = m.crane, d = c.drop, k = fin(d) ? d : MACHINE.craneDrop;
+  c.drop = Math.max(0, Math.min(craneDropMax(m, ms), k));
+  return c.drop !== d;
+}
 const clampYaw = (y) => Math.max(-MACHINE.craneYawMax, Math.min(MACHINE.craneYawMax, y));
 const clampLift = (l) => Math.max(0, Math.min(1, l));
 const clampExt = (e, ms) => Math.max(MACHINE.craneExtMin, Math.min(Math.max(MACHINE.craneExtMin, ms.reach ?? 6), e));
 export function machineToSave(m) {
-  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift } };
+  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
 }
 
 /** Anything missing or invalid gives an unplaced machine; bed and fuel are clamped to the stats you own. */
@@ -70,6 +89,8 @@ export function machineFromSave(d, ms) {
   if (c && fin(c.yaw)) m.crane.yaw = clampYaw(c.yaw);
   if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms);
   if (c && fin(c.lift)) m.crane.lift = clampLift(c.lift); // (older saves: the default lift)
+  if (c && fin(c.drop)) m.crane.drop = c.drop; // (older saves: the default hang)
+  clampCraneDrop(m, ms);
   return m;
 }
 
@@ -259,13 +280,14 @@ export function craneTarget(m, ms, out = new THREE.Vector3()) {
   return modelGround(m, ms.post.x - ext * Math.sin(yaw), ms.post.z - ext * Math.cos(yaw), out);
 }
 /** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative), Space raises the boom and Shift lowers it (input.jump / input.sprint): 4 m/s, 1.2 rad/s and 0.5 lift/s,
- *  all scaled by the crane speed (1 / grabTime). Ignored while a grab runs. Clamps yaw to +-craneYawMax, the extension to [1.5, reach] and the lift to 0..1. Returns true if anything moved. */
+ *  all scaled by the crane speed (1 / grabTime); R / F (input.cableUp / cableDown) raise / lower the grab at 2 m/s the same way, and `input.wheel` notches (positive = up) move it 0.4 m each. Ignored while a grab runs. Clamps yaw to +-craneYawMax, the extension to [1.5, reach] the lift to 0..1 and the drop to 0..craneDropMax (also after the boom moved). Returns true if anything moved. */
 export function steerCrane(m, input, dt, ms) {
   const c = m.crane, f = 1 / (ms.grabTime || MACHINE.grabTime);
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0)), ml = (input.jump ? 1 : 0) - (input.sprint ? 1 : 0);
-  const y = c.yaw, e = c.ext, l = c.lift;
-  if (m.grabT <= 0) { c.yaw = clampYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms); c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); }
-  return c.yaw !== y || c.ext !== e || c.lift !== l;
+  const y = c.yaw, e = c.ext, l = c.lift, dr = c.drop, md = (input.cableUp ? 1 : 0) - (input.cableDown ? 1 : 0);
+  if (m.grabT <= 0) { c.yaw = clampYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms); c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); c.drop = dr + md * MACHINE.craneDropSpeed * f * dt + (input.wheel || 0) * MACHINE.craneDropStep; }
+  clampCraneDrop(m, ms);
+  return c.yaw !== y || c.ext !== e || c.lift !== l || c.drop !== dr;
 }
 
 /** How far ahead of the machine's centre (metres along its heading) a position stands: negative behind it. Pure; any length of `pos`. */

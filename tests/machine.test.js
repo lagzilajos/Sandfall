@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, describe, it } from 'vitest';
 import * as THREE from 'three';
 import { newMachine, parkMachine, machineToSave, machineFromSave, suckSand, suckFuel, pourCan, burn, grabBlock, startGrab, finishGrab } from '../src/game/machine.js';
 import { Heightfield } from '../src/world/heightfield.js';
@@ -166,13 +166,13 @@ test('exitSpot: giant look parked against the hangar side wall from inside -> yo
   }
 });
 
-import { craneTarget, steerCrane, postDir, entryKind, modelGround, forwardOf } from '../src/game/machine.js';
+import { craneDropMax, clampCraneDrop, boomRise, craneTarget, steerCrane, postDir, entryKind, modelGround, forwardOf } from '../src/game/machine.js';
 import { machineStats } from '../src/game/upgrades.js';
 const msFor = (levels = {}) => machineStats({ levels: { machine: 1, ...levels } });
 const hdgWorld = (m) => m.heading.clone();
 test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane speed)', () => {
   const ms = msFor(), m = newMachine();
-  expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
+  expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
   steerCrane(m, { moveZ: 1 }, 0.5, ms); expect(m.crane.ext).toBeCloseTo(3 + 4 * 0.5);
   steerCrane(m, { moveZ: -1 }, 0.25, ms); expect(m.crane.ext).toBeCloseTo(5 - 1);
   steerCrane(m, { moveX: -1 }, 0.5, ms); expect(m.crane.yaw).toBeCloseTo(0.6); // A swings left (positive yaw)
@@ -190,7 +190,7 @@ test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane s
 test('crane: W / S / A / D are ignored while a grab runs', () => {
   const ms = msFor(), m = newMachine(); m.grabT = 0.5;
   expect(steerCrane(m, { moveZ: 1, moveX: 1 }, 1, ms)).toBe(false);
-  expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
+  expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
 });
 test('craneTarget: ext metres from the post straight back, turned by yaw (A = to the operator left = the machine right)', () => {
   const ms = msFor(), m = parkedAt();
@@ -218,19 +218,19 @@ test('crane: the reach is measured from the post, so the arm at full extension i
 test('crane: saved and loaded, clamped on load, default for old saves', () => {
   const ms = msFor(), m = parkedAt(); m.crane.yaw = -1.1; m.crane.ext = 4.5; m.fuel = 5;
   const back = machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms);
-  expect(back.crane).toEqual({ yaw: -1.1, ext: 4.5, lift: 0.3 });
+  expect(back.crane).toEqual({ yaw: -1.1, ext: 4.5, lift: 0.3, drop: 2 });
   m.crane.lift = 0.85; expect(machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms).crane.lift).toBeCloseTo(0.85);
   const wild = machineToSave(m); wild.crane = { yaw: 9, ext: 99 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 1.6, ext: ms.reach, lift: 0.3 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 1.6, ext: ms.reach, lift: 0.3, drop: 2 });
   wild.crane = { yaw: 0, ext: 3, lift: 7 }; expect(machineFromSave(wild, ms).crane.lift).toBe(1);
   wild.crane = { yaw: 0, ext: 3, lift: -2 }; expect(machineFromSave(wild, ms).crane.lift).toBe(0);
   wild.crane = { yaw: 0, ext: 3, lift: 'x' }; expect(machineFromSave(wild, ms).crane.lift).toBe(0.3);
   wild.crane = { yaw: -9, ext: -1 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -1.6, ext: 1.5, lift: 0.3 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -1.6, ext: 1.5, lift: 0.3, drop: 2 });
   wild.crane = { yaw: 'x', ext: NaN };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
   delete wild.crane;
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
 });
 test('entryKind: the seat at the back, the cab only from the front and alongside the cab, the closer one where both apply, never through a wall or without the key', () => {
   const ms = msFor(), m = parkedAt(), spot = modelGround(m, ms.spot.x, ms.spot.z, new THREE.Vector3());
@@ -335,4 +335,65 @@ test('parked when the hangar is open or the key is owned; can enter only with th
   m.placed = true;
   expect(canEnterMachine(m, { owned: false, covered: true })).toBe(false);
   expect(canEnterMachine(m, { owned: true, covered: false })).toBe(true);
+});
+
+describe('the grab on its cable (crane.drop)', () => {
+  const lookStats = (look) => ({ ...msFor(), look });
+  it('starts halfway-ish and always inside 0 .. craneDropMax, for all three looks', () => {
+    for (const look of [0, 1, 2]) {
+      const ms = lookStats(look), m = newMachine();
+      expect(m.crane.drop).toBe(2);
+      const max = craneDropMax(m, ms);
+      expect(max).toBeGreaterThan(3); expect(max).toBeLessThan(6);
+      expect(m.crane.drop).toBeGreaterThan(0.25 * max); expect(m.crane.drop).toBeLessThan(0.75 * max);
+    }
+  });
+  it('R / F move it at 2 m/s scaled by the crane speed, the wheel 0.4 m a notch, and it clamps at both ends', () => {
+    const ms = lookStats(2), m = newMachine(), max = craneDropMax(m, ms);
+    expect(steerCrane(m, { cableUp: true }, 0.25, ms)).toBe(true); expect(m.crane.drop).toBeCloseTo(2.5);
+    steerCrane(m, { cableDown: true }, 0.5, ms); expect(m.crane.drop).toBeCloseTo(1.5);
+    steerCrane(m, { cableUp: true, cableDown: true }, 1, ms); expect(m.crane.drop).toBeCloseTo(1.5); // both: nothing
+    steerCrane(m, { wheel: 2 }, 0.016, ms); expect(m.crane.drop).toBeCloseTo(2.3);
+    steerCrane(m, { wheel: -1 }, 0.016, ms); expect(m.crane.drop).toBeCloseTo(1.9);
+    steerCrane(m, { cableDown: true }, 10, ms); expect(m.crane.drop).toBe(0);
+    expect(steerCrane(m, { cableDown: true }, 1, ms)).toBe(false);
+    steerCrane(m, { cableUp: true }, 100, ms); expect(m.crane.drop).toBe(max);
+    steerCrane(m, { wheel: 50 }, 0.016, ms); expect(m.crane.drop).toBe(max);
+    const fast = { ...msFor({ mspeed: 2 }), look: 2 }, m2 = newMachine();
+    steerCrane(m2, { cableUp: true }, 0.1, fast); expect(m2.crane.drop).toBeCloseTo(2 + 2 * 2 * 0.1);
+  });
+  it('is ignored while a grab runs', () => {
+    const ms = lookStats(0), m = newMachine(); m.grabT = 0.4;
+    expect(steerCrane(m, { cableUp: true, wheel: 3 }, 1, ms)).toBe(false); expect(m.crane.drop).toBe(2);
+  });
+  it('the limit follows the boom: a lower lift or a shorter arm pulls a high grab back down', () => {
+    const ms = lookStats(0), m = newMachine();
+    m.crane.lift = 1; m.crane.ext = 6; steerCrane(m, { cableUp: true }, 100, ms);
+    const high = m.crane.drop; expect(high).toBe(craneDropMax(m, ms));
+    steerCrane(m, { jump: false, sprint: true }, 1, ms); // boom down (lift 0.5 less)
+    expect(m.crane.lift).toBeCloseTo(0.5); expect(m.crane.drop).toBeLessThan(high); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
+    steerCrane(m, { moveZ: -1 }, 5, ms); expect(m.crane.ext).toBe(1.5);
+    expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms)); expect(m.crane.drop).toBeGreaterThanOrEqual(0);
+    m.crane.drop = 99; expect(clampCraneDrop(m, ms)).toBe(true); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
+    expect(clampCraneDrop(m, ms)).toBe(false);
+  });
+  it('the jaws never reach the tip: resting height + drop + the jaws + the shortest cable fits under the boom tip', () => {
+    for (const look of [0, 1, 2]) for (const lift of [0, 0.5, 1]) for (const ext of [1.5, 3, 9, 18]) {
+      const ms = lookStats(look), m = newMachine(), lk = MACHINE.looks[look]; m.crane.lift = lift; m.crane.ext = ext;
+      const tip = lk.cranePy + boomRise(ext, lift, lk.craneS);
+      expect(craneDropMax(m, ms)).toBeGreaterThanOrEqual(0);
+      expect(MACHINE.craneRest + craneDropMax(m, ms) + 0.61 * lk.craneS + MACHINE.craneCableMin * lk.craneS).toBeLessThanOrEqual(tip + 1e-9);
+    }
+  });
+  it('saved, clamped on load, default for old saves and bad values', () => {
+    const ms = lookStats(1), m = parkedAt(); m.crane.drop = 1.25;
+    expect(machineFromSave(JSON.parse(JSON.stringify(machineToSave(m))), ms).crane.drop).toBeCloseTo(1.25);
+    const wild = machineToSave(m);
+    wild.crane = { yaw: 0, ext: 3, lift: 0.3, drop: 99 }; expect(machineFromSave(wild, ms).crane.drop).toBeCloseTo(craneDropMax(newMachine(), ms));
+    wild.crane = { yaw: 0, ext: 3, lift: 0.3, drop: -4 }; expect(machineFromSave(wild, ms).crane.drop).toBe(0);
+    wild.crane = { yaw: 0, ext: 3, lift: 0.3, drop: 'x' }; expect(machineFromSave(wild, ms).crane.drop).toBe(2);
+    wild.crane = { yaw: 0, ext: 3, lift: 0.3 }; expect(machineFromSave(wild, ms).crane.drop).toBe(2); // an older save
+    delete wild.crane; expect(machineFromSave(wild, ms).crane.drop).toBe(2);
+    wild.crane = { yaw: 0, ext: 18, lift: 0, drop: 5 }; const back = machineFromSave(wild, ms); expect(back.crane.drop).toBeCloseTo(craneDropMax(back, ms)); // clamped against the loaded boom
+  });
 });

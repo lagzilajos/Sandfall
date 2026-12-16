@@ -11,6 +11,7 @@ const SPLASH_TIME = 0.8;
 export function createThrowFx(scene) {
   const flights = [];
   const splashes = [];
+  const falls = [];
   return {
     /** A small burst of white/blue droplets at a point on the water (`up` = outward direction there). */
     splash(at) {
@@ -40,7 +41,29 @@ export function createThrowFx(scene) {
       scene.add(g);
       flights.push({ g, from: from.clone(), to: to.clone(), up: from.clone().normalize(), t: 0 });
     },
+    /** Sand falling from `from` (the open jaws) straight down to `to` (the ring's ground point): a clump of grains with a little spread, speeding up like a stone. */
+    fall(from, to) {
+      const g = new THREE.Group(), h = from.distanceTo(to);
+      for (let k = 0; k < 18; k++) {
+        const m = new THREE.Mesh(GEO, MAT);
+        m.userData.off = new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.5);
+        m.userData.late = Math.random() * 0.25;
+        g.add(m);
+      }
+      scene.add(g);
+      falls.push({ g, from: from.clone(), to: to.clone(), t: 0, dur: Math.max(0.3, Math.min(1.3, Math.sqrt(2 * h / 9))) });
+    },
     update(dt) {
+      for (let i = falls.length - 1; i >= 0; i--) {
+        const f = falls[i];
+        f.t += dt;
+        if (f.t >= f.dur * 1.3) { scene.remove(f.g); falls.splice(i, 1); continue; }
+        f.g.children.forEach((m) => {
+          const u = Math.max(0, Math.min(1, (f.t - m.userData.late) / f.dur));
+          m.position.copy(f.from).lerp(f.to, u * u).add(m.userData.off);
+          m.visible = f.t >= m.userData.late;
+        });
+      }
       for (let i = splashes.length - 1; i >= 0; i--) {
         const f = splashes[i];
         f.t += dt;

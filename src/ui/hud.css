@@ -7,7 +7,7 @@
 #hud .bar > i { display: block; height: 100%; width: 100%; background: #5cccff; transition: width .2s; }
 #hud .bar.low > i { background: #ff8f5a; }
 #hud .drop { width: 16px; height: 20px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
-#hud .hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 17px; background: rgba(20,60,80,.35); padding: 6px 12px; border-radius: 8px; }
+#hud .hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); width: max-content; max-width: 92vw; text-align: center; font-size: 17px; background: rgba(20,60,80,.35); padding: 6px 12px; border-radius: 8px; }
 #hud .hint:empty { display: none; }
 #faint { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(255,170,90,.0); color: #fff; font: 600 26px "Trebuchet MS", system-ui, sans-serif; opacity: 0; transition: opacity .6s, background .6s; pointer-events: none; }
 #faint { text-align: center; align-content: center; }

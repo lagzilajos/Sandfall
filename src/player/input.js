@@ -27,7 +27,7 @@ export function createInput(canvas) {
         moveZ: (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0),
         moveX: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0),
         sprint: k('ShiftLeft') || k('ShiftRight'),
-        jump: k('Space'),
+        jump: k('Space'), cableUp: k('KeyR'), cableDown: k('KeyF'), wheel: -wheel, // (crane seat: R / F hold, the wheel scrolls the grab: positive = up)
         lookDX: dx * SENSITIVITY, lookDY: dy * SENSITIVITY,
         interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, admin, slot, slotDelta: wheel,
       };

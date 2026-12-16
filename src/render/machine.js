@@ -5,6 +5,7 @@
 // setLook only toggles the visibility of the look and its gear; update() only turns existing meshes (no allocation per frame).
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS } from '../config.js';
+import { boomRise } from '../game/machine.js';
 import { Batch } from './batch.js';
 import { createSwirl } from './swirl.js';
 import { createRadarScreen } from './radarScreen.js';
@@ -21,12 +22,7 @@ export function grabPhase(t) {
   return { swing: ease((t - 0.3) / 0.45), open, toTarget: t >= 0.5 };
 }
 
-/** The boom tip's height above the turret's axis for a tip `d` metres out (horizontally) at `lift` 0..1 (0 = fairly low, 1 = steep up) on a crane of size `s`: the boom pitch comes from the lift, but the tip never
- *  rises above `craneRise * s` (a long reach at full lift just flattens the boom) and never sinks below the turret. Pure. */
-export function boomRise(d, lift, s) {
-  const [p0, p1] = MACHINE.craneLiftPitch, l = clamp01(lift);
-  return Math.max(0, Math.min(d * Math.tan(lerp(p0, p1, l)), MACHINE.craneRise * s));
-}
+export { boomRise }; // (the boom's geometry is pure and lives in game/machine.js, which clamps the grab's cable with it)
 
 export { tarpPose, TARP_SECONDS } from './tarp.js'; // (the tarp is a curtain box under the hangar roof, built with the hangar and driven from here: see render/tarp.js)
 
@@ -38,16 +34,17 @@ const _tgt = { x: 0, y: 0, z: 0 };
 // Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
 export const LOOKS = [
   { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.0, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.62, w: 0.4 }, tracks: { x: 1.1, h: 0.95, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.2 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
-    crane: { py: 3.55, s: 0.9 }, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
+    crane: {}, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
   { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.5, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.3, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.1 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
-    crane: { py: 4.45, s: 1.25 }, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
+    crane: {}, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
   { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.2, wheels: { z: [2.0, -2.0], x: 1.72, r: 1.3, w: 0.85 }, tracks: { x: 1.65, h: 2.0, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.5, riser: 3.0 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
-    crane: { py: 5.85, s: 1.8 }, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
+    crane: {}, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
 // Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
 // socket sits on the bed's left wall above the wheel arches.
 LOOKS.forEach((o, i) => {
   o.cab.z0 = MACHINE.looks[i].cabRear; // (the cab's rear wall: game/machine.js entryKind reads it too)
+  o.crane.py = MACHINE.looks[i].cranePy; o.crane.s = MACHINE.looks[i].craneS;
   o.crane.x = MACHINE.looks[i].post.x; o.crane.z = MACHINE.looks[i].post.z; o.spot = MACHINE.looks[i].spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
   const bw = o.hw - 0.05;
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
@@ -213,7 +210,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   // persistent animation state (no allocation in update)
   let swing = 0, open = 0.15, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
   const tgtLocal = new THREE.Vector3(), hoseLocal = new THREE.Vector3(), hoseWorldUp = new THREE.Vector3();
-  let liftNow = MACHINE.craneLift;
+  let liftNow = MACHINE.craneLift, dropNow = MACHINE.craneDrop;
 
   function toLocal(w, out) { return out.copy(w).sub(group.position).applyQuaternion(_qInv); }
 
@@ -229,8 +226,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     L.yaw.rotation.y = yaw; L.boom.rotation.x = -pitch;
     L.outer.scale.z = len * 0.62; L.inner.scale.z = len + 0.05 * s; // (the inner bar reaches past the tip: the cable hangs from inside it)
     L.tip.position.z = len; L.tip.rotation.x = pitch;
-    const jawsY = lerp(bp.y, tgtLocal.y + 0.1, swing) + arc + L.hang; // where the hook block hangs (model frame): the jaws' tips just above the ground / the heap
-    const cl = Math.max(0.25 * s, py + rise - jawsY);
+    const jawsY = lerp(bp.y, tgtLocal.y + MACHINE.craneRest + dropNow, swing) + arc + L.hang; // where the hook block hangs (model frame): the jaws' tips `dropNow` above their resting height over the ring / just above the heap
+    const cl = Math.max(MACHINE.craneCableMin * s, py + rise - jawsY); // (the cable never gets shorter than that, so the jaws never touch the tip)
     L.cable.scale.y = cl; L.hook.position.y = -cl;
     const a = 0.95 * open; L.jawL.rotation.z = -a; L.jawR.rotation.z = a;
   }
@@ -281,6 +278,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       const ringed = !!crane && !tarp.shown();
       if (ringed) {
         if (Number.isFinite(crane.lift)) liftNow = clamp01(crane.lift);
+        if (Number.isFinite(crane.drop)) dropNow = Math.max(0, crane.drop);
         if (crane.at) toLocal(crane.at, tgtLocal);
         else { const po = LOOKS[look].crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
       }
@@ -314,6 +312,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     },
     /** The cab eye position in world coordinates (for the camera). */
     cabWorld(out) { const L = looks[look]; return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
+    /** Where the jaws' tips are in world coordinates right now (as of the last update): the sand falls from here. */
+    jawsWorld(out) { const L = looks[look]; L.hook.updateWorldMatrix(true, false); L.hook.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.hang); },
     /** The seated eye point of the crane seat in world coordinates (behind and above the crane, looking back along the boom). */
     seatWorld(out) { const L = looks[look]; return out.set(L.seat.px, L.seat.eyeY, L.seat.zs).applyQuaternion(group.quaternion).add(group.position); },
     /** The ground spot behind the machine where you stand to climb into the crane seat, in world coordinates. */

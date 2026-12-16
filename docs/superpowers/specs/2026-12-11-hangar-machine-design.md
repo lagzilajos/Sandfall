@@ -300,10 +300,19 @@ The phase-4 ladders also count toward the machine's look.
     runs from 0.1 rad (lift 0) to 1.0 rad (lift 1), the telescoping length follows so the tip hangs right above the ring, and the cable gets longer so the
     jaws still hang just above the ground. The tip never rises above 6 crane sizes over the turret (`MACHINE.craneRise`; a long reach at full lift just
     flattens the boom) and never sinks below the turret. With nobody in the seat the arm keeps its last pose. The hint reads
-    `E — get out · W/S arm · A/D swing · Space/Shift lift · click drop`.
+    `E — get out · W/S arm · A/D swing · Space/Shift boom · R/F cable · click drop` (since the cable control below).
   - *Entry:* the cab (`E — get in`) only works from the front and from the sides alongside the cab: your position along the machine's heading must be ahead of
     the cab's rear wall minus 0.3 m (`MACHINE.looks[i].cabRear`, checked in `entryKind` through `forwardOf`), on top of the range / no-wall checks. Behind
     that line (the back, alongside the bed) only the crane seat works (`E — crane` within 1.6 m of the spot), else nothing.
+- **The cable (2026-12-16, designer: "We can lift and lower the crane, but how do we lift the sand holder (the grab)? The cable."):** `crane.drop` is the
+  height of the jaws' tips above their resting spot, in metres: 0 = resting `MACHINE.craneRest` (0.1 m) above the ground over the ring, the maximum
+  (`craneDropMax`) = the jaws pulled up until the cable is down to `craneCableMin` (0.35 crane sizes) under the boom tip, so the jaws never touch the
+  tip or sink into the ground. The maximum follows the tip (`cranePy` + `boomRise(ext, lift)` per look), so lowering the boom or pulling the arm in pulls
+  a high grab back down (clamped after every move, every frame, and on load). Default `MACHINE.craneDrop` = 2 m (about halfway for all three looks),
+  saved with the machine, older saves get the default. Controls in the crane seat: **mouse wheel** (0.4 m a notch, scroll up = up), **R** raises and **F**
+  lowers at 2 m/s x the crane speed; ignored while a grab runs. **F** pours fuel only on foot (in the crane seat it lowers the cable). The cable length
+  follows `crane.drop` live; the grab animation dips to the bed and returns to the current hang height, and when the jaws open (grab time 0.78) the sand
+  falls (`throwFx.fall`) from the jaws' height to the ground at the ring. Where the sand lands is unchanged. No guide line is drawn.
 
 ## Designer change (2026-12-16): the treasure radar lives in the machine
 
