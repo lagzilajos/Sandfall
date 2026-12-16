@@ -168,3 +168,11 @@ test('survivalContext: inside the hut and the hangar is shade, just outside them
   expect(survivalContext(hutPoint(0, HUT.hd + 2).multiplyScalar(R), hf).inShade).toBe(false);
   expect(survivalContext(hangarPoint(0, HANGAR.hd + 2).multiplyScalar(R), hf).inShade).toBe(false);
 });
+
+test('the suit slows thirst: drain x thirstMult; water damage unchanged', () => {
+  const lost = (mult) => { const x = newSurvival(); const w = x.water; tickSurvival(x, { ...sun, thirstMult: mult }, 0.1); return w - x.water; };
+  const base = lost(undefined);
+  expect(base).toBeGreaterThan(0);
+  expect(lost(0.7)).toBeCloseTo(base * 0.7); expect(lost(0.45)).toBeCloseTo(base * 0.45);
+  const h = newSurvival(); tickHealth(h, 'swim', 0.1); expect(h.health).toBeCloseTo(HEALTH_MAX - SWIM_DAMAGE * 0.1);
+});

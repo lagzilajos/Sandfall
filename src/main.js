@@ -129,7 +129,7 @@ function applyStats() {
   inv.wall = stats.wall; inv.pump = !!stats.pump && !!stats.wall; inv.motor = !!stats.cauldronOn; // slot 6 (the fuel can) opens with the motor pump
   if (furnaceReady) { syncFurnace(); syncPump(); syncCauldronView(); ensureMachine(); syncMachine(); }
   hands.setCanLevel(stats.cauldronLevels?.can || 0);
-  hands.setLook({ glove: stats.glove, carry: stats.carryLook, mug: stats.mugLook }); // what you bought shows on you
+  hands.setLook({ glove: stats.glove, carry: stats.carryLook, mug: stats.mugLook, suit: stats.suitLook }); // what you bought shows on you
   legs.setLook(stats.bootsLook); legs.setNet(stats.netLevel);
   if (!inv.tool && held(inv) === 'tool') { inv.slot = 0; hands.setHeld('hands'); }
   if (!inv.wall && inv.slot === 3) { inv.slot = 0; hands.setHeld('hands'); }
@@ -878,7 +878,7 @@ function frame(now) {
       if (pourCan(machine, cauldron, stats.machine).ok) { hands.throwFlick(); save(); } else refuse();
     }
     const ctx = survivalContext(player.pos, heightfield);
-    ctx.swimming = swimming; ctx.inWater = player.inWater;
+    ctx.swimming = swimming; ctx.inWater = player.inWater; ctx.thirstMult = stats.thirstMult ?? 1;
     tickSurvival(surv, ctx, dt);
 
     _view.set(0, 0, -1).applyQuaternion(camera.quaternion);

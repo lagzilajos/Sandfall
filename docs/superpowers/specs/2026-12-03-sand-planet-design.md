@@ -137,8 +137,8 @@ crack upgrade. The pile is not drawn when empty.
 5. Real shovel
 6. Bucket
 7. Wheelbarrow — built: sold for 1500 coins at the hangar's work counter, only after the shop's Big sack. Carries 60, tips all 60 in one click in a 4 m circle (same `canBuildAt` rule), you walk at 80% speed while it is out on land (not in water). Replaces the bucket in slot 3; E at the hourglass fills it, F at the workbench banks its load. See §7.22
-8. Sand cannon — throws far
-9. Sand truck (the car) — drivable, throws sand
+8. ~~Sand cannon~~ — dropped (designer change 2026-12-16)
+9. Sand truck (the car) — this is the big machine below (designer change 2026-12-16)
 10. **The big machine** — drivable; a digging arm at the front and a sand bed
     behind it. You load sand into the bed; the arm scoops from the bed and
     dumps it into the water. Late-game; biggest throughput.
@@ -474,7 +474,7 @@ things, the shop cards, and small counters only. (It was an open market stall be
     hotbar slot shows a bar for the sack. F at the evaporator or hopper dumps the sack (`F - empty the sack`).
   - `render/pumpView.js` and the nozzle in the hands are gone.
 - **More pumps:** the pump ladder (§7.20) continues with the foot pump, the motor pump, the double motor pump and the giant pump.
-- **Not yet:** the suit.
+- **Not yet:** only the first two steps of the §7.6 suit ladder exist (the closet's Light suit and Desert suit, designer change 2026-12-16, see §7.22); the later steps (cooling vest, canteen belt, back tank) do not.
 
 ### 7.20 Pump ladder (money loop, slice E)
 The pump column of the shop is a ladder; each pump **replaces** the one before it. The numbers are the `PUMPS` table in `config.js`
@@ -637,7 +637,7 @@ The money shop is inside a small wooden hut that replaces the open stall. The wo
 - **Stations and the shared bank** (`STATIONS`, `levelStation`, `stationLevels`, `buy(up, id, station)` in `game/upgrades.js`; `ui/skillTree.js` shows one menu per station, titled Workbench / Wall bench / Closet): there is **one sand bank** (`upgrades.bank`); F still puts sand in only at the outside workbench; the closet just opens its own menu that shows and spends that bank (its footer says it is paid with the sand in the workbench outside); the wall bench is paid in coins. A menu only sells its own steps (`buy` refuses a step of another station with `station`).
   - **Workbench** columns: Hourglass crack, Sand tools, Mug, Wall (only the Sandbag wall, 20 sand: so you can have a wall before the hut key). Below the columns, just above the footer, a small **Hut key buy row** (see below).
   - **Wall bench**: the Wall column from level 2: Stone wall (150), Metal wall (500), Giant octagon (1500), paid in **coins** (`levelCurrency` is `'coins'`; the bench header shows coins and sand), each with its radius and max depth. The sandbag wall must be owned first (the later cards stay locked until then).
-  - **Closet**: **Boots** (Bare feet, Sandals 5, Rubber boots 18, Wading boots 45; unchanged numbers) and **Suit** (No suit, Wetsuit 40, Diving suit 120; both "Soon", no stats yet; the suit is the §7 ladder to come).
+  - **Closet**: **Boots** (Bare feet, Sandals 5, Rubber boots 18, Wading boots 45; unchanged numbers) and **Suit** (No suit, Wetsuit 40, Diving suit 120; **designer change 2026-12-16:** both are now real and renamed **Light suit** / **Desert suit** (first drafted as Wetsuit / Diving suit, then changed: the suits are about the heat, not the sea): `thirstMult` 1 / 0.7 / 0.45 multiplies the thirst drain (`tickSurvival`, via `ctx.thirstMult`), so you dry out 30% / 55% slower; water damage and swim speed are unchanged. `suitLook` is the first-person cuff: blue shirt / pale sand cotton with a thin white band / khaki with a brown leather wrist strap. Old saves: level 0).
   - **Old saves:** `levels.boots` and `levels.wall` carry over as they are (nothing refunded, nothing lost); a save has no `suit` level (0).
 - **Rules** (`game/hut.js`, pure): `hut = { key, unlocked }`. `giveKey` (the bench sold you the key), `unlockBlock` ('open' | 'nokey' | null), `unlock` (uses the key up, opens the hut for good), `doorPrompt` ('' open, `E — unlock` with the key, else `Locked`),
   `hasShopPurchase(upgrades)`, `hutToSave`, `hutFromSave(d, upgrades)`.

@@ -32,6 +32,12 @@ const SEAWATER = new THREE.MeshLambertMaterial({ color: '#76927f', transparent: 
 
 const SKIN = new THREE.MeshLambertMaterial({ color: '#e2b088', flatShading: true });
 const SLEEVE = new THREE.MeshLambertMaterial({ color: '#4a87b5', flatShading: true });
+// the suit cuffs (closet): the sleeve material is swapped by setLook({ suit }); the bands sit outside the cuff
+const LIGHT_CUFF = new THREE.MeshLambertMaterial({ color: '#e0d2a8', flatShading: true });
+const DESERT_CUFF = new THREE.MeshLambertMaterial({ color: '#a8935a', flatShading: true });
+const LIGHT_BAND = new THREE.MeshLambertMaterial({ color: '#f4f1e8', flatShading: true });
+const DESERT_STRAP = new THREE.MeshLambertMaterial({ color: '#5b3a1e', flatShading: true });
+const SUIT_CUFF = { shirt: SLEEVE, light: LIGHT_CUFF, desert: DESERT_CUFF };
 const ENAMEL = new THREE.MeshLambertMaterial({ color: '#3d7fc1', flatShading: true });
 const ENAMEL_IN = new THREE.MeshLambertMaterial({ color: '#e9eef2', flatShading: true, side: THREE.BackSide });
 const WHITE = new THREE.MeshLambertMaterial({ color: '#f2f4f5', flatShading: true });
@@ -136,7 +142,15 @@ function buildHand() {
   seam.position.set(0, 0.017, -0.05); seam.userData.seam = true; hand.add(seam);
   // cuff: the blue shirt sleeve (always there)
   const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.07, 8), SLEEVE);
-  cuff.rotation.x = Math.PI / 2; cuff.scale.set(1, 1, 0.62); cuff.position.z = 0.03; hand.add(cuff);
+  cuff.rotation.x = Math.PI / 2; cuff.scale.set(1, 1, 0.62); cuff.position.z = 0.03; cuff.userData.sleeve = true; hand.add(cuff);
+  // suit trim: thin rings that stand clear of the cuff (radius +3 mm / +6 mm, inside the cuff's length), hidden until the suit is bought
+  const cuffR = (z) => 0.0525 - 0.005 * (z - 0.03) / 0.07; // the cuff's radius at hand-space z
+  const trim = (suit, mat, z, h, out) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(cuffR(z + h / 2) + out, cuffR(z - h / 2) + out, h, 8, 1, true), mat); // (the +z end is the cuff's narrow end: local +y)
+    m.rotation.x = Math.PI / 2; m.scale.set(1, 1, 0.62); m.position.z = z; m.visible = false; m.userData.suitTrim = suit; hand.add(m); return m;
+  };
+  trim('light', LIGHT_BAND, 0.04, 0.008, 0.003);
+  trim('desert', DESERT_STRAP, 0.046, 0.014, 0.004);
   // ---- glove-only add-ons (thin, hidden when bare) ----
   const gadd = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); hand.add(gloveOnly(m)); return m; };
   // dark leather palm pad on the underside, and a leather knuckle strip across the back
@@ -157,7 +171,7 @@ function buildHand() {
   const buckle = gadd(new THREE.BoxGeometry(0.014, 0.004, 0.014), METAL, 0, 0.0455, 0.008);
   // sleeve showing out of the gauntlet's far end
   const sl = gadd(new THREE.CylinderGeometry(0.052, 0.054, 0.05, 8), SLEEVE, 0, 0, 0.085);
-  sl.rotation.x = Math.PI / 2; sl.scale.set(1, 1, 0.62);
+  sl.rotation.x = Math.PI / 2; sl.scale.set(1, 1, 0.62); sl.userData.sleeve = true;
   const fingers = [];
   // right hand, palm down: index on the thumb side (-x), pinky outside (+x)
   const specs = [[0.0115, 0.032, 0.028, -0.03], [0.012, 0.035, 0.03, -0.009], [0.0115, 0.033, 0.028, 0.012], [0.01, 0.026, 0.022, 0.032]];
@@ -635,7 +649,7 @@ export function createHands() {
   mirror.add(L.hand);
   // a long sleeve running back from the wrist, only shown while the left arm holds the sack (it is held out in the open, so the arm must reach the screen edge)
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.054, 0.7, 8), SLEEVE);
-  armL.rotation.x = Math.PI / 2; armL.scale.set(1, 1, 0.62); armL.position.z = 0.085 + 0.35; armL.visible = false; L.hand.add(armL);
+  armL.userData.sleeve = true; armL.rotation.x = Math.PI / 2; armL.scale.set(1, 1, 0.62); armL.position.z = 0.085 + 0.35; armL.visible = false; L.hand.add(armL);
   leftRig.visible = false;
   // the water in your cupped hands: a small flat pool lying in the cup (designer: the first look, but smaller)
   const handWater = new THREE.Mesh(new THREE.CircleGeometry(0.045, 28), SEAWATER_HAND);
@@ -717,9 +731,14 @@ export function createHands() {
   return {
     scene, camera,
     /** What your upgrades look like: glove on or bare hands, carry ('one'|'both'|'pockets'|'pouch'|'sack'|'bigsack'),
-     *  mug ('mug'|'bigMug'|'bottle'|'canteen'). */
-    setLook({ glove = false, carry = 'one', mug: mugKind = 'mug' }) {
+     *  mug ('mug'|'bigMug'|'bottle'|'canteen'), suit ('shirt'|'light'|'desert': the cuff). */
+    setLook({ glove = false, carry = 'one', mug: mugKind = 'mug', suit = 'shirt' }) {
       setGlove(glove);
+      const cuffMat = SUIT_CUFF[suit] || SLEEVE;
+      for (const h of [hand, L.hand]) h.traverse((m) => {
+        if (m.userData.sleeve) m.material = cuffMat;
+        if (m.userData.suitTrim) m.visible = m.userData.suitTrim === suit;
+      });
       carryLook = carry;
       const bagKind = carry === 'pouch' || carry === 'sack' || carry === 'bigsack' ? carry : null;
       if ((bag?.kind || null) !== bagKind) {

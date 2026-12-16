@@ -76,16 +76,16 @@ export const BRANCHES = [
     show: (l) => (l.soon ? 'coming soon' : l.wall ? `octagon ${l.wallRadius} m · ${l.wallMaxDepth} m deep` : 'nothing to place yet'),
   },
   {
-    // The suit (design §7.12 ladder, not built yet): sold at the closet in the shop hut. Only the first level (no suit) works; the rest are `soon` cards.
+    // The suit (designer change 2026-12-16, spec §7.6): sold at the closet. It slows how fast you dry out in the heat (thirstMult multiplies the thirst drain).
     id: 'suit', title: 'Suit', station: 'closet',
     levels: [
-      { name: 'No suit', suit: null },
-      { name: 'Wetsuit', soon: true },
-      { name: 'Diving suit', soon: true },
+      { name: 'No suit', thirstMult: 1, suitLook: 'shirt' },
+      { name: 'Light suit', thirstMult: 0.7, suitLook: 'light' },
+      { name: 'Desert suit', thirstMult: 0.45, suitLook: 'desert' },
     ],
     costs: [40, 120],
-    value: () => 0,
-    show: (l) => (l.soon ? 'coming soon' : 'just your clothes'),
+    value: (l) => Math.round((1 - l.thirstMult) * 100),
+    show: (l) => (l.thirstMult < 1 ? `you dry out ${Math.round((1 - l.thirstMult) * 100)}% slower` : 'just your clothes'),
   },
   {
     // The key to the shop hut's chained door (src/game/hut.js): paid from the bench's sand like the rest. Buying it puts the key in your hand

@@ -5,7 +5,7 @@ import { PILE_MAX, PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, 
 
 test('starting stats are the slow-start config values', () => {
   expect(statsFor(newUpgrades())).toEqual({ pileRate: PILE_RATE, carryMax: CARRY_MAX, carryLook: 'one', mugLook: 'mug', bootsLook: 'bare', glove: false, tool: null, handAmount: THROW_AMOUNT, handRadius: THROW_RADIUS,
-    toolAmount: 0, toolRadius: 0, toolCarry: 0, wadeDist: WADE_DIST, speedMult: 1, swimMult: 1, mugSips: MUG_SIPS, wall: null, wallRadius: 0, wallWater: 0, wallMaxDepth: 0, suit: null, hutKey: false, pump: false, pumpStep: 0, cauldronOn: false, netLevel: 0, radarRange: 0, bagMax: 1, furnace: { size: 0, reserve: 0, speed: 0, money: 0 }, cauldronLevels: { size: 0, recipe: 0, can: 0, stir: 0 }, cauldron: cauldronStats(), machine: machineStats(newUpgrades()), pileMax: PILE_MAX });
+    toolAmount: 0, toolRadius: 0, toolCarry: 0, wadeDist: WADE_DIST, speedMult: 1, swimMult: 1, mugSips: MUG_SIPS, wall: null, wallRadius: 0, wallWater: 0, wallMaxDepth: 0, thirstMult: 1, suitLook: 'shirt', hutKey: false, pump: false, pumpStep: 0, cauldronOn: false, netLevel: 0, radarRange: 0, bagMax: 1, furnace: { size: 0, reserve: 0, speed: 0, money: 0 }, cauldronLevels: { size: 0, recipe: 0, can: 0, stir: 0 }, cauldron: cauldronStats(), machine: machineStats(newUpgrades()), pileMax: PILE_MAX });
 });
 test('every branch gets better each level and costs go up', () => {
   for (const b of BRANCHES) {
@@ -15,7 +15,7 @@ test('every branch gets better each level and costs go up', () => {
   }
 });
 test('the first upgrade of every branch is cheap (a few minutes of sand)', () => {
-  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow' && !x.station?.startsWith('hangar') && x.station !== 'cranebench')) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (not built yet) and the wheelbarrow (1500 coins) are bigger first purchases
+  for (const b of BRANCHES.filter((x) => x.id !== 'wall' && x.id !== 'key' && x.id !== 'suit' && x.id !== 'barrow' && !x.station?.startsWith('hangar') && x.station !== 'cranebench')) expect(b.costs[0]).toBeLessThanOrEqual(6); // the wall (20), the hut key (60), the suit (40) and the wheelbarrow (1500 coins) are bigger first purchases
 });
 test('deposit moves the sand in your hand into the bank', () => {
   const up = newUpgrades(), sand = { pile: 0, carried: 2 };
@@ -193,15 +193,20 @@ test('the wall is split: the sandbag wall at the workbench, the later walls at t
   expect(wall.levels.slice(2).every((l) => !l.soon && l.currency === 'coins')).toBe(true);
   expect(wall.costs).toEqual([20, 150, 500, 1500]);
 });
-test('the suit column exists with only "coming soon" cards: nothing to buy, no stats', () => {
+test('the suit column: light suit and desert suit are buyable at the closet only', () => {
   const suit = BRANCHES.find((b) => b.id === 'suit');
-  expect(suit.levels.map((l) => l.name)).toEqual(['No suit', 'Wetsuit', 'Diving suit']);
-  expect(suit.levels.slice(1).every((l) => l.soon)).toBe(true);
+  expect(suit.levels.map((l) => l.name)).toEqual(['No suit', 'Light suit', 'Desert suit']);
+  expect(suit.levels.some((l) => l.soon)).toBe(false);
+  expect(suit.costs).toEqual([40, 120]);
   const up = newUpgrades(); up.bank = 9999;
-  expect(buy(up, 'suit', 'closet')).toEqual({ ok: false, reason: 'soon' });
-  expect(up.bank).toBe(9999); expect(up.levels.suit).toBe(0);
-  expect(Object.keys(statsFor(up))).not.toContain('soon');
-  expect(sanitizeUpgrades({ levels: { suit: 2 } }).levels.suit).toBe(0); // clamped to what works
+  expect(buy(up, 'suit', 'bench')).toEqual({ ok: false, reason: 'station' });
+  expect(buy(up, 'suit', 'closet').ok).toBe(true); expect(up.bank).toBe(9959);
+  expect(statsFor(up)).toMatchObject({ thirstMult: 0.7, suitLook: 'light' });
+  expect(buy(up, 'suit', 'closet').ok).toBe(true); expect(up.bank).toBe(9839);
+  expect(statsFor(up)).toMatchObject({ thirstMult: 0.45, suitLook: 'desert' });
+  expect(maxLevel(suit)).toBe(2);
+  expect(sanitizeUpgrades({ levels: { suit: 2 } }).levels.suit).toBe(2);
+  expect(sanitizeUpgrades({}).levels.suit).toBe(0); // old saves: no suit
 });
 test('every station pays from the same bank; a menu only sells its own steps', () => {
   const up = newUpgrades(); up.bank = 30;

@@ -31,7 +31,7 @@ export function drainRate({ inShade, onPlayerSand, onGrass = false, angleFromHom
 export function tickSurvival(surv, ctx, dt) {
   dt = Math.min(dt, MAX_DT);
   if (surv.passedOut) return surv;
-  surv.water = Math.max(0, surv.water - drainRate(ctx) * dt);
+  surv.water = Math.max(0, surv.water - drainRate(ctx) * (ctx.thirstMult ?? 1) * dt); // the suit's thirstMult slows the drying out
   if (surv.water <= 0) { surv.passedOut = true; surv.faintCause = 'heat'; return surv; }
   return tickHealth(surv, ctx.inWater ?? !!ctx.swimming, dt);
 }
