@@ -93,8 +93,8 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
    - Fill the hole with sand, then pick the wall up and reuse it.
    - A **shop** sells, for money: the shovel, sand sack and bucket (next on the tool ladder), then the wheelbarrow and the **big machine** (the drivable sand truck; designer change 2026-12-16: the sand cannon is dropped). It also sells the suit ladder (T-shirt → sun hat → cooling vest → desert suit → canteen belt → water tank on your back), wall upgrades (sandbags → stone → metal → giant) and evaporator upgrades.
    - The wall is in hotbar slot 4 and the pump in slot 5; the fuel can is slot 6 (from the motor pump); the sand gun would be slot 7.
-5. **Stations and rings:**
-   - A **planet meter** shows how much of the planet is land.
+5. **Stations and rings:** (the meter and the rings are ✅ done; water stations are next)
+   - A **planet meter** (top centre) counts the land you have made (m²) toward ring goals (designer change 2026-12-16: ring goals, not the real planet percent, because the planet is huge): 1500 / 6000 / 20000 m² open Deep water, Very deep and The Abyss. Rings never close again. A locked ring stops only one thing: you can't place a wall in it (the ghost goes red, `Ring locked`); swimming and driving there are fine. A toast says `Deep water is open!`.
    - Filling it unlocks the rings (shallows → deep → very deep → the Abyss).
    - Each new ring shows outlines where **water stations** can go: built with sand, upgraded with money (barrel → station → big station with shade).
 6. **Night and monsters:**
@@ -171,6 +171,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 |---|---|
 | `boot.js` | Shows the loading screen, then loads the game |
 | `main.js` | Wires everything together: world, rendering, player, UI, save, the frame loop |
+| `game/planet.js` | Planet meter logic: land made (counted once, then followed through the heightfield's change events), open rings (never fewer), `ringLocked`, save / load |
 | `config.js` | Tuning numbers (planet size, grid, speeds, thirst, sand rates…) |
 | `game/sand.js` | Pile growth, scooping, where a throw lands, throwing, `canBuildAt` (deep water needs the wall) |
 | `game/survival.js` | Water bar, shade/grass/sand drain, health (swim and shallow damage, regen), slurp, pond, pass out (coin loss) and respawn |
@@ -235,7 +236,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `ui/menu.js` | Title and pause menus |
 | `ui/floatLabel.js` | A reusable floating icon-and-text label that follows a point in the world |
 | `ui/benchLabel.js`, `ui/evapLabel.js` | The floating sand counter at the workbench and the tank level at the evaporator |
-| `ui/hud.js`, `ui/hud.css` | Coin counter, water and health bars, red/swim vignettes, key prompts (E / F at things), pass-out fade |
+| `ui/hud.js`, `ui/hud.css` | Planet meter bar (top centre) and the ring-open toast, coin counter, water and health bars, red/swim vignettes, key prompts (E / F at things), pass-out fade |
 | `ui/hotbar.js` | Hotbar slots (six, centred), icons, sip dots (grey-green for seawater), sand carry counter (left), treasure counter (right) |
 | `ui/machineBar.js` | The little bar shown instead of the hotbar while you sit in the machine's cab: bed load, grab size (`12 / 20` while the jaws hold sand; `PIPE 30 / s` with the pour pipe), water (only with the water tank), fuel |
 | `ui/skillTree.js` | The upgrade screen for the workbench, the wall bench, the closet and the hangar (locked cards show "Locked") (only what that station sells; finished branches show "Fully upgraded", unbuilt steps "Soon") |

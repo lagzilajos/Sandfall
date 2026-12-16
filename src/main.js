@@ -57,6 +57,8 @@ import { AUTOSAVE_SECONDS, ISLAND_ANGLE, BEACH_HEIGHT, SAVE_KEY } from './config
 import { CELL_COUNT, cellToDir } from './world/cubeSphere.js';
 import { angleFromPole } from './world/seabed.js';
 import { makeWall, ghostCentre, rotFacing, checkPlacement, REASON_LABEL, aimedAtInnerWater, distanceToOutline, pickupBlock, fillBand, waterFor, settleDry, level as wallLevel } from './game/wall.js';
+import { newPlanet, trackLand, recount, updatePlanet, ringLocked, planetProgress } from './game/planet.js';
+import { PLANET } from './config.js';
 import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
@@ -71,6 +73,7 @@ const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
 const scenery = createScenery(scene);
 
 const heightfield = new Heightfield();
+const planet = newPlanet(); trackLand(planet, heightfield); // the planet meter: land made (counted once, then followed by the heightfield's change events) and the rings open
 const terrain = new TerrainChunks(scene, heightfield);
 const wallView = createWallView(scene, scenery.water, heightfield);
 const wallGauge = createWallGauge(scene); // the water pie over the placed wall
@@ -89,6 +92,11 @@ const legs = createLegs(scene);
 const inv = newInventory();
 // Refused actions just shake the hotbar (no text hints).
 function refuse() { hotbar.shake(); }
+/** checkPlacement plus the planet's rule: no wall in a ring that is still closed (reason 'ring'). */
+function checkWall(c, rot) {
+  if (ringLocked(planet, c)) return { valid: false, reason: 'ring', wall: makeWall(c, rot, { radius: stats.wallRadius, kind: stats.wall }), deepest: NaN }; // (said first: it is the reason that matters out there)
+  return checkPlacement(heightfield, c, rot, stats.wallRadius, stats.wallMaxDepth, stats.wall);
+}
 let faintCharged = false, faintLoss = 0, faintTimer = 0, wallTimer = 0, ghostCheck = null;
 const adminOverlay = createAdminOverlay(scene, heightfield);
 const adminPanel = createAdminPanel();
@@ -419,7 +427,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine };
+const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -452,6 +460,7 @@ function applyLoaded(l) {
   Object.assign(sand, l.sand); Object.assign(surv, l.surv); Object.assign(upgrades, l.upgrades);
   Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); Object.assign(machine, l.machine); wallet.money = l.money;
   shelf.sync(treasure.shelf);
+  recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
   hutView.setUnlocked(hut.unlocked);
   hangarView.setUnlocked(hangar.unlocked);
   applyStats(); // also sets the evaporator's level from the furnace steps you own, before it boils for the time you were away
@@ -520,7 +529,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { planet, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -604,6 +613,8 @@ function frame(now) {
   if (window.__debug.queue.length) Object.assign(inp, window.__debug.queue.shift());
   if (window.__debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
   hud.setVisible(playing);
+  if (updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
+  hud.setPlanet(benchOpen || shopOpen ? null : planetProgress(planet));
   if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
     if (r.gift) { if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand // admin mode: the number keys toggle layers, not hotbar slots
@@ -754,14 +765,14 @@ function frame(now) {
     if (wallHeld && !wall && !swimming) {
       wallTimer -= dt;
       const c = ghostCentre(player.pos, player.forward, stats.wallRadius), rot = rotFacing(c, player.forward);
-      if (wallTimer <= 0 || !ghostCheck) { ghostCheck = checkPlacement(heightfield, c, rot, stats.wallRadius, stats.wallMaxDepth, stats.wall); wallTimer = 0.1;
-        const dp = ghostCheck.deepest; ghostCheck.label = ghostCheck.reason === 'deep' ? `${dp.toFixed(1)} m — too deep` : Number.isFinite(dp) && ghostCheck.valid ? `${dp.toFixed(1)} m` : REASON_LABEL[ghostCheck.reason] || '';
+      if (wallTimer <= 0 || !ghostCheck) { ghostCheck = checkWall(c, rot); wallTimer = 0.1;
+        const dp = ghostCheck.deepest; ghostCheck.label = ghostCheck.reason === 'deep' ? `${dp.toFixed(1)} m — too deep` : Number.isFinite(dp) && ghostCheck.valid ? `${dp.toFixed(1)} m` : ghostCheck.reason === 'ring' ? 'Ring locked' : REASON_LABEL[ghostCheck.reason] || '';
       }
       wallView.setGhost(makeWall(c, rot, { radius: stats.wallRadius, kind: stats.wall }), ghostCheck.valid, ghostCheck.label); // drawn every frame, checked every 0.1 s
     } else { wallView.setGhost(null); ghostCheck = null; wallTimer = 0; }
     if (inp.throw && wallHeld && !wall && !swimming) {
       // click: put the wall down where the ghost is (only when it is allowed there)
-      const c = ghostCentre(player.pos, player.forward, stats.wallRadius), r = checkPlacement(heightfield, c, rotFacing(c, player.forward), stats.wallRadius, stats.wallMaxDepth, stats.wall);
+      const c = ghostCentre(player.pos, player.forward, stats.wallRadius), r = checkWall(c, rotFacing(c, player.forward));
       if (r.valid) {
         r.wall.cap = r.wall.water = waterFor(stats.wallWater, r.wall.depth); // deeper inside → more water to pump
         heightfield.setWall(r.wall); wallView.sync(r.wall); hands.throwFlick(); save();
@@ -953,6 +964,7 @@ function frame(now) {
     else if (nearGlass && holdsSand(held(inv)) && poolAmount() > 0) hintText = poolAmount() < carryLimit(stats, held(inv)) && sand.pile >= 1 ? 'E — scoop sand · F — put sand back' : 'F — put sand back';
     else if (nearGlass && poolAmount() < carryLimit(stats, held(inv)) && !mugOut && sand.pile >= 1) hintText = 'E — scoop sand';
     else if (atPond && mugOut && (surv.mugSips < stats.mugSips || surv.water < WATER_MAX - 1)) hintText = 'E — fill your mug';
+    else if (wallHeld && !wall && ghostCheck && ghostCheck.reason === 'ring') hintText = 'Ring locked';
     hud.update({ surv, hintText: swimming ? '' : hintText, swimming, money: wallet.money, showMoney: evap.used });
     updateHotbar();
   }

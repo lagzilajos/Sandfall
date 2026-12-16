@@ -13,11 +13,12 @@ import { treasureToSave, treasureFromSave } from './treasure.js';
 import { hutToSave, hutFromSave } from './hut.js';
 import { hangarToSave, hangarFromSave } from './hangar.js';
 import { machineToSave, machineFromSave } from './machine.js';
+import { planetToSave, planetFromSave } from './planet.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 
-export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine }) {
+export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet }) {
   const cells = [];
   for (const i of heightfield.changedCells()) {
     const h = heightfield.height(i);
@@ -41,6 +42,7 @@ export function serialize({ heightfield, player, sand, surv, upgrades, evap, wal
     hut: hut ? hutToSave(hut) : null,
     hangar: hangar ? hangarToSave(hangar) : null,
     machine: machine ? machineToSave(machine) : null,
+    planet: planet ? planetToSave(planet) : null,
     upgrades: upgrades ? { bank: upgrades.bank, levels: { ...upgrades.levels }, shop: { ...upgrades.shop } } : undefined,
   });
 }
@@ -108,6 +110,7 @@ export function deserialize(str, heightfield) {
     hut: hutL,
     hangar: hangarFromSave(d.hangar), // older saves: locked, no key
     machine: machineFromSave(d.machine, machineStats(up)), // older saves: no machine (unplaced)
+    planet: planetFromSave(d.planet), // older saves: 1 ring open; main.js then works it out from the land (updatePlanet)
     wall, // also already set on the heightfield; null when none was saved
   };
 }

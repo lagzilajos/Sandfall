@@ -16,6 +16,10 @@ On Windows PowerShell, if you get *"running scripts is disabled"*, use `npm.cmd 
 
 Open the address Vite prints (usually http://localhost:5173) and click **Start**.
 
+## Planet meter and rings
+
+A bar at the top centre shows the land you have made (in m²) toward the next ring: for example `Deep water · 1 240 / 1 500 m²`. Reaching 1500, 6000 and 20000 m² opens **Deep water**, **Very deep** and **The Abyss** (a short message tells you). Rings never close again. You can only place a **wall** in an open ring; in a locked one the ghost turns red and the hint says `Ring locked`. Swimming and driving there is still allowed.
+
 ## Treasure radar
 
 The **treasure radar** is part of the big machine: buy it in the hangar menu (**Radar** column, 800 coins, needs the machine key). It is a small (compact) console in the machine's cab on the driver's right, with a round green screen turned towards the driver's seat: look to the right (and a little down) from the driver's seat to read it; looking forward it is out of the way. There is no handheld radar and nothing shows on foot or in the crane seat. The machine is in the middle of the screen, the machine's heading is up, a sweep line turns round, and the 25 most valuable treasure finds on the seabed within range are dots coloured by value (bronze-grey cheap, green, blue, purple, gold for the best); the most valuable find in range has its coin value beside it. Finds already taken do not show. The range grows in three more hangar steps: 15 m, 30 m (1500 coins), 60 m (4000), 120 m (10000). A radar bought in the shop in an older save moves to the hangar radar once you own the machine key.

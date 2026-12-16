@@ -76,6 +76,10 @@ measured by distance from home:
 Rings unlock as the **planet meter** fills (see §7.4). When a ring unlocks,
 glowing outlines appear where water stations can be built there.
 
+**Built (designer change 2026-12-16):** ring 0 is always open; rings 1–3 open at the goals in §7.4 and never close again.
+A locked ring stops only one thing: you cannot place a wall whose centre is in it (the ghost is red, label and hint `Ring locked`).
+Swimming and driving there are allowed. `RING_ANGLES` in `config.js` give the borders (0.70 / 1.57 / 2.44 rad from the pole).
+
 ### 5.3 Filling water with sand
 - Every spot of ocean has a depth. Dumping sand raises the seabed there.
 - When a spot's seabed rises above sea level it becomes **land** you can walk
@@ -146,6 +150,12 @@ crack upgrade. The pile is not drawn when empty.
 ### 7.4 Planet meter
 Shows % of the planet turned into land. Filling it unlocks rings and reveals
 new things (islands, wrecks, ruins to explore/loot).
+
+**Built (designer change 2026-12-16):** the meter counts **ring goals**, not the real percent (the planet is huge, R = 1000 m).
+Land made = player-sand cells (originally sea, now height ≥ 0) × `CELL_SIZE²` in m², over the whole planet. It is counted once on load
+and then updated from the heightfield's change events (`game/planet.js`). `PLANET.goals = [1500, 6000, 20000]` m² open ring 1, 2, 3
+(`PLANET.names`). The open count never goes down (saved as `planet: { open }`; old saves work it out from their land). HUD: a bar at the
+top centre with the next ring's name and `land / goal m²` (`All rings open · N m²` at the end) and a ~3 s toast `<Ring> is open!`.
 
 ### 7.5 The money loop: wall → pump → evaporator
 (Slice A — wall, placing, scooping with the mug, walking on the drained seabed — is built: see §7.16. Slice B — evaporator and money — is built: see §7.17. Treasure and the trophy shelf (point 4) are built: see §7.19.)

@@ -11,6 +11,8 @@ export function createHud() {
     <div class="cross"></div>
     <div class="hint"></div>
     <div class="toast"></div>
+    <div class="ringtoast"></div>
+    <div class="planet"><div class="pbar"><i></i></div><div class="ptext"></div></div>
     <div class="vig vig-swim"></div>
     <div class="vig vig-hurt"></div>
     <div class="vig vig-thirst"></div>
@@ -33,12 +35,16 @@ export function createHud() {
   const bar = $('.panel:not(.hp) .bar'), fill = $('.panel:not(.hp) .bar > i');
   const hpPanel = $('.panel.hp'), hpFill = $('.panel.hp .bar > i');
   const vigHurt = $('.vig-hurt'), vigThirst = $('.vig-thirst'), vigSwim = $('.vig-swim');
-  const hint = $('.hint'), toastEl = $('.toast');
+  const hint = $('.hint'), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
+  const planetEl = $('.planet'), planetFill = $('.planet .pbar > i'), planetText = $('.planet .ptext');
+  let planetShown = '';
+  const fmt = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   const moneyEl = $('.money'), moneyN = $('.money .n'), moneyPlus = $('.money .plus');
   let moneyShown = 0, popT = 0, fainted = false;
   // A finished CSS animation restarts when its element goes display:none -> shown (pause/continue hides the whole HUD).
   // So drop the trigger classes the moment each animation ends and nothing is replayed on resume.
   toastEl.addEventListener('animationend', () => toastEl.classList.remove('go'));
+  ringToastEl.addEventListener('animationend', () => ringToastEl.classList.remove('go'));
   moneyPlus.addEventListener('animationend', () => moneyPlus.classList.remove('go'));
   moneyEl.addEventListener('animationend', (e) => { if (e.target === moneyEl) moneyEl.classList.remove('pop'); });
   return {
@@ -72,9 +78,18 @@ export function createHud() {
     setFaint(on, cause = 'heat', coinsLost = 0) { fainted = on; if (on) vigThirst.style.opacity = '0'; if (on) { faintMsg.textContent = FAINT_TEXT[cause] || FAINT_TEXT.heat; faintLoss.textContent = coinsLost > 0 ? `\u2212${coinsLost} coins` : ''; } faint.classList.toggle('drowned', cause === 'drowned'); faint.classList.toggle('on', on); },
     /** A short floating line above the hint, e.g. "+ Shell" (it fades by itself). */
     toast(text) { toastEl.textContent = text; toastEl.classList.remove('go'); void toastEl.offsetWidth; toastEl.classList.add('go'); },
+    /** The planet meter (top centre): { area, name, goal } from planetProgress, or null to hide it (menus open). name null = every ring open. */
+    setPlanet(p) {
+      planetEl.classList.toggle('show', !!p);
+      if (!p) return;
+      const text = p.name ? `${p.name} \u00b7 ${fmt(p.area)} / ${fmt(p.goal)} m\u00b2` : `All rings open \u00b7 ${fmt(p.area)} m\u00b2`;
+      if (text !== planetShown) { planetShown = text; planetText.textContent = text; planetFill.style.width = `${(p.name ? Math.min(1, p.area / p.goal) * 100 : 100).toFixed(1)}%`; }
+    },
+    /** A short centred line for about 3 s, e.g. "Deep water is open!". */
+    ringToast(text) { ringToastEl.textContent = text; ringToastEl.classList.remove('go'); void ringToastEl.offsetWidth; ringToastEl.classList.add('go'); },
     setVisible(on) {
       root.style.display = on ? '' : 'none';
-      if (!on) { toastEl.classList.remove('go'); moneyPlus.classList.remove('go'); moneyEl.classList.remove('pop'); } // anything still animating is dropped, not replayed on resume
+      if (!on) { toastEl.classList.remove('go'); ringToastEl.classList.remove('go'); moneyPlus.classList.remove('go'); moneyEl.classList.remove('pop'); } // anything still animating is dropped, not replayed on resume
     },
   };
 }

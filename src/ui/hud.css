@@ -44,3 +44,13 @@
 #hud .toast { position: absolute; left: 50%; top: 38%; transform: translate(-50%, 0); font-size: 20px; font-weight: 700; color: #ffe37a; padding: 4px 12px; border-radius: 999px; background: rgba(20,60,80,.35); opacity: 0; pointer-events: none; white-space: nowrap; }
 #hud .toast.go { animation: toast-up 1.6s ease-out; }
 @keyframes toast-up { 0% { opacity: 0; transform: translate(-50%, 24px); } 15% { opacity: 1; transform: translate(-50%, 0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -30px); } }
+
+/* planet meter: top centre, between the coin counter (right) and the hint (middle of the screen); a sand-coloured fill */
+#hud .planet { position: absolute; left: 50%; top: 20px; transform: translate(-50%, -6px); width: 260px; max-width: 46vw; display: grid; gap: 5px; padding: 8px 14px; border-radius: 12px; background: rgba(20,60,80,.35); text-align: center; opacity: 0; transition: opacity .35s, transform .35s; }
+#hud .planet.show { opacity: 1; transform: translate(-50%, 0); }
+#hud .planet .pbar { height: 10px; border-radius: 5px; background: rgba(255,255,255,.25); overflow: hidden; }
+#hud .planet .pbar > i { display: block; height: 100%; width: 0; background: #f0d28a; transition: width .3s; }
+#hud .planet .ptext { font-size: 14px; font-weight: 700; white-space: nowrap; }
+#hud .ringtoast { position: absolute; left: 50%; top: 28%; transform: translate(-50%, 0); font-size: 28px; font-weight: 700; color: #ffe37a; padding: 8px 20px; border-radius: 999px; background: rgba(20,60,80,.5); opacity: 0; pointer-events: none; white-space: nowrap; }
+#hud .ringtoast.go { animation: ring-toast 3s ease-out; }
+@keyframes ring-toast { 0% { opacity: 0; transform: translate(-50%, 16px) scale(.94); } 10% { opacity: 1; transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -12px); } }
