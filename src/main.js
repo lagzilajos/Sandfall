@@ -61,6 +61,8 @@ import { newPlanet, trackLand, recount, updatePlanet, ringLocked, planetProgress
 import { newStations, SPOTS as STATION_SPOTS, nearestSpot, isBuilt as stationBuilt, levelOf as stationLevel, buildStation, upgradeStation, fillMug as stationFillMug, tickStations, spec as stationSpec, catchUp as catchUpStations, stationHint } from './game/stations.js';
 import { createStationsView } from './render/stations.js';
 import { PLANET } from './config.js';
+import { newCrabs, clearCrabs, tickCrabs, spawnCrab, hitCrab, nearestCrab } from './game/crabs.js';
+import { createCrabsView } from './render/crabs.js';
 import { newClock, tickClock, nightFactor, isNight, clockText, adminJump } from './game/daynight.js';
 import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
@@ -195,6 +197,9 @@ const evap = newEvaporator();
 const wallet = { money: 0 };
 const stations = newStations(); // the water stations built so far (outlines in every open ring: built with sand, upgraded with coins, they refill your mug)
 const stationsView = createStationsView(scene, heightfield);
+const crabs = newCrabs(); // the night crabs (spec §7.9): never saved, a load starts with none
+const crabsView = createCrabsView(scene, heightfield);
+const crabCtx = { hf: heightfield, clock, playerPos: null, surv: null, stations, inCab: false }; // (filled each frame: no allocation)
 for (const sp of STATION_SPOTS) OBSTACLES.push({ kind: 'circle', dir: sp.dir, radius: 0.6, top: -Infinity }); // solid once built
 const STATION_SOLID = [0, 0.6, 1.0, 1.45]; // by level, metres
 /** Keep each station's solid circle in step with what is built. */
@@ -484,6 +489,7 @@ function applyLoaded(l) {
   shelf.sync(treasure.shelf);
   recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
   Object.assign(clock, l.clock); // (older saves: morning)
+  clearCrabs(crabs); crabsView.clear(); surv.regenPause = 0; // (crabs are not saved)
   stations.built = l.stations.built; stationsView.reset(); syncStationSolids();
   if (!gameStarted) catchUpStations(stations, l.stationsAt); // (they kept refilling while the page was closed)
   hutView.setUnlocked(hut.unlocked);
@@ -554,7 +560,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -1009,6 +1015,9 @@ function frame(now) {
     hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used });
     updateHotbar();
   }
+  crabCtx.playerPos = player.pos; crabCtx.surv = surv; crabCtx.inCab = inCab;
+  if (tickCrabs(crabs, crabCtx, dt).hit > 0) hud.crabHit(); // the night crabs walk, wash and shoot bubbles
+  crabsView.update(dt, crabs);
   if (!inCab) syncCamera(0); // pick up late changes (stomp dip) without advancing the eye smoothing/bob twice
   updateBenchLabel(benchNear);
   updateEvapLabel(evapNear);

@@ -2,7 +2,7 @@
 import './hud.css';
 import { WATER_MAX, HEALTH_MAX } from '../config.js';
 
-const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…' };
+const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…', crab: 'The crabs got you…' };
 
 export function createHud() {
   const root = document.createElement('div');
@@ -16,6 +16,7 @@ export function createHud() {
     <div class="dnclock"><svg class="sunic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#ffd54a" stroke="#fff" stroke-width="1.4"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1" stroke="#ffd54a" stroke-width="1.9" stroke-linecap="round"/></svg><svg class="moonic" viewBox="0 0 24 24"><path d="M19.6 14.6A8.4 8.4 0 0 1 9.4 4.4a8.4 8.4 0 1 0 10.2 10.2z" fill="#dfe8ff" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="dtext"></span></div>
     <div class="vig vig-swim"></div>
     <div class="vig vig-hurt"></div>
+    <div class="vig vig-crab"></div>
     <div class="vig vig-thirst"></div>
     <div class="money"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#f7c948" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="#c98f1a" stroke-width="1.4"/><path d="M12 8v8M9.8 10.2c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.5c0 1.9-4.4 1.2-4.4 3.2 0 .9 1 1.5 2.2 1.5s2.2-.6 2.2-1.5" fill="none" stroke="#c98f1a" stroke-width="1.3" stroke-linecap="round"/></svg><span class="n">0</span><span class="plus"></span></div>
     <div class="stack">
@@ -35,7 +36,7 @@ export function createHud() {
   const $ = (s) => root.querySelector(s);
   const bar = $('.panel:not(.hp) .bar'), fill = $('.panel:not(.hp) .bar > i');
   const hpPanel = $('.panel.hp'), hpFill = $('.panel.hp .bar > i');
-  const vigHurt = $('.vig-hurt'), vigThirst = $('.vig-thirst'), vigSwim = $('.vig-swim');
+  const vigCrab = $('.vig-crab'), vigHurt = $('.vig-hurt'), vigThirst = $('.vig-thirst'), vigSwim = $('.vig-swim');
   const hint = $('.hint'), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
   const planetEl = $('.planet'), planetFill = $('.planet .pbar > i'), planetText = $('.planet .ptext');
   const clockEl = $('.dnclock'), clockText = $('.dnclock .dtext');
@@ -47,6 +48,7 @@ export function createHud() {
   // So drop the trigger classes the moment each animation ends and nothing is replayed on resume.
   toastEl.addEventListener('animationend', () => toastEl.classList.remove('go'));
   ringToastEl.addEventListener('animationend', () => ringToastEl.classList.remove('go'));
+  vigCrab.addEventListener('animationend', () => vigCrab.classList.remove('go'));
   moneyPlus.addEventListener('animationend', () => moneyPlus.classList.remove('go'));
   moneyEl.addEventListener('animationend', (e) => { if (e.target === moneyEl) moneyEl.classList.remove('pop'); });
   return {
@@ -78,6 +80,8 @@ export function createHud() {
       if (hint.textContent !== hintText) hint.textContent = hintText;
     },
     setFaint(on, cause = 'heat', coinsLost = 0) { fainted = on; if (on) vigThirst.style.opacity = '0'; if (on) { faintMsg.textContent = FAINT_TEXT[cause] || FAINT_TEXT.heat; faintLoss.textContent = coinsLost > 0 ? `\u2212${coinsLost} coins` : ''; } faint.classList.toggle('drowned', cause === 'drowned'); faint.classList.toggle('on', on); },
+    /** A crab's bubble hit you: a short red flash round the screen edge. */
+    crabHit() { vigCrab.classList.remove('go'); void vigCrab.offsetWidth; vigCrab.classList.add('go'); },
     /** A short floating line above the hint, e.g. "+ Shell" (it fades by itself). */
     toast(text) { toastEl.textContent = text; toastEl.classList.remove('go'); void toastEl.offsetWidth; toastEl.classList.add('go'); },
     /** The planet meter (top centre): { area, name, goal } from planetProgress, or null to hide it (menus open). name null = every ring open. */

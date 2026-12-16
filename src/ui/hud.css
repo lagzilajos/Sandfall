@@ -21,6 +21,9 @@
 #hud .heart { width: 18px; height: 16px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
 #hud .vig { position: absolute; inset: 0; pointer-events: none; }
 #hud .vig-hurt { opacity: 0; transition: opacity .3s; background: radial-gradient(ellipse at center, rgba(180,0,0,0) 55%, rgba(190,10,10,.25) 80%, rgba(150,0,0,.6) 100%); }
+#hud .vig-crab { opacity: 0; background: radial-gradient(ellipse at center, rgba(220,30,30,0) 62%, rgba(220,40,40,.28) 86%, rgba(190,20,20,.55) 100%); }
+#hud .vig-crab.go { animation: crab-hit .55s ease-out; }
+@keyframes crab-hit { 0% { opacity: 1; } 100% { opacity: 0; } }
 #hud .vig-swim { opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, rgba(70,200,190,.12) 30%, rgba(30,150,170,.4) 100%); }
 #hud .vig-swim.on { opacity: 1; }
 #faint.on.drowned { background: rgba(20,80,120,.88); }

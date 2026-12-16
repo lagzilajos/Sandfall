@@ -8,8 +8,8 @@ import { angleFromPole } from '../world/seabed.js';
 import { spawnState } from '../player/controller.js';
 
 /** The mug only ever holds fresh water (seawater goes in the scoop pail). passedOut: you faint; faintCause says why
- *  ('heat' = thirst ran out, 'drowned' = health ran out). */
-export function newSurvival() { return { water: WATER_MAX, mugSips: MUG_SIPS, health: HEALTH_MAX, passedOut: false, faintCause: null }; }
+ *  ('heat' = thirst ran out, 'drowned' = health ran out in the water, 'crab' = a crab's bubbles). */
+export function newSurvival() { return { water: WATER_MAX, mugSips: MUG_SIPS, health: HEALTH_MAX, passedOut: false, faintCause: null, regenPause: 0 }; }
 
 export function survivalContext(playerPos, heightfield) {
   const cell = heightfield.cellAt(playerPos), onPlayerSand = heightfield.isPlayerSand(cell);
@@ -42,10 +42,11 @@ export function tickHealth(surv, water, dt) {
   dt = Math.min(dt, MAX_DT);
   if (surv.passedOut) return surv;
   if (!Number.isFinite(surv.health)) surv.health = HEALTH_MAX;
+  if (surv.regenPause > 0) surv.regenPause = Math.max(0, surv.regenPause - dt); // a crab bubble hit: no regen for a while
   const damage = water === 'shallow' ? SHALLOW_DAMAGE : water ? SWIM_DAMAGE : 0;
   surv.health = damage > 0
     ? Math.max(0, surv.health - damage * dt)
-    : Math.min(HEALTH_MAX, surv.health + HEALTH_REGEN * dt);
+    : surv.regenPause > 0 ? surv.health : Math.min(HEALTH_MAX, surv.health + HEALTH_REGEN * dt);
   if (surv.health <= 0) { surv.passedOut = true; surv.faintCause = 'drowned'; }
   return surv;
 }

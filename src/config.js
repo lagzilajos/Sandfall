@@ -250,3 +250,33 @@ export const WATER_STATIONS = {
 /** Day and night (spec §7.9; designer 2026-12-16): one cycle = `day` s of day then `night` s of night, in seconds. Dusk and dawn are `fade` s blends at the ends of the night
  *  (dusk right after the day, dawn right before the next one). A new game starts at morning (clock 0). */
 export const DAYNIGHT = { day: 600, night: 180, fade: 25 };
+
+/** Night crabs (spec §7.9; designer 2026-12-16): they come out of the sea at night, wash ONE small patch of player-made land each (never more) and go back out; near you
+ *  they stop and shoot slow bubbles (designer change 2026-12-16). Tiers = the ring they spawn in (small .. huge); `maxAlive` is by the ring the PLAYER is in. */
+export const CRABS = {
+  spawnMin: 60, spawnMax: 110, // m from the player: where in the sea a crab appears
+  every: 15, firstDelay: 4, // s between spawns while it is night (the first comes `firstDelay` s into the night)
+  maxAlive: [4, 5, 6, 7],
+  tiers: [ // by the ring of the spawn point
+    { name: 'small', hp: 3, speed: 1.6, scale: 0.8 },
+    { name: 'medium', hp: 6, speed: 2.0, scale: 1.0 },
+    { name: 'big', hp: 12, speed: 2.2, scale: 1.35 },
+    { name: 'huge', hp: 20, speed: 2.4, scale: 1.8 },
+  ],
+  targetRange: 120, // m: the nearest player-made land within this is the goal (none: the home island's shore)
+  scanStep: 2.6, // m between the samples of the target search (a ring at a time, nearest first)
+  retarget: 3, // s between searches while a crab has no player land to go to
+  reach: 1.4, // m from the target land: the crab stops and washes
+  washTime: 4, washRadius: 2, // s the crab stands washing; m radius of the patch of player-made land that goes back to seabed (once per crab)
+  stationSafe: 3.6, // m round a built water station's centre: never washed (its sand disc is 2.6 m; a cell's centre can sit up to a cell outside)
+  leaveDist: 20, // m from land (and under water): a crab that has washed (or that dawn sent home) despawns there
+  leaveMax: 70, // s: a leaving crab that is stuck is removed after this
+  farAway: 260, // m from the player: farther crabs are removed (they would only walk for ever)
+  roamStep: 6, // s on one way round the home island's shore before the crab turns round
+  bodyRadius: 0.5, // m: the crab's solid circle against palms, the hut and walls
+  maxBubbles: 12,
+  bubbleRange: 8, bubbleEvery: 2, bubbleSpeed: 6, bubbleLife: 2.5, bubbleHit: 0.9, // m from the player / s / m/s / s / m (hit radius round you)
+  bubbleDamage: 12, regenPause: 3, // health per hit; s the health regen on land waits after one
+  hurtFlash: 0.2, // s a crab shows white after hitCrab
+  deadTime: 0.6, // s the beaten crab takes to tip over and vanish
+};

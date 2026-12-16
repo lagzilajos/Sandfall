@@ -216,6 +216,26 @@ to the morning at night.
   warm, the water stations' outline pillars get brighter and ignore the night fog, the big machine's headlight lenses (one extra tiny mesh per look) light up.
 - *HUD:* a pill next to the planet meter with a sun / moon icon and `Night in 3:20` (day) or `Dawn in 1:05` (night).
 
+**Night crabs (built; designer choices 2026-12-16).** Pure logic `game/crabs.js` (numbers in `CRABS`, `config.js`), pictures `render/crabs.js`.
+- *Spawning:* only while it is night and not yet dawn; one crab every 15 s (the first 4 s into the night), in the sea 60–110 m from the player (a seabed cell that is water, not land,
+  not in / on a placed wall). Tier = the ring of the spawn point: small hp 3 · 1.6 m/s, medium 6 · 2.0, big (spiky) 12 · 2.2, huge 20 · 2.4. At most 4 / 5 / 6 / 7 alive by the ring
+  the PLAYER is in. Crabs farther than 260 m from the player are removed. Crabs are not saved (a load starts with none).
+- *Walking:* straight along the sphere toward the nearest player-made land cell (`hf.isPlayerSand`) within 120 m, searched in rings outward; sliding round `OBSTACLES` / `moveBlocked`
+  and never through a placed wall's band; no path-finding (a crab stuck for 8 s gives up and leaves). With no player land it heads for the home island's shore (44 m from the pole)
+  and roams along it; it never washes natural land.
+- *Washing (monsters only ever destroy a SMALL patch):* within 1.4 m of the target the crab stops for 4 s (claws up, splash), then `washPatch` turns the **player sand** inside a 2 m
+  circle back to its seabed height (one `heightfield.emit`, so the terrain and the planet meter follow; open rings never close) and the crab leaves, despawning once it is under water
+  and 20 m from land. **Each crab washes once.** Never washed: cells inside a placed wall's enclosure and cells within 3.6 m of a built water station (its sand disc is 2.6 m).
+- *Bubbles (designer change 2026-12-16):* within 8 m of the player (not in the machine's cab / crane seat, not inside the hut / hangar) a crab stops everything and shoots a bubble at
+  the player every 2 s: a slow projectile (6 m/s, straight, lives 2.5 s, pops on hitting a palm / hut wall, the player or at the end of its life). A hit takes 12 `surv.health`,
+  pauses health regen on land for 3 s (`surv.regenPause`, counted down in `tickHealth`) and shows a red edge flash; at 0 you pass out (`faintCause 'crab'`, "The crabs got you", same penalty
+  as drowning). At most 12 bubbles fly at once (a fixed pool).
+- *Dawn:* every crab walks back to the sea and despawns (a leaving crab that is stuck is removed after 70 s).
+- *Sand gun API:* `hitCrab(crabs, crab, dmg, push, from)` takes hp off, flashes the crab white (`crab.flash`), pushes it `push` m away from `from`, and at hp 0 the crab tips over and is
+  removed after 0.6 s (returns true when it died); `nearestCrab(crabs, dir, range)` finds a target.
+- *Looks:* a wide shell, two claws (the right one bigger), six stepping legs, eye stalks; colours by tier (orange-red, deep red, dark purple with bone spikes, near-black with glowing
+  orange eyes); one shared InstancedMesh per part kind (~8 draw calls for all crabs); bubbles are translucent pale-blue spheres with a highlight that pop into droplets.
+
 - Day: build, dig, treasure-hunt.
 - Night: monsters climb out of the water and try to wash away land. Each
   monster can only turn a **small patch** back into water.
