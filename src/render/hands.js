@@ -565,17 +565,15 @@ function buildFuelCan() {
 function buildHoseNozzle() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
-  const STEEL = lam('#aab4ba'), DARK = lam('#2f3438'), RUBBER = lam('#3a3d42'), YEL = lam('#f0a028');
+  const STEEL = lam('#aab4ba'), DARK = lam('#2f3438'), RUBBER = lam('#26292d'), YEL = lam('#f0a028');
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, p = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.011, 0.011, 0.075, 8), STEEL, 0, 0, 0, 0, 0, Math.PI / 2); // the grip bar in the fist (along x)
-  add(new THREE.CylinderGeometry(0.019, 0.022, 0.1, 10), STEEL, 0, -0.012, -0.06, Math.PI / 2); // the barrel, pointing forward (-z)
-  add(new THREE.CylinderGeometry(0.0235, 0.0235, 0.014, 10), YEL, 0, -0.012, -0.03, Math.PI / 2); // a yellow collar round it
-  add(new THREE.CylinderGeometry(0.014, 0.017, 0.03, 10), DARK, 0, -0.012, -0.121, Math.PI / 2); // the mouth
-  add(new THREE.CylinderGeometry(0.0155, 0.0155, 0.04, 8), STEEL, 0, -0.012, 0.0, Math.PI / 2); // the coupling behind the grip
-  const tail = new THREE.Group(); tail.position.set(0, -0.012, 0.025); tail.rotation.x = 1.15; body.add(tail); // the rubber hose leaves the back and falls away downwards
-  const hose = add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.26, 8), RUBBER, 0, 0, 0.13, Math.PI / 2, 0, 0, tail);
-  const ring = add(new THREE.TorusGeometry(0.0145, 0.004, 5, 10), DARK, 0, 0, 0.02, 0, 0, 0, tail);
-  return { group: g, body, pulse(t) { const k = 1 + 0.35 * Math.max(0, Math.sin(t)); ring.scale.set(k, k, 1); hose.scale.set(1 + 0.12 * Math.max(0, Math.sin(t - 0.8)), 1, 1 + 0.12 * Math.max(0, Math.sin(t - 0.8))); } };
+  add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.075, 8), DARK, 0, 0, 0, 0, 0, Math.PI / 2); // the grip bar in the fist (along x)
+  add(new THREE.BoxGeometry(0.034, 0.03, 0.09), STEEL, 0, -0.026, -0.03); // the handle's housing, over the fist's front
+  add(new THREE.BoxGeometry(0.012, 0.028, 0.012), DARK, 0, -0.052, -0.05, 0.3); // the trigger, under the housing's front
+  add(new THREE.CylinderGeometry(0.019, 0.019, 0.06, 10), STEEL, 0, -0.03, -0.09, Math.PI / 2); // a short stub forward ...
+  add(new THREE.CylinderGeometry(0.0255, 0.0255, 0.014, 10), YEL, 0, -0.03, -0.075, Math.PI / 2); // ... with a yellow collar
+  const ring = add(new THREE.CylinderGeometry(0.0285, 0.0285, 0.016, 8), YEL, 0, -0.03, 0.02, Math.PI / 2); // a short coupling stub behind the housing (the hose itself is the world hose)
+  return { group: g, body, pulse(t) { const k = 1 + 0.25 * Math.max(0, Math.sin(t)); ring.scale.set(k, 1, k); } };
 }
 
 export function createHands() {

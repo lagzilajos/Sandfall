@@ -193,8 +193,8 @@ const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = n
 const smooth01 = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 const _lean = new THREE.Vector3(); // the seat's sideways lean (left of the machine)
 const hose = newHose(), hoseLine = createHoseLine(scene, heightfield); // the water hose: its end in your hand (hose.out) and the line lying on the ground from the reel
-const _hoseArg = { on: false, start: new THREE.Vector3(), end: new THREE.Vector3(), endLift: 0.5, len: 10, sucking: false, swirlAt: new THREE.Vector3(), up: new THREE.Vector3() }, _reelPt = new THREE.Vector3(), _reelDir = new THREE.Vector3(), _hpDir = new THREE.Vector3(), _hRight = new THREE.Vector3(), _hitPt = new THREE.Vector3();
-let hoseShort = 0, hoseSucking = false, hoseRefused = false, hoseSwirl = false; // hoseShort: seconds the 'Hose too short' note still shows; hoseSucking: the machine sucks through the hose this frame; hoseRefused: this hold was already refused (one shake)
+const _hoseArg = { on: false, start: new THREE.Vector3(), grip: new THREE.Vector3(), hip: new THREE.Vector3(), eye: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), tip: new THREE.Vector3(), aim: false, len: 10, sucking: false }, _reelPt = new THREE.Vector3(), _reelDir = new THREE.Vector3(), _hpDir = new THREE.Vector3(), _hRight = new THREE.Vector3(), _hUp = new THREE.Vector3(), _hitPt = new THREE.Vector3();
+let hoseShort = 0, hoseSucking = false, hoseAim = false, hoseRefused = false, hoseSwirl = false; // hoseShort: seconds the 'Hose too short' note still shows; hoseSucking: the machine sucks through the hose this frame; hoseRefused: this hold was already refused (one shake)
 const _eHold = { t: 0, wait: false }; // E in a suck range: a tap gets out, a hold sucks (game/machine.js tapHold)
 let wasSucking = false, sucking = false, suckRefused = false, grabKind = 0, grabFall = false; const _fallFrom = new THREE.Vector3(); // grabKind: the grab's animation (1 = pick, -1 = drop, 0 = none); sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
 const MACHINE_POUR_RANGE = 3; // metres from the machine's edge where F pours the jerrycan into its tank
@@ -770,10 +770,11 @@ function frame(now) {
     // the hose in your hand: aimed at seawater (the sea just ahead at the water's edge, or the water inside your wall; never the pond: the same rules as scooping with bare hands) a held click sucks it into the machine's tank
     const hoseAtEnd = hose.out && reelDist >= hoseLength(ms0) - 0.15; // standing at the hose's very end
     const hoseOn = hose.out && !swimming, wasHoseSucking = hoseSucking; let hoseWater = null, hoseNote = '';
-    hoseSucking = false;
+    hoseSucking = false; hoseAim = false;
     if (hoseOn) {
       if (wall && aimedAtInnerWater(wall, camera.position, _view)) hoseWater = surfaceHit(camera.position, _view, PLANET_RADIUS + wallLevel(wall), 4.6, _hitPt) ? 'wall' : null;
       else if (aimedAtOpenSea(camera.position, _view, groundOf, 4.5)) hoseWater = surfaceHit(camera.position, _view, PLANET_RADIUS, 4.6, _hitPt) ? 'sea' : null; // (the hose reaches a little further than your cupped hands: 4.5 m instead of 3.2)
+      hoseAim = !!hoseWater;
       if (inp.fireHeld) {
         const r = suckWater(machine, dt, stats.machine, hoseWater, wall);
         if (r.ok) { hoseSucking = true; hoseRefused = false; if (hoseWater === 'wall') wallView.setWater(wall); }
@@ -998,9 +999,14 @@ function frame(now) {
   machineView.setHoseOut(hose.out);
   _hoseArg.on = hose.out && !inCab;
   if (_hoseArg.on) { // the hose lies on the ground from the reel to your hand; sucking, its end goes down into the water where you aim and the swirl turns there
-    machineView.reelWorld(_hoseArg.start); _hoseArg.len = hoseLength(stats.machine); _hoseArg.sucking = hoseSucking;
-    if (hoseSucking) { _hoseArg.end.copy(_hitPt); _hoseArg.endLift = -0.04; _hoseArg.swirlAt.copy(_hitPt); _hoseArg.up.copy(_hitPt).normalize(); }
-    else { _hRight.crossVectors(player.forward, player.pos).normalize(); _hoseArg.end.copy(player.pos).addScaledVector(player.forward, 0.15).addScaledVector(_hRight, 0.3); _hoseArg.endLift = 0.5; }
+    machineView.reelWorld(_hoseArg.start); _hoseArg.len = hoseLength(stats.machine); _hoseArg.sucking = hoseSucking; _hoseArg.aim = hoseAim;
+    // the grip point: just in front of and below the camera, off the bottom of the view (the hose seems to come out of your hand); the pipe's tip: on the water where you aim, or hanging in the air a little in front of you
+    camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements; _hRight.set(ce[0], ce[1], ce[2]); _hUp.set(ce[4], ce[5], ce[6]);
+    _hoseArg.eye.copy(camera.position); _hoseArg.grip.copy(camera.position).addScaledVector(_view, 0.9).addScaledVector(_hUp, -0.95).addScaledVector(_hRight, 0.4);
+    _hoseArg.hip.copy(camera.position).addScaledVector(_view, -0.3).addScaledVector(_hUp, -0.95).addScaledVector(_hRight, 0.3); // (behind and below the camera: the trailing hose never shows in front of you)
+    _hoseArg.fwd.copy(player.forward); _hoseArg.right.crossVectors(player.forward, player.pos).normalize();
+    if (hoseAim) _hoseArg.tip.copy(_hitPt);
+    else { _hpDir.copy(player.pos).addScaledVector(player.forward, 1.9).addScaledVector(_hoseArg.right, 0.3).normalize(); _hoseArg.tip.copy(_hpDir).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_hpDir)) + 0.2); }
   }
   hoseLine.update(dt, _hoseArg);
   renderAll(!surv.passedOut && !inCab && !hands.isHidden());

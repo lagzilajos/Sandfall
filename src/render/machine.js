@@ -108,6 +108,13 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     B.box(2 * chh, o.fh, 2 * (o.hl - 0.05), K.dark, 0, o.deck - o.fh / 2, 0);
     B.box(2 * bw, 0.28 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, o.hl + 0.05); // front bumper
     B.box(2 * bw, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hl - 0.05); // rear bumper
+    // a coil-over strut standing from y0 up to y1 at (x, z): seats top and bottom, a damper rod through the middle and a stack of tilted rings as the spring (low-poly coil)
+    const coil = (b, x, y0, y1, z, R, tube, kk, color) => {
+      const n = Math.max(2, Math.round((y1 - y0) / (0.085 * kk))), step = (y1 - y0) / n;
+      b.cyl(R + tube * 1.4, R + tube * 1.4, 0.03 * kk, 8, K.grey, x, y0 + 0.01 * kk, z); b.cyl(R + tube * 1.4, R + tube * 1.4, 0.03 * kk, 8, K.grey, x, y1 - 0.01 * kk, z); // the seats (sunk into what they sit on)
+      b.cyl(R * 0.3, R * 0.3, (y1 - y0) * 0.55, 6, K.dark, x, y0 + (y1 - y0) * 0.275, z); b.cyl(R * 0.19, R * 0.19, (y1 - y0) * 0.6, 6, K.steel, x, y1 - (y1 - y0) * 0.3, z); // the damper: a dark body below, a steel rod above
+      for (let i = 0; i < n; i++) b.add(new THREE.TorusGeometry(R, tube, 4, 8), color, x, y0 + step * (i + 0.5), z, Math.PI / 2 + (i % 2 ? 0.2 : -0.2), 0, 0);
+    };
     // running gear: both are built once, in their own group; setLook shows one. Wheels: four tyres + mudguards, tracks: two belts with sprocket wheels.
     const gears = [0, 1].map(() => ({ g: new THREE.Group(), spinners: [] })), GB = [new Batch(), new Batch()]; // 0 = wheels, 1 = tracks
     { const w = o.wheels, wb = new Batch(), sp = gears[0].spinners; // one wheel: a chunky dark tyre with a yellow hub (proud of the tyre's faces), spun about x
@@ -115,7 +122,20 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       for (let j = 0; j < 5; j++) { const a = j * Math.PI * 2 / 5; wb.box(w.w + 0.12 * k, w.r * 0.18, w.r * 0.18, K.dark, 0, Math.cos(a) * w.r * 0.45, Math.sin(a) * w.r * 0.45, a); }
       const geo = wb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) for (const z of w.z) { const m = new THREE.Mesh(geo, MAT); m.position.set(sx * w.x, w.r, z); gears[0].g.add(m); sp.push({ m, r: w.r }); }
-      for (const sx of [-1, 1]) for (const z of w.z) GB[0].box(w.w + 0.1 * k, 0.06 * k, 2 * w.r + 0.1 * k, K.paint2, sx * w.x, 2 * w.r + 0.04 * k, z); // a mudguard over each wheel (clear of the tyre)
+      // suspension. A coil-over (a damper with a coil spring round it, built from a stack of tilted rings) is a helper used by both gears
+      const yF = o.deck - o.fh, ax = w.r, hx = w.w / 2; // yF: the chassis frame's underside; ax: the axle's height (the hubs' centres)
+      const coilX = chh - 0.2 * k; // the main springs stand under the chassis frame, inside the frame's width and clear of the saddle tanks' inner edge
+      for (const z of w.z) {
+        GB[0].box(2 * (w.x + hx + 0.15 * k), 0.14 * k, 0.14 * k, K.dark, 0, ax, z); // an axle beam between the hubs (through them, its ends proud of the hub caps)
+        for (const sx of [-1, 1]) {
+          coil(GB[0], sx * coilX, ax + 0.05 * k, yF + 0.03 * k, z, 0.1 * k, 0.026 * k, k, K.paint2); // the main coil-over from the axle up into the frame
+          GB[0].box(0.26 * k, 0.06 * k, 0.26 * k, K.grey, sx * coilX, ax + 0.045 * k, z); // its seat on the axle
+          const xo = sx * (w.x + hx + 0.11 * k); // the outer coil-over: from a knuckle on the axle's end up under the mudguard, outside the tyre
+          GB[0].box(0.12 * k, 0.22 * k, 0.16 * k, K.dark, xo, ax + 0.03 * k, z); // the knuckle
+          coil(GB[0], xo, ax + 0.12 * k, 2 * w.r + 0.03 * k, z, 0.05 * k, 0.015 * k, k, K.paint2);
+        }
+        for (const sx of [-1, 1]) GB[0].box(w.w + 0.4 * k, 0.06 * k, 2 * w.r + 0.1 * k, K.paint2, sx * w.x, 2 * w.r + 0.04 * k, z); // a mudguard over each wheel (clear of the tyre, a flare wider than the tyre so the outer coil-over carries it)
+      }
     }
     { const t = o.tracks, wr = t.h * 0.42, gb = new Batch(), sp = gears[1].spinners, T = GB[1], m = 0.02 * k; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
       gb.cyl(wr, wr, 0.14 * k, 8, K.grey, 0, 0, 0, 0, 0, Math.PI / 2);
@@ -127,7 +147,15 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
         for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w + 2 * m, 8, K.tyre, x, h * 0.5, ez * (L - h) / 2, 0, 0, Math.PI / 2);
         for (let z = -(L - h) / 2 + 0.3 * h; z <= (L - h) / 2 - 0.3 * h + 1e-6; z += 0.5 * k) T.box(t.w + 4 * m, h * 0.06, 0.16 * k, K.dark, x, h * 1.01, z); // cleats sitting on the flat top
         const ci = bw, co = Math.abs(x) + t.w / 2 - 0.05; // track cover: from the body's side out over the belt, clear above the rounded ends
-        T.box(co - ci, 0.18 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.1 * k, 0);
+        T.box(co - ci, 0.08 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.05 * k, 0); // the track frame's flange
+        // the bogie: a girder along the track on the flange (its inner half overhangs), two coil-over struts up to hanger plates under the chassis frame (one at each end of the girder), so the body visibly rests on the tracks
+        const yG = h * 1.04 + 0.06 * k, gT = yG + 0.07 * k, gl = L / 2 - h * 0.6, yT = o.deck + 0.03 * k - 0.34 * k, yM0 = yT - 0.05 * k, sxx = sx * (bw + 0.02 * k);
+        T.box(0.24 * k, 0.09 * k, 2 * gl, K.dark, sx * (bw + 0.02 * k), yG + 0.025 * k, 0);
+        for (const ez of [-1, 1]) {
+          const z = ez * gl * 0.62;
+          T.box(0.4 * k, o.deck - o.fh + 0.04 * k - yM0, 0.24 * k, K.grey, sx * (bw - 0.08 * k), (yM0 + o.deck - o.fh + 0.04 * k) / 2, z); // the hanger plate (its top sunk into the frame)
+          coil(T, sxx, gT - 0.02 * k, yM0 + 0.03 * k, z, 0.06 * k, 0.018 * k, k, K.paint2);
+        }
         for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const mm = new THREE.Mesh(geo, MAT); mm.position.set(x + sx * (t.w / 2 + 0.12 * k), h * 0.5, z); gears[1].g.add(mm); sp.push({ m: mm, r: wr }); }
       }
     }
