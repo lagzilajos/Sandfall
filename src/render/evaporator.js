@@ -28,6 +28,13 @@ export function createEvaporator(scene, heightfield) {
   let body = null, fx = null, stage = -1, sizeLv = -1, speedLv = -1, resLv = -1, wheel = null, potCol = null, resCol = null, fillPot = 0, fillRes = 0;
   const flameMat = new THREE.MeshBasicMaterial({ color: HOTTER.clone(), transparent: true, opacity: 0.95 });
   const fireMat = new THREE.MeshBasicMaterial({ color: COAL.clone() });
+  const haloTex = (() => { // a soft round glow (radial gradient) for the night light round the fire
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,190,90,1)'); gr.addColorStop(0.35, 'rgba(255,140,50,0.45)'); gr.addColorStop(1, 'rgba(255,110,30,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  })();
+  const haloMat = new THREE.SpriteMaterial({ map: haloTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  let night = 0;
   const seaMat = new THREE.MeshLambertMaterial({ color: '#9cc9bd', transparent: true, opacity: 0.9 });
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
@@ -164,7 +171,8 @@ export function createEvaporator(scene, heightfield) {
       const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), flameMat); f.position.set(fire[0] + dx * (st <= 1 ? 2 : 1), fire[1] + h / 2, fire[2]); body.add(f);
       f.userData = { h, base: fire[1], i, on: true }; return f;
     });
-    return { fire, steam, top, hx, hz, flames, coals };
+    const halo = new THREE.Sprite(haloMat); halo.position.set(fire[0], fire[1] + 1.0, fire[2]); halo.visible = false; halo.renderOrder = 3; body.add(halo);
+    return { fire, steam, top, hx, hz, flames, coals, halo };
   }
 
   // steam pool
@@ -215,6 +223,8 @@ export function createEvaporator(scene, heightfield) {
       pourT = 0;
       if (from) g.worldToLocal(pourFrom.copy(from)); else pourFrom.set(fx.hx + 0.3, 1.5, fx.hz + 0.3);
     },
+    /** Night (nf = 0 day .. 1 night): the boiling fire throws a warm glow. */
+    setNight(nf) { night = nf; },
     /** boiling: the tank has water in it. dt in seconds. */
     update(dt, boiling) {
       clock += dt;
@@ -222,6 +232,7 @@ export function createEvaporator(scene, heightfield) {
       const flick = boiling ? 0.5 + 0.5 * Math.sin(clock * 17) * Math.sin(clock * 6.3 + 1) : 0;
       fireMat.color.copy(COAL).lerp(HOT, glow * (0.75 + 0.25 * flick));
       flameMat.opacity = 0.55 + 0.4 * glow;
+      { const on = night > 0.02 && glow > 0.05; fx.halo.visible = on; if (on) { haloMat.opacity = 0.65 * glow * night * (0.85 + 0.15 * flick); fx.halo.scale.setScalar(3.4 + 1.2 * fireK + 0.2 * flick); } }
       for (const f of fx.flames) {
         const on = glow > 0.05 && f.userData.on;
         f.visible = on;

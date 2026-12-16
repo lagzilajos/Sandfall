@@ -15,11 +15,12 @@ import { hangarToSave, hangarFromSave } from './hangar.js';
 import { machineToSave, machineFromSave } from './machine.js';
 import { planetToSave, planetFromSave } from './planet.js';
 import { stationsToSave, stationsFromSave } from './stations.js';
+import { clockToSave, clockFromSave } from './daynight.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 
-export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations }) {
+export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations, clock }) {
   const cells = [];
   for (const i of heightfield.changedCells()) {
     const h = heightfield.height(i);
@@ -45,6 +46,7 @@ export function serialize({ heightfield, player, sand, surv, upgrades, evap, wal
     machine: machine ? machineToSave(machine) : null,
     planet: planet ? planetToSave(planet) : null,
     stations: stations ? stationsToSave(stations) : null,
+    clock: clock ? clockToSave(clock) : null,
     upgrades: upgrades ? { bank: upgrades.bank, levels: { ...upgrades.levels }, shop: { ...upgrades.shop } } : undefined,
   });
 }
@@ -114,6 +116,7 @@ export function deserialize(str, heightfield) {
     hangar: hangarFromSave(d.hangar), // older saves: locked, no key
     machine: machineFromSave(d.machine, machineStats(up)), // older saves: no machine (unplaced)
     planet: planetFromSave(d.planet), // older saves: 1 ring open; main.js then works it out from the land (updatePlanet)
+    clock: clockFromSave(d.clock), // older saves: morning
     stations: stationsL.st, stationsAt: stationsL.at, // stationsAt: when it was saved, to refill for the time you were away
     wall, // also already set on the heightfield; null when none was saved
   };

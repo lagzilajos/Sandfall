@@ -242,6 +242,8 @@ export function createHangar(scene, heightfield) {
   return {
     group: g, tarp,
     get phase() { return phase; },
+    /** Night: the side windows glow warm (nf = 0 day .. 1 night). */
+    setNight(nf) { GLASS.emissive.set('#ffb45c'); GLASS.emissiveIntensity = 0.95 * nf; GLASS.opacity = 0.45 + 0.4 * nf; },
     /** The collision door blocker stays until the roller door has rolled up high enough to walk under. */
     doorBlocked() { return phase === 'locked' || (phase === 'anim' && rise < 0.6); },
     /** Show the hangar as unlocked (instant: a loaded save) or locked again (a different save loaded). */

@@ -1,15 +1,41 @@
-// Sky, light, fog and the ocean sphere.
+// Sky, light, fog, the ocean sphere, and the day / night look (spec §7.9): the sun and a moon cross the sky, stars come out, and the sky, fog, lights and
+// the water blend to dark navy (nightFactor 0..1 from game/daynight.js) with a warm orange blend at dusk and dawn.
 import * as THREE from 'three';
 import { PLANET_RADIUS } from '../config.js';
 import { OCEAN_W, OCEAN_H } from './ocean.js';
+import { nightFactor, sunAngle } from '../game/daynight.js';
 
 export const SKY = new THREE.Color('#8fd3f4');
+const SKY_NIGHT = new THREE.Color('#0d1a33'), SKY_WARM = new THREE.Color('#ff8a3d');
+const HEMI_SKY = new THREE.Color('#ffffff'), HEMI_SKY_NIGHT = new THREE.Color('#a4b9ff'), HEMI_GROUND = new THREE.Color('#5b8fa8'), HEMI_GROUND_NIGHT = new THREE.Color('#2a4070');
+const SUN_COLOR = new THREE.Color('#fff4d6'), SUN_LOW = new THREE.Color('#ffa968'), MOON_COLOR = new THREE.Color('#9db6ff');
+const WATER = new THREE.Color('#38bde6'), WATER_NIGHT = new THREE.Color('#1b5a8a'), SPEC = new THREE.Color('#bfefff'), SPEC_NIGHT = new THREE.Color('#5d73a6');
+const FOG_DAY = [160, 620], FOG_NIGHT = [30, 380];
+const SKY_DIST = 800; // the sun and moon discs hang this far from the eye
+const STARS = 3000, STAR_DIST = 700;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+
+function makeStars() {
+  const pos = new Float32Array(STARS * 3), col = new Float32Array(STARS * 3);
+  let s = 12345; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); // a fixed sky every time
+  for (let i = 0; i < STARS; i++) {
+    // a point on the upper hemisphere (local up = +y; stars right at the horizon are skipped: the sea hides them anyway)
+    const y = 0.03 + rnd() * 0.97, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - y * y);
+    pos.set([Math.cos(a) * r * STAR_DIST, y * STAR_DIST, Math.sin(a) * r * STAR_DIST], i * 3);
+    const k = 0.45 + 0.55 * rnd() * rnd(), t = rnd(), tint = t < 0.15 ? [1, 0.88, 0.66] : t < 0.55 ? [0.75, 0.84, 1] : [1, 1, 1]; // bright and dim ones, a few warm, many cool
+    col.set([tint[0] * k, tint[1] * k, tint[2] * k], i * 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
 
 export function createScenery(scene) {
-  scene.background = SKY;
-  scene.fog = new THREE.Fog(SKY, 160, 620);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#5b8fa8', 0.9));
-  const sun = new THREE.DirectionalLight('#fff4d6', 1.6);
+  scene.background = SKY.clone();
+  scene.fog = new THREE.Fog(SKY, FOG_DAY[0], FOG_DAY[1]);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#5b8fa8', 0.9);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#fff4d6', 1.6); // also the moonlight at night (one light for both: its direction, colour and strength follow whichever is up)
   sun.position.set(300, 900, 400);
   scene.add(sun);
   const water = new THREE.Mesh(
@@ -18,5 +44,51 @@ export function createScenery(scene) {
   );
   water.renderOrder = 1;
   scene.add(water);
-  return { sun, water };
+  const waterMats = [water.material]; // more water sheets (the wall's inside) can be added: they take the same tint
+
+  const disc = (radius, color) => { const m = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), new THREE.MeshBasicMaterial({ color, fog: false, depthWrite: false })); m.visible = false; m.frustumCulled = false; scene.add(m); return m; };
+  const sunDisc = disc(26, '#fff3b8'), moonDisc = disc(20, '#e6ecff');
+  const starMat = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const starFrame = new THREE.Group(); starFrame.visible = false; // its +y is the local up; the stars turn slowly with the clock
+  const stars = new THREE.Points(makeStars(), starMat); stars.frustumCulled = false; starFrame.add(stars); scene.add(starFrame);
+
+  const _up = new THREE.Vector3(), _east = new THREE.Vector3(), _north = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
+  const _c = new THREE.Color(), _c2 = new THREE.Color();
+  const _lookAt = new THREE.Matrix4();
+
+  return {
+    sun, water, waterMats, sunDisc, moonDisc,
+    /** Set the whole sky look from the clock (every frame, after the camera moved): `camPos` is the eye. Cheap: a handful of colours and 4 objects. */
+    update(clock, camPos) {
+      const nf = nightFactor(clock), a = sunAngle(clock), sinA = Math.sin(a), warm = Math.sin(Math.PI * nf); // warm: 0 by day and deep night, 1 half way through dusk / dawn
+      // the local frame (planet up, east, north) so the sky is the same wherever you stand on the planet
+      _up.copy(camPos).normalize();
+      _east.crossVectors(_Y, _up); if (_east.lengthSq() < 1e-6) _east.set(1, 0, 0); _east.normalize();
+      _north.crossVectors(_up, _east);
+      _dir.set(0, 0, 0).addScaledVector(_east, Math.cos(a)).addScaledVector(_up, sinA).addScaledVector(_north, 0.6).normalize(); // toward the sun (below the horizon at night)
+      // sky and fog
+      _c.copy(SKY).lerp(SKY_NIGHT, nf).lerp(SKY_WARM, warm * 0.7);
+      scene.background.copy(_c); scene.fog.color.copy(_c);
+      scene.fog.near = FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * nf; scene.fog.far = FOG_DAY[1] + (FOG_NIGHT[1] - FOG_DAY[1]) * nf;
+      // ambient: down to about a third, blue
+      hemi.intensity = 0.9 * (1 - 0.58 * nf);
+      hemi.color.copy(HEMI_SKY).lerp(HEMI_SKY_NIGHT, nf); hemi.groundColor.copy(HEMI_GROUND).lerp(HEMI_GROUND_NIGHT, nf);
+      // the one directional light: the sun while it is up, the moon (opposite) while the sun is down, both fading to nothing at the horizon
+      if (sinA >= 0) {
+        sun.position.copy(_dir).multiplyScalar(900); sun.intensity = 1.6 * clamp01(sinA / 0.3);
+        sun.color.copy(SUN_COLOR).lerp(SUN_LOW, 1 - clamp01(sinA / 0.5));
+      } else {
+        sun.position.copy(_dir).multiplyScalar(-900); sun.intensity = 1.1 * clamp01(-sinA / 0.3) * nf; sun.color.copy(MOON_COLOR);
+      }
+      // the discs
+      const camLook = (m, dir, k) => { m.position.copy(camPos).addScaledVector(dir, k); _lookAt.lookAt(camPos, m.position, _up); m.quaternion.setFromRotationMatrix(_lookAt); };
+      sunDisc.visible = sinA > -0.02; if (sunDisc.visible) { camLook(sunDisc, _dir, SKY_DIST); sunDisc.material.color.set('#fff3b8').lerp(_c2.set('#ffb070'), 1 - clamp01(sinA / 0.5)); }
+      moonDisc.visible = sinA < 0.02 && nf > 0.02; if (moonDisc.visible) { camLook(moonDisc, _dir.negate(), SKY_DIST); moonDisc.material.color.set('#e6ecff').multiplyScalar(0.3 + 0.7 * nf); _dir.negate(); }
+      // stars
+      starFrame.visible = nf > 0.1; starMat.opacity = nf * nf; // (they only show once the sky is dark)
+      if (starFrame.visible) { starFrame.position.copy(camPos); starFrame.quaternion.setFromUnitVectors(_Y, _up); stars.rotation.y = clock.t * 0.004; }
+      // the water: darker, with a duller shine
+      for (const m of waterMats) { m.color.copy(WATER).lerp(WATER_NIGHT, nf); m.specular.copy(SPEC).lerp(SPEC_NIGHT, nf); }
+    },
+  };
 }

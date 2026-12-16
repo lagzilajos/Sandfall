@@ -92,9 +92,11 @@ LOOKS.forEach((o, i) => {
   o.seat = { px: o.crane.x, hw: bw - 0.1 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs, cTop, eyeY: cTop + 0.75 * k };
 });
 
+const _lampOn = new THREE.Color();
 export function createMachineView(scene, heightfield, tarpRig = null) {
   const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
+  const LAMP = new THREE.MeshBasicMaterial({ color: '#cfc9a0', fog: false }); // the headlamps: an unlit (emissive-looking) colour that goes bright at night
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
   const radarScreen = createRadarScreen(); // one screen texture shared by the three cabs (only the look in view is ever drawn)
@@ -107,7 +109,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
 
   function build(o, i) {
     const root = new THREE.Group(); root.visible = false; group.add(root);
-    const k = o.k, B = new Batch(), G = new Batch();
+    const k = o.k, B = new Batch(), G = new Batch(), L = new Batch(); // L: the headlamps
     const eye = MACHINE.looks[i].eye, c = o.cab, bd = o.bed, cr = o.crane, s = cr.s;
     // chassis frame and bumpers: the frame is narrower than the body (the running gear stands outside it), the bumpers meet its ends edge to edge
     const bw = o.hw - 0.05, tk = 0.1 * k, fl = 0.12 * k, chh = bw - 0.25 * k;
@@ -189,6 +191,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // front: grille, headlights, a beacon on the roof
     B.box(2 * c.hw - 0.3, 0.5 * k, 0.1, K.dark, 0, cy0 + 0.35 * k, c.z1 + 0.05); // grille (its back on the cab's front)
     for (const sx of [-1, 1]) B.box(0.22 * k, 0.16 * k, 0.06 * k, K.light, sx * (c.hw - 0.3 * k), cy0 + 0.5 * k, c.z1 + 0.1 + 0.03 * k); // headlights on the grille
+    for (const sx of [-1, 1]) L.box(0.15 * k, 0.1 * k, 0.04 * k, '#ffffff', sx * (c.hw - 0.3 * k), cy0 + 0.5 * k, c.z1 + 0.1 + 0.06 * k); // lamp lenses centred on the headlights' front faces (they stand 2 cm out of them, their sides inside the headlight)
     B.box(0.2 * k, 0.12 * k, 0.2 * k, '#f08a1c', 0, roofTop + 0.06 * k, cz);
     // a railing round the deck beside the cab and bed of the giant look, on a walkway plate along each side of the riser
     if (o.rail) {
@@ -274,7 +277,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       tankFillH = fillH;
       reel.x = c(0.135); reel.y = ty; reel.z = rz + 0.14 * k; // where the hose leaves the coil when it is taken (model frame)
     }
-    root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm);
+    root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm); root.add(L.mesh(LAMP));
 
     // the sand heap on the bed
     const sand = bedSand(MACHINE.looks[i]), heap = makeBedSand(sand, o.deck + fl * 0.5); heap.visible = false; root.add(heap); // (the body's bottom sits inside the floor slab, its sides a small margin inside the walls: nothing shows under or through the bed)
@@ -412,6 +415,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       }
     },
     /** Show the cab's radar screen (`range` metres; 0 = not owned, hidden). Safe to call every frame. */
+    /** Night (nf = 0 day .. 1 night): the headlamps glow. */
+    setNight(nf) { LAMP.color.set('#cfc9a0').lerp(_lampOn.set('#fff6b8'), nf).multiplyScalar(1 + 0.25 * nf); },
     setRadar(range) { radarScreen.setRange(range); for (const L of looks) L.radarG.visible = range > 0; },
     /** Advance the radar's sweep clock (call every frame while you sit in the cab). */
     radarTick(dt) { radarScreen.tick(dt); },
@@ -489,7 +494,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); LAMP.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

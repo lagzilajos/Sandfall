@@ -246,3 +246,7 @@ export const WATER_STATIONS = {
     [[2500, 2.6], [2800, 0.2]],
   ],
 };
+
+/** Day and night (spec §7.9; designer 2026-12-16): one cycle = `day` s of day then `night` s of night, in seconds. Dusk and dawn are `fade` s blends at the ends of the night
+ *  (dusk right after the day, dawn right before the next one). A new game starts at morning (clock 0). */
+export const DAYNIGHT = { day: 600, night: 180, fade: 25 };

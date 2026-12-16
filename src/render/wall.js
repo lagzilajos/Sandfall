@@ -273,7 +273,7 @@ uniform vec3 uWallC; uniform vec3 uWallT1; uniform vec3 uWallT2; uniform vec4 uW
   }
 
   return {
-    sync, setWater,
+    sync, setWater, waterMat, // waterMat: the water sheet inside the wall (scenery tints it with the ocean at night)
     /** Show the ghost for wall `w` (from checkPlacement), green when valid, or hide it with null. */
     setGhost(w, valid, label = '') {
       ghost.visible = !!w;

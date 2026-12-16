@@ -268,6 +268,8 @@ export function createHut(scene, heightfield) {
   return {
     group: g,
     get phase() { return phase; },
+    /** Night: the windows glow warm (nf = 0 day .. 1 night). */
+    setNight(nf) { GLASS.emissive.set('#ffb45c'); GLASS.emissiveIntensity = 0.95 * nf; GLASS.opacity = 0.22 + 0.55 * nf; },
     /** The collision door blocker stays until the door has swung out of the doorway. */
     doorBlocked() { return phase === 'locked' || (phase === 'anim' && doorAngle < 0.5); },
     /** Show the hut as unlocked (instant: a loaded save) or locked again (a different save loaded). */

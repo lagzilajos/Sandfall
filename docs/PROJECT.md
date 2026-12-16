@@ -74,7 +74,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
   - E at a find picks it up into your treasure bag ("E — pick up Compass", a floating "+ Compass (1/3)"). You carry 1 find at first ("Bag full (1/1)"); the shop's Net column sells Small net (30 coins, carry 3), Fishing net (80, 6) and Big net (160, 10), and a rolled net hangs on your belt. The shop has a Treasure section: Sell each kind (5 to 250 coins) or Sell all.
   - A wooden trophy shelf inside the shop hut (left wall) has a spot for each of the eight kinds (the crown has the place of honour on top) (a dark silhouette while empty). Aim at a filled spot: E takes it back into your bag and hand; aim at an empty spot: E puts the find you carry (a kind not yet on display) on the shelf. With slot 1 out your right hand holds the find you picked up last.
 - **Treasure radar (hangar, 4 steps):** bought in the hangar menu's Radar column (needs the machine key; 800 coins, then 1500 / 4000 / 10000 for the range 15 → 30 → 60 → 120 m). It exists only in the machine: a small console in the cab on the driver's right (all three looks) with a round screen turned and tilted towards the driver's eye, out of the forward view and readable looking right / down-right (machine in the middle, the machine's heading = up, sweep line, range rings with their metres, one dot per find, the 25 most valuable within range, coloured by coin value; the best find in range has its value beside it). Only drawn and updated (about 10 times a second) while you sit in the cab, not in the crane seat or on foot; no handheld device. Finds already collected never show. Old saves with a shop radar: the step moves to the hangar radar once the machine key is owned. Spec §7.23.
-- **Admin view (F3):** colours the ground green (walk), blue (wade), yellow (almost land) or red (water), with the numbers. The number keys toggle layers while it is on: 1 grid, 2 treasure glow (a coloured halo on every nearby find, by rarity, through the ground and water; admin only).
+- **Admin view (F3):** colours the ground green (walk), blue (wade), yellow (almost land) or red (water), with the numbers. The number keys toggle layers while it is on: 1 grid, 2 treasure glow (a coloured halo on every nearby find, by rarity, through the ground and water; admin only); 3 / 4 give 1000 coins / sand; 5 jumps to dusk (by day) or back to the morning (at night).
 
 - **Title menu and loading screen:**
   - The title menu has a painted island picture behind it (not the live game).
@@ -97,7 +97,8 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
    - A **planet meter** (top centre) counts the land you have made (m²) toward ring goals (designer change 2026-12-16: ring goals, not the real planet percent, because the planet is huge): 1500 / 6000 / 20000 m² open Deep water, Very deep and The Abyss. Rings never close again. A locked ring stops only one thing: you can't place a wall in it (the ghost goes red, `Ring locked`); swimming and driving there are fine. A toast says `Deep water is open!`.
    - Filling it unlocks the rings (shallows → deep → very deep → the Abyss).
    - Each open ring shows outlines where **water stations** can go ✅ (designer change 2026-12-16: a station only **refills your mug**, no shade / respawn / machine tank): 6 / 4 / 3 / 2 fixed spots per ring (`WATER_STATIONS.spots`), `E` within 4 m builds a barrel for 60 / 150 / 300 / 600 sand from the bank (the 2.6 m disc round it becomes beach-height land and counts toward the planet meter), `E` fills the mug, `F` upgrades with coins (Water barrel 6 sips / 20 s → Water station 300 coins, 20 sips / 8 s → Big station 1200 coins, 60 sips / 3 s). They refill offline (max 12 h). Save key `stations` (`{ built: { r0_1: { lvl, water } }, at }`).
-6. **Night and monsters:**
+6. **Night and monsters:** (the day/night cycle is ✅ done; the crabs and the sand gun are next)
+   - ✅ **Day/night cycle** (designer choices 2026-12-16): 10 min day + 3 min night (`DAYNIGHT` in `config.js`: `day 600, night 180, fade 25`; dusk and dawn are 25 s blends at the ends of the night), a new game starts in the morning. The sun crosses the sky (it sets half way through the dusk), a pale moon, a star field, dark navy sky / fog / sea and blue-tinted weak light at night, warm orange at dusk and dawn; the evaporator's fire, the hut and hangar windows, the station pillars and the machine's headlamps glow at night; a sun / moon icon with a countdown (`Night in 3:20` / `Dawn in 1:05`) sits next to the planet meter. The clock (`game/daynight.js`: `isNight(clock)`, `nightFactor(clock)` 0 day .. 1 night) runs only while playing, is saved (`clock`, old saves: morning) and stops while the game is closed. Admin key 5 jumps to dusk / back to the morning. Spec §7.9.
    - A day/night cycle. At night, monsters climb out of the sea and each washes away only a **small patch** of land.
    - They get tougher in rings further out.
    - You fight them with the **sand gun**, which has mods: magazine, scope, accuracy, fire rate, burst.
@@ -143,7 +144,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | E | scoop sand at the hourglass · fill the mug at the pond · open the workbench · open the shop at the counter inside the hut · at the chained hut door: unlock it with the Hut key (`Locked` without it) · scoop seawater from inside the wall (bailing scoop out) · pick up the placed pump · pick up the wall once empty and filled with sand (any slot, within 3 m; below the more specific actions) · pick up a find on the drained seabed · put new finds on the trophy shelf (inside the hut) · open the wall bench / the closet inside the hut · bare hands, no sand in them, at seawater: cup 1 sip (`game/handwater.js`) · at the fuel cauldron (only once you own the motor pump): fill your fuel can |
 | F | put the sand you hold into the workbench · pour the scoop into the evaporator or its hopper (the overflow goes into the water tank, or pour at the tank itself) · empty the carried pump's sack into it · at the fuel cauldron: pour in what the batch lacks (sand, a mug sip, seawater from your cupped hands / the scoop / the pump) · next to a placed motor pump: pour in fuel from your can (also a click with the fuel can out) |
 | Click | throw sand · hold at a full cauldron to stir · hold to drink (mug out) · place the wall (wall out, green ghost) · place the hand pump (pump out, ghost on the wall top) · hold next to a placed pump to pump |
-| F3 | admin view (then 1 = grid, 2 = treasure glow) |
+| F3 | admin view (then 1 = grid, 2 = treasure glow, 3 / 4 = +1000 coins / sand, 5 = jump to dusk / back to morning) |
 | Esc | pause (the whole world freezes) · continue with a click anywhere, Enter or Space |
 
 ## 6. How we work
@@ -173,6 +174,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `main.js` | Wires everything together: world, rendering, player, UI, save, the frame loop |
 | `game/stations.js` | Water stations: the fixed spots per ring (`SPOTS`, `visibleSpots`, `nearestSpot`), build (sand from the bank, raises the disc), upgrade (coins), refill over time and offline (`tickStations`, `catchUp`), `fillMug`, the prompts, save / load (`stationsToSave` / `stationsFromSave`) |
 | `render/stations.js` | The glowing outline (dashed ring and light pillar, one draw call) and the three models (barrel, water station, big station), merged meshes built lazily for open rings and hidden beyond 400 m, with a gauge bar for the water level |
+| `game/daynight.js` | Day / night clock (pure): `{ t }` seconds into the 13-minute cycle, `isNight` / `nightFactor` / `phase`, the HUD countdown text, the sun's angle, the admin jump, save / load (old saves: morning) |
 | `game/planet.js` | Planet meter logic: land made (counted once, then followed through the heightfield's change events), open rings (never fewer), `ringLocked`, save / load |
 | `config.js` | Tuning numbers (planet size, grid, speeds, thirst, sand rates…) |
 | `game/sand.js` | Pile growth, scooping, where a throw lands, throwing, `canBuildAt` (deep water needs the wall) |
@@ -211,7 +213,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `render/seabedColor.js` | The seabed colour ramp by depth (0 m sand, 1 m turquoise, 2.5 m teal, 5 m blue, 8 m+ deep navy); used by the terrain and the drained pit |
 | `render/terrainChunks.js` | Terrain meshes in chunks, low detail far away, horizon culling |
 | `render/visibility.js` | The "past the horizon?" and level-of-detail tests |
-| `render/scenery.js` | Sky, light, fog, the ocean |
+| `render/scenery.js` | Sky, light, fog, the ocean, and the day / night look (`update(clock, camPos)`: sun and moon discs, one star field, sky / fog / hemisphere / sun-or-moon light and water tint from `nightFactor`) |
 | `render/props.js` | Palm trees and the pond |
 | `render/hourglass.js` | The broken hourglass, its growing hole, the sand stream and pile |
 | `render/legs.js` | Your own body, seen when you look down: broad low-poly torso (blue shirt, hem) over long charcoal pants (tucked into rubber boots; wader bib with the waders), bare feet / sandals / rubber boots / waders, walking swing |
@@ -238,7 +240,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `ui/menu.js` | Title and pause menus |
 | `ui/floatLabel.js` | A reusable floating icon-and-text label that follows a point in the world |
 | `ui/benchLabel.js`, `ui/evapLabel.js` | The floating sand counter at the workbench and the tank level at the evaporator |
-| `ui/hud.js`, `ui/hud.css` | Planet meter bar (top centre) and the ring-open toast, coin counter, water and health bars, red/swim vignettes, key prompts (E / F at things), pass-out fade |
+| `ui/hud.js`, `ui/hud.css` | Planet meter bar (top centre) with the day / night clock pill beside it, the ring-open toast, coin counter, water and health bars, red/swim vignettes, key prompts (E / F at things), pass-out fade |
 | `ui/hotbar.js` | Hotbar slots (six, centred), icons, sip dots (grey-green for seawater), sand carry counter (left), treasure counter (right) |
 | `ui/machineBar.js` | The little bar shown instead of the hotbar while you sit in the machine's cab: bed load, grab size (`12 / 20` while the jaws hold sand; `PIPE 30 / s` with the pour pipe), water (only with the water tank), fuel |
 | `ui/skillTree.js` | The upgrade screen for the workbench, the wall bench, the closet and the hangar (locked cards show "Locked") (only what that station sells; finished branches show "Fully upgraded", unbuilt steps "Soon") |

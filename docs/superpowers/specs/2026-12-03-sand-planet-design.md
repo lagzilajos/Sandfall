@@ -202,6 +202,20 @@ takes over.
   They refill offline (max 12 h, save timestamp like the evaporator). Save key `stations`. Code: `game/stations.js`, `render/stations.js`.
 
 ### 7.9 Day / night and monsters
+**Day / night cycle (built; designer choices 2026-12-16).** One cycle is **10 min of day + 3 min of night** (`DAYNIGHT` in `config.js`: `day 600, night 180, fade 25` seconds).
+Dusk is the first 25 s of the night and dawn the last 25 s (smoothstep blends); a new game starts in the morning (clock 0). Pure logic in `game/daynight.js`: the clock
+is `{ t }` (seconds into the 780 s cycle), `isNight(clock)` is true from the start of dusk to the end of dawn, `nightFactor(clock)` is 0 by day .. 1 in the deep night
+(this is the API crabs and the sand gun use). The clock advances only while the game runs (not on the title menu or while paused; the workbench and shop screens keep it
+running, like the hourglass pile), is saved as `clock: { t }` (older saves: morning) and does not run while the game is closed. Admin (F3) key **5** jumps to dusk by day and back
+to the morning at night.
+- *Sky* (`render/scenery.js`, `update(clock, camPos)` every frame): the sun (a disc plus the one directional light) climbs from low in the morning, is high at noon and sets
+  half way through the dusk; at night the same light becomes bluish, weak moonlight from the moon (a pale disc opposite the sun); ONE `THREE.Points` star field (3000 points on the
+  upper hemisphere round the eye, fading in with the night); sky and fog blend to dark navy `#0d1a33` (fog closes in from 160/620 to 30/380 m), the hemisphere light drops to
+  about 40% with a blue tint, dusk and dawn mix in warm orange, the ocean (and the water inside a wall) darkens and loses its shine. It stays playable: ground and sea read ~40 m round you.
+- *Night lights* (all emissive / unlit materials, no extra real lights): the evaporator's fire throws a soft additive glow while it boils, the hut's and hangar's window panes glow
+  warm, the water stations' outline pillars get brighter and ignore the night fog, the big machine's headlight lenses (one extra tiny mesh per look) light up.
+- *HUD:* a pill next to the planet meter with a sun / moon icon and `Night in 3:20` (day) or `Dawn in 1:05` (night).
+
 - Day: build, dig, treasure-hunt.
 - Night: monsters climb out of the water and try to wash away land. Each
   monster can only turn a **small patch** back into water.
@@ -761,7 +775,7 @@ Point 4 of §7.5: the drained seabed holds treasure you can sell or keep. No tut
 - **Saving:** `treasure: { finds: [{id, kind, dir}] (loose ones), bag: [kinds], shelf: [kinds], collected: [ids] }`; unknown kinds and bad entries are dropped on load.
 - **Treasure net (shop, column "Net"):** three steps bought with coins, each needing the one before: Small net (30 coins, carry 3), Fishing net (80, carry 6), Big net (160, carry 10); the start is bare hands (carry 1). Numbers in `TREASURE.net` (config.js); owned steps are `up.shop.net` (0..3, saved with the shop data; old saves load with 0), `statsFor` gives `netLevel` and `bagMax`. A bag saved with more than the limit simply stays full. Seen on you: a rolled net hangs
   from the belt at the left hip (`legs.setNet`, visible looking down), 0.8x / 1x / 1.3x by step. The shop card uses a drawn net icon.
-- **Admin (F3), number keys:** while admin mode is on the number keys toggle layers and never switch the hotbar (`routeNumberKey` in `game/admin.js`): **3** gives 1000 coins and **4** 1000 sand in the workbench bank (`ADMIN_GIFTS`, a short toast each), **1** the square grid overlay (on by default), **2** treasure glow (admin only): every generated find nearby (up to 14000), including ones still under water and in the open sea, gets a soft round
+- **Admin (F3), number keys:** while admin mode is on the number keys toggle layers and never switch the hotbar (`routeNumberKey` in `game/admin.js`): **3** gives 1000 coins and **4** 1000 sand in the workbench bank (`ADMIN_GIFTS`, a short toast each), **5** jumps to dusk (by day) / back to the morning (at night; `adminJump` in `game/daynight.js`), **1** the square grid overlay (on by default), **2** treasure glow (admin only): every generated find nearby (up to 14000), including ones still under water and in the open sea, gets a soft round
   additive glow (one instanced draw, about 0.9 m wide, pulsing gently) in its rarity tier's colour, centred on the find's model, drawn with the depth test off so it shows through terrain, water and walls. Keys with no layer do nothing. The panel lists the layers
   ("1 Grid ✓ · 2 Treasure glow ✗") and the counts of finds, bag and shelf. Outside admin mode only keys 1 to 6 reach the hotbar.
 

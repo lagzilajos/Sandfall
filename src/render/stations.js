@@ -114,6 +114,8 @@ export function createStationsView(scene, heightfield) {
   function drop(e) { root.remove(e.group); e.group.traverse((o) => { if (o.isMesh && o.geometry !== outlineGeo && o.geometry !== fillGeo) o.geometry.dispose(); }); }
 
   return {
+    /** Night: the outline rings and pillars shine brighter and shrug off the dark fog (nf = 0 day .. 1 night). */
+    setNight(nf) { outlineMat.color.setScalar(1 + 1.4 * nf); const f = nf < 0.5; if (outlineMat.fog !== f) { outlineMat.fog = f; outlineMat.needsUpdate = true; } },
     /** Sync with the game: `open` = planet.open, `st` the stations state, `camPos` the eye. Cheap: a few dozen spots at most. */
     update(dt, camPos, open, st) {
       t += dt; outlineMat.opacity = 0.8 + 0.2 * Math.sin(t * 2.4);

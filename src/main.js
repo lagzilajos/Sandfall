@@ -61,6 +61,7 @@ import { newPlanet, trackLand, recount, updatePlanet, ringLocked, planetProgress
 import { newStations, SPOTS as STATION_SPOTS, nearestSpot, isBuilt as stationBuilt, levelOf as stationLevel, buildStation, upgradeStation, fillMug as stationFillMug, tickStations, spec as stationSpec, catchUp as catchUpStations, stationHint } from './game/stations.js';
 import { createStationsView } from './render/stations.js';
 import { PLANET } from './config.js';
+import { newClock, tickClock, nightFactor, isNight, clockText, adminJump } from './game/daynight.js';
 import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
@@ -77,7 +78,8 @@ const scenery = createScenery(scene);
 const heightfield = new Heightfield();
 const planet = newPlanet(); trackLand(planet, heightfield); // the planet meter: land made (counted once, then followed by the heightfield's change events) and the rings open
 const terrain = new TerrainChunks(scene, heightfield);
-const wallView = createWallView(scene, scenery.water, heightfield);
+const wallView = createWallView(scene, scenery.water, heightfield); scenery.waterMats.push(wallView.waterMat);
+const clock = newClock(); // the day / night clock (spec §7.9): runs only while playing, saved; a new game starts in the morning
 const wallGauge = createWallGauge(scene); // the water pie over the placed wall
 
 const input = createInput(canvas);
@@ -447,7 +449,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations };
+const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations, clock };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -481,6 +483,7 @@ function applyLoaded(l) {
   Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); Object.assign(machine, l.machine); wallet.money = l.money;
   shelf.sync(treasure.shelf);
   recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
+  Object.assign(clock, l.clock); // (older saves: morning)
   stations.built = l.stations.built; stationsView.reset(); syncStationSolids();
   if (!gameStarted) catchUpStations(stations, l.stationsAt); // (they kept refilling while the page was closed)
   hutView.setUnlocked(hut.unlocked);
@@ -551,7 +554,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -580,7 +583,11 @@ resize();
 
 // World first, then the first-person hands in their own scene on top (depth cleared so they never clip).
 renderer.info.autoReset = false;
+const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
+  scenery.update(clock, camera.position);
+  const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
+  if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); }
   renderer.info.reset();
   renderer.render(scene, camera);
   if (!withHands) return;
@@ -637,11 +644,12 @@ function frame(now) {
   hud.setVisible(playing);
   if (updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
   hud.setPlanet(benchOpen || shopOpen ? null : planetProgress(planet));
+  hud.setClock(benchOpen || shopOpen ? null : { text: clockText(clock), night: isNight(clock) });
   stationsView.update(playing ? dt : 0, camera.position, planet.open, stations);
   if (playing) tickStations(stations, dt);
   if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
-    if (r.gift) { if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand // admin mode: the number keys toggle layers, not hotbar slots
+    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (r.gift.id !== 'time') hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand // admin mode: the number keys toggle layers, not hotbar slots
   if (adminOn) {
     if (adminLayers.grid) adminOverlay.update(dt, player.pos);
     const cell = heightfield.cellAt(player.pos);
@@ -659,6 +667,7 @@ function frame(now) {
     if (!menu.title) renderAll(false); // the title menu's picture covers the canvas completely
     signalReady(); requestAnimationFrame(frame); return;
   }
+  tickClock(clock, dt); // (only here: not on the title menu or while paused; the workbench and shop screens below keep it running like the pile)
   hutView.update(dt); hangarView.update(dt);
   { const blocked = hutView.doorBlocked(); if (blocked !== hutDoorBlocked) { hutDoorBlocked = blocked; setObstacleEnabled(HUT_DOOR_ID, blocked); } }
   { const blocked = hangarView.doorBlocked(); if (blocked !== hangarDoorBlocked) { hangarDoorBlocked = blocked; setObstacleEnabled(HANGAR_DOOR_ID, blocked); } }
