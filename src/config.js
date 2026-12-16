@@ -94,8 +94,8 @@ export const HANGAR_DOOR_RANGE = 2.5; // metres from the spot just outside the h
 export const CRANEBENCH_RANGE = 2.2; // metres from the spot in front of the crane bench (inside the hangar) where E opens its menu
 export const HANGAR_MENU_RANGE = 1.4; // metres from the spot in front of the hangar's work counter (inside) where E opens its menu
 export const HUT_DOOR_RANGE = 1.7; // metres from the spot just outside the door where the locked door prompt works
-// the treasure radar (shop, 4 steps: the first buys it): a handheld panel at the lower right of your view that shows the finds on the seabed
-// around you. `ranges` (m) and `prices` (coins) per step; `blips` = most dots drawn (the most valuable in range); `redraw` = seconds between screen redraws;
+// the treasure radar (hangar, 4 steps: the first buys it; needs the machine key): a round screen in the machine's cab, on the driver's right, that shows the finds on the seabed
+// around the machine. `ranges` (m) and `prices` (coins) per step; `blips` = most dots drawn (the most valuable in range); `redraw` = seconds between screen redraws;
 // `colors` = dot colour by coin value (the highest `from` that is <= the value wins); `sweep` = seconds per turn of the sweep line
 export const RADAR = {
   ranges: [15, 30, 60, 120], prices: [800, 1500, 4000, 10000], blips: 25, redraw: 0.1, sweep: 3,

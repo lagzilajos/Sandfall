@@ -7,7 +7,6 @@ import { makeBagGeometry, makeStoneGeometry, makeSheetGeometry, makeBlockGeometr
 import { modelGeometry, MODEL_MAT } from './treasureModels.js';
 import { buildPumpModel } from './pumpStation.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
-import { createRadarDevice } from './radarDevice.js';
 
 const HELD_SIZE = 0.075; // the longest side of a treasure find held in the hand (metres in the hand scene)
 const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs from the fist by its bail, a little left so the arm does not hide it
@@ -567,8 +566,6 @@ export function createHands() {
   scene.add(new THREE.HemisphereLight('#fff4dc', '#7a6a50', 1.15));
   const sun = new THREE.DirectionalLight('#fff1d0', 1.1); sun.position.set(0.6, 1, 0.4); scene.add(sun);
 
-  const radar = createRadarDevice(); scene.add(radar.group); // the treasure radar panel (bought in the shop), low at the right of the view
-  let radarRange = 0, radarPitch = 0, aspect = 16 / 9;
   const rig = new THREE.Group(); // moves for bob / switch / throw / drink
   scene.add(rig);
   const { hand, fingers, thumb, thumbRoot, arm } = buildHand();
@@ -754,11 +751,7 @@ export function createHands() {
     scoopSand() { scoopT = 0; },
     /** E at the pond (mug) or at the water inside the wall (pail): dip down and forward, tip it in, lift it back. */
     scoopWater() { fillT = 0; },
-    /** The treasure radar: `range` metres (0 = you don't own it or it is put away), `pitch` = how far you look up (+) / down (-). Call every frame. */
-    setRadar(range, pitch) { radarRange = range; radarPitch = pitch; },
-    /** Redraw the radar's screen (about 10 times a second): `blips[0..n)` from `radarBlips`, `top` the most valuable find in range (or null). */
-    radarScan(blips, n, top) { radar.redraw(blips, n, top, radar.time); },
-    resize(a) { aspect = a; camera.aspect = a; camera.updateProjectionMatrix(); },
+    resize(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
     update(dt, { carried, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carried, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0 }) {
       // switch: first half drops out of view, swap, second half comes back
       if (switchT < 1) { switchT = Math.min(1, switchT + dt / 0.36); if (switchT >= 0.5) shown = want; }
@@ -766,7 +759,6 @@ export function createHands() {
       swimK += ((swimming ? 1 : 0) - swimK) * Math.min(1, dt * 8);
       if (!swimming && swimK < 0.005) swimK = 0; else if (swimming && swimK > 0.995) swimK = 1;
       scene.position.y = -swimK * 1.2;
-      radar.update(dt, { on: radarRange > 0, range: radarRange, pitch: radarPitch, aspect, bob: Math.abs(Math.sin(bobT)) * (moving ? (sprint ? 0.014 : 0.009) : 0.003) });
       throwT = Math.min(1, throwT + dt / 0.38);
       drinkK += ((drinking && shown === 'mug' ? 1 : 0) - drinkK) * Math.min(1, dt * 7);
       slurpT = Math.min(1, slurpT + dt / 0.4);

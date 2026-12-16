@@ -884,11 +884,13 @@ function frame(now) {
   throwFx.update(dt);
   wallGauge.update(dt, heightfield.wall, camera);
   treasureView.update(dt, camera, { lists: [field.list, treasure.finds], collected: treasure.collected, seen: treasure.seen, wall: heightfield.wall });
-  { // the treasure radar: the panel follows your pitch every frame; its dots are worked out and its screen redrawn about 10 times a second
-    const radarOn = stats.radarRange > 0 && !inCab && !surv.passedOut;
-    hands.setRadar(radarOn ? stats.radarRange : 0, player.pitch);
-    radarT -= dt;
-    if (radarOn && radarT <= 0) { radarT = RADAR.redraw; radarLists[0] = field.list; radarLists[1] = treasure.finds; radarN = radarBlips(radarLists, treasure.collected, player.pos, player.forward, stats.radarRange, radarBlipsOut); hands.radarScan(radarBlipsOut, radarN, radarBlipsOut.hasTop ? radarBlipsOut.top : null); }
+  { // the treasure radar lives in the machine's cab: only while you sit in the cab (not the crane seat) are its dots worked out and its screen redrawn, about 10 times a second
+    const radarOn = stats.radarRange > 0 && machine.placed;
+    machineView.setRadar(radarOn ? stats.radarRange : 0);
+    if (radarOn && inCab && !seated && !surv.passedOut) {
+      radarT -= dt; machineView.radarTick(dt);
+      if (radarT <= 0) { radarT = RADAR.redraw; radarLists[0] = field.list; radarLists[1] = treasure.finds; radarN = radarBlips(radarLists, treasure.collected, machine.pos, machine.heading, stats.radarRange, radarBlipsOut); machineView.radarScan(radarBlipsOut, radarN, radarBlipsOut.hasTop ? radarBlipsOut.top : null); }
+    } else radarT = 0; // (the first frame back in the cab draws at once)
   }
   hands.setKey(hut.key || hangar.key); // the Hut key (bought at the bench) rests in your empty right hand
   hands.setFind(heldFind(treasure)); // the find you picked up last rests in your right hand

@@ -1,55 +1,22 @@
-// The treasure radar as a thing in your hand overlay: a small handheld panel at the lower right of the view with a round screen
-// (a CanvasTexture, redrawn about 10 times a second from `redraw`, never per frame; the rings and range numbers are drawn once per range
-// on a second canvas and stamped on). It sits low in the corner and comes up, bigger, when you look down. Pure view code: the blips come
-// from game/radar.js. The screen shows YOU in the middle, ahead = up, a sweep line, range rings and one dot per find in range by value.
+// The treasure radar's screen: a round green display drawn on a CanvasTexture (rings and range numbers once per range on a second canvas, the sweep and the dots
+// redrawn about 10 times a second from `redraw`, never per frame; nothing allocated per redraw). It is mounted in the big machine's cab (render/machine.js).
+// Pure view code: the blips come from game/radar.js. The screen shows the MACHINE in the middle, its heading = up, a sweep line, range rings and one dot per find in range by value.
 import * as THREE from 'three';
 import { RADAR } from '../config.js';
 import { blipColor, blipTier } from '../game/radar.js';
 
 const SIZE = 256, C = SIZE / 2, SCREEN_R = 118; // canvas pixels: the whole canvas, its centre, the round screen's radius
 const PLOT_R = 106; // the range ring sits here (the rim keeps a little margin)
-const BODY = new THREE.MeshLambertMaterial({ color: '#3b4a52', flatShading: true });
-const TRIM = new THREE.MeshLambertMaterial({ color: '#e08a2e', flatShading: true });
-const DARK = new THREE.MeshLambertMaterial({ color: '#1d2428', flatShading: true });
-const CORD = new THREE.MeshLambertMaterial({ color: '#5a3d22', flatShading: true });
-const BTN_A = new THREE.MeshLambertMaterial({ color: '#d9473a', flatShading: true });
-const BTN_B = new THREE.MeshLambertMaterial({ color: '#f1c24a', flatShading: true });
 
-export function createRadarDevice() {
-  const group = new THREE.Group();
-  group.visible = false;
-  // body: a thick slab. Every other part overlaps it by a clear margin (nothing shares a face with it)
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.018), BODY);
-  group.add(body);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.138, 0.012, 0.024), TRIM); // an orange bumper along the bottom edge, wider and deeper than the body
-  rail.position.y = -0.088; group.add(rail);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.138, 0.012, 0.024), TRIM); // and along the top
-  cap.position.y = 0.088; group.add(cap);
-  // screen: a flat disc a little in front of the body's face, with a bezel ring half sunk in the face over its edge
+export function createRadarScreen() {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = SIZE;
   const ctx = canvas.getContext('2d');
   const bg = document.createElement('canvas'); bg.width = bg.height = SIZE; // rings and range numbers of the current range
   const bctx = bg.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const screen = new THREE.Mesh(new THREE.CircleGeometry(0.052, 40), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-  screen.position.set(0, 0.012, 0.0122); group.add(screen);
-  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.0555, 0.0052, 8, 40), DARK);
-  bezel.position.set(0, 0.012, 0.0102); group.add(bezel);
-  // aerial: a short rod sunk into the top bumper with a bulb on its end
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0034, 0.0044, 0.075, 8), DARK);
-  rod.position.set(0.045, 0.125, -0.002); rod.rotation.z = -0.12; group.add(rod);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 8, 6), BTN_A);
-  bulb.position.set(0.0515, 0.1625, -0.002); group.add(bulb);
-  // two push buttons under the screen (half sunk in the face)
-  for (const [x, m] of [[-0.02, BTN_A], [0.02, BTN_B]]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.008, 12), m);
-    b.rotation.x = Math.PI / 2; b.position.set(x, -0.0585, 0.0105); group.add(b);
-  }
-  // little speaker slots would share the face; the dial is a knob on the right side instead (sunk into the body's side)
-  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.012, 12), TRIM);
-  knob.rotation.z = Math.PI / 2; knob.position.set(0.0655, 0.0, 0.0); group.add(knob);
+  const material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
 
-  let range = 0, drawnRange = -1, lastAspect = 16 / 9, k = 0, shown = false, t = 0;
+  let range = 0, drawnRange = -1, t = 0;
   const labels = []; // "5 m"-style numbers, built once per range
   const valueText = new Map(); // coin value -> its string (no new string per redraw)
   const valueStr = (v) => { let s = valueText.get(v); if (!s) { s = String(Math.round(v)); valueText.set(v, s); } return s; };
@@ -131,23 +98,9 @@ export function createRadarDevice() {
     tex.needsUpdate = true;
   }
 
-  const sm = (x) => x * x * (3 - 2 * x);
-  /** Per frame: where the device sits. `pitch` is how far you look up (+) or down (-); the panel is low in the corner and comes up, larger, as you look down. */
-  function update(dt, { on, range: rg, pitch, aspect, bob }) {
-    if (rg !== range) { range = rg; drawnRange = -1; }
-    shown = on && rg > 0;
-    group.visible = shown;
-    if (!shown) return;
-    t += dt;
-    const target = sm(Math.max(0, Math.min(1, (-pitch - 0.12) / 0.5)));
-    k += (target - k) * Math.min(1, dt * 7);
-    lastAspect = aspect;
-    const halfW = 0.4 * Math.tan(THREE.MathUtils.degToRad(27.5)) * aspect; // half the view's width at the device's depth
-    const sc = 0.76 + 0.74 * k;
-    const x = Math.min(0.28, halfW - 0.075 * sc) - 0.1 * k, y = -0.02 + 0.0 * k + bob, z = -0.4 - 0.02 * k;
-    group.position.set(x, y, z);
-    group.scale.setScalar(sc);
-    group.rotation.set(-0.3 - 0.35 * k, -0.45 + 0.2 * k, 0.07 * (1 - k), 'YXZ');
-  }
-  return { group, redraw, update, get shown() { return shown; }, get time() { return t; }, dispose() { tex.dispose(); } };
+  /** Set the range in metres (a new range redraws the rings on the next redraw). */
+  function setRange(rg) { if (rg !== range) { range = rg; drawnRange = -1; } }
+  /** Advance the sweep clock (call every frame while the screen is on). */
+  function tick(dt) { t += dt; }
+  return { material, texture: tex, redraw, setRange, tick, get time() { return t; }, dispose() { tex.dispose(); material.dispose(); } };
 }

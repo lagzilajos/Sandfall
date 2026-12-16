@@ -5,7 +5,7 @@
 //   each step bought in order on its own ladder and paid in coins AND sand (the workbench's bank, `up.bank`).
 //   the treasure net has 3 steps (Small net, Fishing net, Big net: how many finds the bag holds, TREASURE.net), each needing the one before.
 // What you own is kept in `up.shop` ({ tool: 0..4, pump: 0..5, net: 0..3, furnace: { size, speed, money, reserve } }, see upgrades.js); money is `wallet.money`.
-import { SHOP_PRICES, HANGAR_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL, RADAR } from '../config.js';
+import { SHOP_PRICES, HANGAR_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL } from '../config.js';
 import { cauldronStats } from './cauldron.js';
 import { SHOP_TOOLS, BRANCHES } from './upgrades.js';
 import { sellOne, sellAll, bagCounts, bagValue } from './treasure.js';
@@ -23,8 +23,6 @@ PUMPS.forEach((p, i) => SHOP_ITEMS.push({ id: p.id, group: 'pump', step: i + 1, 
 TREASURE.net.forEach((n, i) => SHOP_ITEMS.push({ id: 'net' + (i + 1), group: 'net', step: i + 1, name: n.name, price: n.price, icon: 'net', stat: `carry ${n.capacity} finds` }));
 // the Hangar key (group 'key', one step, coins AND banked sand): `up.shop.hangarKey` = 1 once bought; main.js then puts the key in your pocket
 SHOP_ITEMS.push({ id: 'hangarKey', group: 'key', step: 1, name: 'Hangar key', price: HANGAR_KEY_PRICE.coins, sand: HANGAR_KEY_PRICE.sand, icon: 'hangarKey', stat: 'opens the hangar' });
-// the treasure radar (group 'radar', 4 steps, each needs the one before; step 1 buys it, the rest widen its range): ids radar1..radar4
-RADAR.ranges.forEach((range, i) => SHOP_ITEMS.push({ id: 'radar' + (i + 1), group: 'radar', step: i + 1, name: i === 0 ? 'Radar' : `Radar ${range} m`, price: RADAR.prices[i], icon: 'radar', stat: `range ${range} m` }));
 // the furnace: ids size1..size5, speed1..speed5, money1..money5 (group 'furnace', `ladder` says which)
 const LADDER_NAME = { size: 'Pot size', speed: 'Fire speed', money: 'Coin rate', reserve: 'Water tank' };
 const LADDER_STAT = { reserve: (v) => (v ? `holds ${v}` : 'none'), size: (v) => `tank ${v}`, speed: (v) => `${v} ${v === 1 ? 'sip' : 'sips'} / s`, money: (v) => `${v} ${v === 1 ? 'coin' : 'coins'} a sip` };
@@ -74,7 +72,7 @@ export function unlocked(up, item) {
   if (item.group === 'key') return true; // always on the shelf
   if (item.group === 'tool') return item.step === 1 ? up.levels.tool >= LAST_BENCH_TOOL : (up.shop?.tool || 0) >= item.step - 1;
   if (item.group === 'cauldron' && !cauldronStands(up)) return false; // the cauldron's upgrades exist only once it stands (the motor pump)
-  if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'net' || item.group === 'radar') return ownedSteps(up, item) >= item.step - 1; // each step needs the one before on its own ladder
+  if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'net') return ownedSteps(up, item) >= item.step - 1; // each step needs the one before on its own ladder
   return item.step === 1 ? up.levels.wall >= 1 : ownedSteps(up, item) >= item.step - 1 && up.levels.wall >= 1; // the first pump needs the sandbag wall, each next one the pump before it
 }
 

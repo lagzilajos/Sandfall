@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS } from '../config.js';
 import { Batch } from './batch.js';
 import { createSwirl } from './swirl.js';
+import { createRadarScreen } from './radarScreen.js';
 
 const clamp01 = (u) => Math.max(0, Math.min(1, u));
 const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
@@ -62,6 +63,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
+  const radarScreen = createRadarScreen(); // one screen texture shared by the three cabs (only the look in view is ever drawn)
+  const radarBody = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const radarRim = new THREE.MeshLambertMaterial({ color: '#1d2428', flatShading: true });
   const sandSwirl = createSwirl(scene, { kind: 'sand' }), oilSwirl = createSwirl(scene, { kind: 'oil' });
 
   const beam = (w, h, color) => new Batch().box(w, h, 1, color, 0, 0, 0.5).mesh(MAT).geometry; // a unit-long bar from z 0 to 1
@@ -148,6 +152,29 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const ho = o.hose;
     B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, -(bw + 0.15 * k), ho.y, ho.z, 0, 0, Math.PI / 2);
     B.box(0.12 * k, 0.1 * k, 0.3 * k, K.grey, -(bw + 0.06 * k), ho.y - 0.12 * k - 0.05 * k, ho.z); // hose bracket under the socket
+    // the treasure radar: a small console on the cab floor at the driver's right (-x in this frame: the model faces +z), well ahead of the eye's side so it stays out of the forward view,
+    // its screen turned and tilted to face the eye. A base box stands in the floor, the panel leans out of its top (its lower edge sunk in), a hood over the screen, two buttons on the base.
+    // Hidden unless the radar is owned (setRadar). Sizes follow the cab (sk = sqrt of the look's scale, as the eye height does). Every part overlaps the one it sits on by a visible margin.
+    const radarG = new THREE.Group(); radarG.visible = false; root.add(radarG);
+    { const ex = 0, ez = cz - 0.1, rx = -(c.hw - 0.3 * sk), rz = ez + 0.22 * sk, dx = ex - rx, dz = ez - rz, bh = 0.22 * sk, ry = sill + bh - 0.02;
+      const cg = new THREE.Group(); cg.position.set(rx, ry, rz); cg.rotation.y = Math.atan2(dx, dz); radarG.add(cg);
+      const RB = new Batch();
+      RB.box(0.44 * sk, bh + 0.04, 0.26 * sk, K.grey, 0, -(bh + 0.04) / 2 + 0.02, 0); // the base (its foot sunk 2 cm into the floor, top 2 cm above the pivot)
+      for (const bx of [-0.1 * sk, 0.1 * sk]) RB.cyl(0.026 * sk, 0.026 * sk, 0.05 * sk, 8, bx < 0 ? K.red : K.paint, bx, 0.03 * sk, 0.085 * sk); // two push buttons on the base's top, half sunk
+      const tilt = new THREE.Group(); cg.add(tilt);
+      const pw = 0.46 * sk, ph = 0.46 * sk, pd = 0.12 * sk, sr = 0.165 * sk, sink = 0.04 * sk;
+      const up = Math.atan2(eye - ry, Math.hypot(dx, dz)); // how far above the horizontal the eye lies, seen from the console
+      tilt.rotation.x = -Math.min(0.8, Math.max(0.2, up * 0.85));
+      const PB = new Batch();
+      PB.box(pw, ph, pd, '#3b4a52', 0, ph / 2 - sink, 0); // the panel (lower edge sunk into the base)
+      PB.box(pw + 0.05 * sk, 0.045 * sk, pd + 0.09 * sk, K.paint2, 0, ph - sink + 0.002 * sk, 0.03 * sk); // hood: wider and deeper than the panel, over its top edge
+      tilt.add(PB.mesh(radarBody));
+      const cy = ph / 2 - sink - 0.01 * sk, bz = pd / 2;
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(sr + 0.01 * sk, 0.016 * sk, 6, 32), radarRim); // a dark ring, half sunk in the panel's face, round the screen's edge
+      bezel.position.set(0, cy, bz); tilt.add(bezel);
+      const scr = new THREE.Mesh(new THREE.CircleGeometry(sr, 40), radarScreen.material); scr.position.set(0, cy, bz + 0.012 * sk); tilt.add(scr);
+      cg.add(RB.mesh(radarBody));
+    }
     root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm);
 
     // the sand heap on the bed
@@ -175,7 +202,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, hyaw, hpitch, tube, nozzle,
+    return { root, radarG, gears, spinners: gears[0].spinners, heap, heapW, heapL, heapH, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -223,6 +250,12 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     tarpShown() { return tarp.shown(); },
     /** Are the curtains a wall right now (hanging, or just starting to roll up)? main switches the tarp's collision with it. */
     tarpSolid() { return tarp.solid(); },
+    /** Show the cab's radar screen (`range` metres; 0 = not owned, hidden). Safe to call every frame. */
+    setRadar(range) { radarScreen.setRange(range); for (const L of looks) L.radarG.visible = range > 0; },
+    /** Advance the radar's sweep clock (call every frame while you sit in the cab). */
+    radarTick(dt) { radarScreen.tick(dt); },
+    /** Redraw the radar's screen (about 10 times a second): `blips[0..n)` from `radarBlips`, `top` the most valuable find in range (or null). */
+    radarScan(blips, n, top) { radarScreen.redraw(blips, n, top, radarScreen.time); },
     /** Stand the machine at `dir` (unit direction), its front towards `heading` (a unit tangent at dir). */
     setPose(dir, heading) {
       _up.copy(dir).normalize(); _fwd.copy(heading).addScaledVector(_up, -heading.dot(_up));
@@ -288,7 +321,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose();
+      scene.remove(group); sandSwirl.dispose(); oilSwirl.dispose(); heapGeo.dispose(); heapMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

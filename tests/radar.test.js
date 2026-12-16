@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { radarBlips, blipColor, blipTier, radarRangeFor } from '../src/game/radar.js';
-import { statsFor, newUpgrades, sanitizeUpgrades } from '../src/game/upgrades.js';
-import { buyItem, itemState, SHOP_ITEMS } from '../src/game/shop.js';
+import { statsFor, newUpgrades, sanitizeUpgrades, buy, branchLocked, BRANCHES, STATIONS } from '../src/game/upgrades.js';
+import { SHOP_ITEMS } from '../src/game/shop.js';
 import { RADAR, PLANET_RADIUS as R } from '../src/config.js';
 
 // the player stands at the north pole (0, 1, 0) facing +z (forward); right = forward x up = -x
@@ -62,19 +62,46 @@ test('dot colours climb with the value', () => {
   expect(blipColor(5)).toBe(RADAR.colors[0].color); expect(blipColor(600)).toBe(RADAR.colors[4].color);
 });
 
-test('the shop ladder: 800 → 1500 → 4000 → 10000 coins, ranges 15 / 30 / 60 / 120 m, saved and sanitized', () => {
-  const items = SHOP_ITEMS.filter((i) => i.group === 'radar');
-  expect(items.map((i) => i.price)).toEqual([800, 1500, 4000, 10000]);
-  expect(RADAR.ranges).toEqual([15, 30, 60, 120]);
+test('the hangar ladder: 800 -> 1500 -> 4000 -> 10000 coins, ranges 15 / 30 / 60 / 120 m, locked without the machine key', () => {
+  const b = BRANCHES.find((x) => x.id === 'mradar');
+  expect(b.station).toBe('hangar'); expect(STATIONS.hangar.columns).toContain('mradar'); expect(b.noStats).toBe(true);
+  expect(b.costs).toEqual([800, 1500, 4000, 10000]); expect(RADAR.ranges).toEqual([15, 30, 60, 120]);
+  expect(b.levels.map((l) => l.name)).toEqual(['No radar', 'Radar 15 m', 'Radar 30 m', 'Radar 60 m', 'Radar 120 m']);
+  expect(SHOP_ITEMS.some((i) => i.group === 'radar')).toBe(false); // not in the shop any more
   const up = newUpgrades(), w = { money: 100000 };
+  expect(branchLocked(up, 'mradar')).toBe(true);
+  expect(buy(up, 'mradar', 'hangar', w)).toEqual({ ok: false, reason: 'locked' });
+  expect(buy(up, 'machine', 'hangar', w).ok).toBe(true); const after = w.money;
   expect(statsFor(up).radarRange).toBe(0);
-  expect(itemState(up, w.money, items[1])).toBe('locked'); // needs the radar first
-  expect(itemState(up, 100, items[0])).toBe('poor');
-  for (let i = 0; i < 4; i++) { expect(buyItem(up, w, 'radar' + (i + 1)).ok).toBe(true); expect(statsFor(up).radarRange).toBe(RADAR.ranges[i]); }
-  expect(w.money).toBe(100000 - 800 - 1500 - 4000 - 10000);
+  expect(buy(up, 'mradar', 'hangar', { money: 799 })).toEqual({ ok: false, reason: 'poor' });
+  for (let i = 0; i < 4; i++) { expect(buy(up, 'mradar', 'hangar', w).ok).toBe(true); expect(statsFor(up).radarRange).toBe(RADAR.ranges[i]); }
+  expect(w.money).toBe(after - 800 - 1500 - 4000 - 10000);
+  expect(buy(up, 'mradar', 'hangar', w)).toEqual({ ok: false, reason: 'max' });
   expect(radarRangeFor(0)).toBe(0); expect(radarRangeFor(2)).toBe(30);
-  expect(sanitizeUpgrades({ bank: 0, levels: {}, shop: { radar: 3 } }).shop.radar).toBe(3);
-  expect(sanitizeUpgrades({ bank: 0, levels: {}, shop: { radar: 99 } }).shop.radar).toBe(4);
-  expect(sanitizeUpgrades({ bank: 0, levels: {}, shop: { radar: 'x' } }).shop.radar).toBe(0);
-  expect(sanitizeUpgrades({ bank: 0, levels: {} }).shop.radar).toBe(0); // old save: not owned
+});
+
+test('sanitize: the radar needs the machine key and clamps to 0..4', () => {
+  expect(sanitizeUpgrades({ levels: { mradar: 3 } }).levels.mradar).toBe(0);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mradar: 3 } }).levels.mradar).toBe(3);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mradar: 99 } }).levels.mradar).toBe(4);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mradar: -1 } }).levels.mradar).toBe(0);
+  const up = newUpgrades(); up.levels.machine = 1; up.levels.mradar = 2; expect(statsFor(up).radarRange).toBe(30);
+  up.levels.machine = 0; expect(statsFor(up).radarRange).toBe(0); // the machine key off: no radar
+});
+
+test('old saves that bought the radar in the shop: the step is kept and joins the hangar radar once the machine key is owned', () => {
+  // with the key: carried over at load (the higher of the two), the old field emptied
+  const a = sanitizeUpgrades({ levels: { machine: 1 }, shop: { radar: 3 } });
+  expect(a.levels.mradar).toBe(3); expect(a.shop.radar).toBe(0); expect(statsFor(a).radarRange).toBe(60);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mradar: 4 }, shop: { radar: 2 } }).levels.mradar).toBe(4);
+  expect(sanitizeUpgrades({ levels: { machine: 1, mradar: 1 }, shop: { radar: 2 } }).levels.mradar).toBe(2);
+  // without the key: stays stored (no radar yet), survives a second load, and arrives when the key is bought
+  const b = sanitizeUpgrades({ levels: {}, shop: { radar: 2 } });
+  expect(b.shop.radar).toBe(2); expect(b.levels.mradar).toBe(0); expect(statsFor(b).radarRange).toBe(0);
+  const again = sanitizeUpgrades(JSON.parse(JSON.stringify(b))); expect(again.shop.radar).toBe(2);
+  const w = { money: 20000 }; expect(buy(b, 'machine', 'hangar', w).ok).toBe(true);
+  expect(b.levels.mradar).toBe(2); expect(b.shop.radar).toBe(0); expect(statsFor(b).radarRange).toBe(30);
+  expect(buy(b, 'mradar', 'hangar', w).ok).toBe(true); expect(b.levels.mradar).toBe(3); // the next step is the hangar's
+  expect(sanitizeUpgrades({ levels: {}, shop: { radar: 99 } }).shop.radar).toBe(4);
+  expect(sanitizeUpgrades({ levels: {}, shop: { radar: 'x' } }).shop.radar).toBe(0);
 });

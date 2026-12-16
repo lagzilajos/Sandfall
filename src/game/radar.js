@@ -1,5 +1,5 @@
-// The treasure radar (shop, RADAR in config.js): which finds on the seabed around you the handheld panel shows. Pure helpers, no DOM.
-// A blip is { angle, dist, value }: `angle` is where the find lies relative to the way you face (0 = straight ahead, + = to the right, radians,
+// The treasure radar (hangar, RADAR in config.js): which finds on the seabed around the machine its cab screen shows. Pure helpers, no DOM.
+// A blip is { angle, dist, value }: `angle` is where the find lies relative to the way the machine faces (0 = straight ahead, + = to the right, radians,
 // -PI..PI), `dist` the distance along the ground (metres), `value` its coin value. Finds you already took never show.
 import { PLANET_RADIUS as R, RADAR } from '../config.js';
 import { valueOf } from './treasure.js';

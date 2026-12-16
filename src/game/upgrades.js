@@ -137,6 +137,14 @@ export const BRANCHES = [
     show: (l) => `${l.v} ${unit}`,
   })),
   {
+    // The treasure radar (hangar, coins; locked without the machine key): a round screen in the machine's cab, on the driver's right. Step 1 buys it, the rest widen its range (RADAR in config.js).
+    id: 'mradar', title: 'Radar', unit: 'm', station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
+    levels: [{ name: 'No radar', v: 0 }, ...RADAR.ranges.map((r) => ({ name: `Radar ${r} m`, v: r, currency: 'coins' }))],
+    costs: RADAR.prices,
+    value: (l) => l.v,
+    show: (l) => (l.v ? `finds on the seabed within ${l.v} m` : 'no screen in the cab yet'),
+  },
+  {
     // Crawler tracks instead of wheels (hangar, coins): a separate upgrade on top of the machine; the look comes from the three ladders only.
     id: 'mtrack', title: 'Tracks', station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
     levels: [{ name: 'Wheels', v: 0 }, { name: 'Tracks', v: 1, currency: 'coins' }],
@@ -146,6 +154,10 @@ export const BRANCHES = [
   },
 ];
 /** The machine's ladders (bed, grab, fuel tank, tracks and the crane bench's four) are only sold once you own the machine. */
+/** Saves from when the radar was sold in the shop: its step moves to the hangar's `mradar` ladder (the higher of the two) once the machine key is owned; until then it stays stored in `shop.radar`, untouched. */
+export function carryOverShopRadar(up) {
+  if ((up.shop?.radar || 0) > 0 && !machineLocked(up)) { up.levels.mradar = Math.max(up.levels.mradar || 0, up.shop.radar); up.shop.radar = 0; }
+}
 export function machineLocked(up) { return (up?.levels?.machine || 0) < 1; }
 /** The wheelbarrow is only sold once you own the shop's last sand-tool step, the Big sack. */
 export function barrowLocked(up) { return (up?.shop?.tool || 0) < SHOP_TOOLS.length; }
@@ -169,7 +181,7 @@ export const STATIONS = {
   bench: { title: 'Workbench', columns: ['crack', 'tool', 'mug', 'wall'] }, // the Hut key is a small buy row at the bottom of this menu (skillTree.js), not a column
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
-  hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mtrack'] },
+  hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mradar', 'mtrack'] },
   cranebench: { title: 'Crane bench', columns: ['mreach', 'mspeed', 'mengine', 'msuck'] }, // the bench with the crane arm and the engine, inside the hangar
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
@@ -186,7 +198,7 @@ export const maxLevel = (b) => { let m = b.levels.length - 1; while (m > 0 && b.
 
 export function newUpgrades() {
   // shop: what was bought with money. tool = shop tool steps owned (0..4, see SHOP_TOOLS); pump = the pump you own (0 none, 1 hand pump, 2 foot pump, 3 motor pump, 4 double motor pump, 5 giant pump);
-  // net = treasure net steps owned (0..3, TREASURE.net in config.js: how many finds the bag holds); radar = treasure radar steps owned (0..4, RADAR in config.js: its range); furnace = the evaporator ladders you own { size, speed, money, reserve }, the first three 0..5 and the reserve water tank 0..4 (FURNACE in config.js); cauldron = the four fuel cauldron ladders { size, recipe, can: 0..3, stir: 0..1 } (FUEL.upgrades)
+  // net = treasure net steps owned (0..3, TREASURE.net in config.js: how many finds the bag holds); radar = LEGACY: the radar used to be sold in the shop; a save that owns it keeps its step here until the machine key is owned, then it moves to the hangar's `mradar` ladder; furnace = the evaporator ladders you own { size, speed, money, reserve }, the first three 0..5 and the reserve water tank 0..4 (FURNACE in config.js); cauldron = the four fuel cauldron ladders { size, recipe, can: 0..3, stir: 0..1 } (FUEL.upgrades)
   return { bank: 0, levels: Object.fromEntries(BRANCHES.map((b) => [b.id, 0])), shop: { tool: 0, pump: 0, net: 0, radar: 0, furnace: { size: 0, speed: 0, money: 0, reserve: 0 }, cauldron: { size: 0, recipe: 0, can: 0, stir: 0 } } }; // (shop.hangarKey = 1 appears once the Hangar key is bought: shop group 'key')
 }
 
@@ -205,7 +217,7 @@ export function statsFor(up) {
   s.pump = s.pumpStep >= 1;
   s.cauldronOn = s.pumpStep >= 3; // the fuel cauldron stands in the work yard only once you own the motor pump (§7.21)
   s.netLevel = Math.max(0, Math.min(TREASURE.net.length, up.shop?.net || 0));
-  s.radarRange = up.shop?.radar > 0 ? RADAR.ranges[Math.min(up.shop.radar, RADAR.ranges.length) - 1] : 0; // metres the radar reaches (0 = no radar)
+  s.radarRange = machineLocked(up) ? 0 : RADAR.ranges[Math.min(up.levels?.mradar || 0, RADAR.ranges.length) - 1] || 0; // metres the machine's radar reaches (0 = none)
   s.bagMax = s.netLevel > 0 ? TREASURE.net[s.netLevel - 1].capacity : TREASURE.bagStart; // how many treasure finds you can carry
   s.furnace = { size: up.shop?.furnace?.size || 0, speed: up.shop?.furnace?.speed || 0, money: up.shop?.furnace?.money || 0, reserve: up.shop?.furnace?.reserve || 0 };
   s.cauldronLevels = { size: 0, recipe: 0, can: 0, stir: 0, ...up.shop?.cauldron };
@@ -248,6 +260,7 @@ export function buy(up, id, station = null, wallet = null) {
     if (!wallet || wallet.money + 1e-9 < cost) return { ok: false, reason: 'poor' };
     wallet.money = Math.max(0, wallet.money - cost);
     up.levels[id]++;
+    if (id === 'machine') carryOverShopRadar(up); // (a radar bought in the shop before the machine key joins the hangar's radar now)
     return { ok: true };
   }
   if (up.bank + 1e-9 < cost) return { ok: false, reason: 'poor' };
@@ -297,7 +310,7 @@ export function sanitizeUpgrades(d) {
     if (Number.isInteger(d.shop.pump) && d.shop.pump >= 1 && up.levels.wall >= 1) up.shop.pump = Math.min(PUMP_STEPS_FOR_SALE, d.shop.pump); // (old saves: 1 = the hand pump)
     if (Number.isInteger(d.shop.hangarKey) && d.shop.hangarKey >= 1) up.shop.hangarKey = 1; // the Hangar key: 0..1 (older saves: none)
     if (Number.isInteger(d.shop.net)) up.shop.net = Math.max(0, Math.min(TREASURE.net.length, d.shop.net)); // (older saves: no net)
-    if (Number.isInteger(d.shop.radar)) up.shop.radar = Math.max(0, Math.min(RADAR.ranges.length, d.shop.radar)); // the treasure radar: 0..4 (older saves: not owned)
+    if (Number.isInteger(d.shop.radar)) up.shop.radar = Math.max(0, Math.min(RADAR.ranges.length, d.shop.radar)); // the old shop radar: 0..4, carried over to the hangar's radar below once the machine key is owned
     if (d.shop.furnace && typeof d.shop.furnace === 'object') { // (an older single-number furnace is ignored)
       for (const k of ['size', 'speed', 'money']) if (Number.isInteger(d.shop.furnace[k])) up.shop.furnace[k] = Math.max(0, Math.min(FURNACE_MAX, d.shop.furnace[k]));
       if (Number.isInteger(d.shop.furnace.reserve)) up.shop.furnace.reserve = Math.max(0, Math.min(RESERVE_MAX, d.shop.furnace.reserve)); // the reserve water tank: 0..4 (older saves: none)
@@ -306,7 +319,8 @@ export function sanitizeUpgrades(d) {
       for (const k of Object.keys(up.shop.cauldron)) if (Number.isInteger(d.shop.cauldron[k])) up.shop.cauldron[k] = Math.max(0, Math.min(FUEL.upgrades[k].length, d.shop.cauldron[k]));
     }
   }
-  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = up.levels.mtrack = up.levels.mreach = up.levels.mspeed = up.levels.mengine = up.levels.msuck = 0; // the machine's ladders only count on top of the machine
+  if (up.levels.machine < 1) up.levels.mbed = up.levels.mgrab = up.levels.mtank = up.levels.mtrack = up.levels.mradar = up.levels.mreach = up.levels.mspeed = up.levels.mengine = up.levels.msuck = 0; // the machine's ladders only count on top of the machine
+  carryOverShopRadar(up);
   if (up.levels.barrow >= 1 && barrowLocked(up)) up.levels.barrow = 0; // the wheelbarrow only counts on top of the Big sack
   return up;
 }

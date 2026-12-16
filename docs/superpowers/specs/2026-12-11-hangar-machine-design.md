@@ -304,3 +304,8 @@ The phase-4 ladders also count toward the machine's look.
   - *Entry:* the cab (`E — get in`) only works from the front and from the sides alongside the cab: your position along the machine's heading must be ahead of
     the cab's rear wall minus 0.3 m (`MACHINE.looks[i].cabRear`, checked in `entryKind` through `forwardOf`), on top of the range / no-wall checks. Behind
     that line (the back, alongside the bed) only the crane seat works (`E — crane` within 1.6 m of the spot), else nothing.
+
+## Designer change (2026-12-16): the treasure radar lives in the machine
+
+- The treasure radar is no longer a shop item or a handheld device (designer: "The radar should only be in the machine, and be bought in the hangar"). It is a **seventh hangar column**, `Radar` (`mradar`, between the fuel tank and the tracks): coins, 800 / 1500 / 4000 / 10000 for 15 / 30 / 60 / 120 m, `noStats`, locked until the machine key is owned and sanitized to 0 without it. A save that bought the radar in the shop keeps its step in `shop.radar` and gets it as `mradar` once the key is owned.
+- In the cab, on the driver's right (model -x), stands a small console with a round screen turned and tilted towards the driver's eye, in all three looks: out of the forward view, readable looking right / down-right. Present only when the radar is owned; drawn only while you sit in the cab (not the crane seat, nothing on foot), about 10 times a second. The screen shows the machine in the middle with its heading up and the 25 most valuable finds in range. Details: main spec §7.23.
