@@ -68,7 +68,7 @@ export function clampCraneDrop(m, ms) {
 }
 const clampYaw = (y) => Math.max(-MACHINE.craneYawMax, Math.min(MACHINE.craneYawMax, y));
 const clampLift = (l) => Math.max(0, Math.min(1, l));
-const clampExt = (e, ms) => Math.max(MACHINE.craneExtMin, Math.min(Math.max(MACHINE.craneExtMin, ms.reach ?? 6), e));
+const clampExt = (e, ms) => { const lo = Math.max(MACHINE.craneExtMin, ms.extMin ?? 0); return Math.max(lo, Math.min(Math.max(lo, ms.reach ?? 6), e)); }; // (extMin: the look's shortest reach, the seat sits behind the post)
 export function machineToSave(m) {
   return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
 }

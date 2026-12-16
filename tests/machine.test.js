@@ -180,7 +180,7 @@ test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane s
   for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: 1, moveX: 1 }, 0.1, ms);
   expect(m.crane.ext).toBe(ms.reach); expect(m.crane.yaw).toBeCloseTo(-1.6);
   for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: -1, moveX: -1 }, 0.1, ms);
-  expect(m.crane.ext).toBe(1.5); expect(m.crane.yaw).toBeCloseTo(1.6);
+  expect(m.crane.ext).toBe(ms.extMin); expect(m.crane.yaw).toBeCloseTo(1.6);
   // faster crane: 1 / 0.5 s = x2
   const fast = msFor({ mspeed: 2 }), m2 = newMachine();
   expect(fast.grabTime).toBe(0.5);
@@ -226,7 +226,7 @@ test('crane: saved and loaded, clamped on load, default for old saves', () => {
   wild.crane = { yaw: 0, ext: 3, lift: -2 }; expect(machineFromSave(wild, ms).crane.lift).toBe(0);
   wild.crane = { yaw: 0, ext: 3, lift: 'x' }; expect(machineFromSave(wild, ms).crane.lift).toBe(0.3);
   wild.crane = { yaw: -9, ext: -1 };
-  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -1.6, ext: 1.5, lift: 0.3, drop: 2 });
+  expect(machineFromSave(wild, ms).crane).toEqual({ yaw: -1.6, ext: ms.extMin, lift: 0.3, drop: 2 });
   wild.crane = { yaw: 'x', ext: NaN };
   expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
   delete wild.crane;
@@ -252,11 +252,12 @@ test('entryKind: the seat at the back, the cab only from the front and alongside
   expect(entryKind(spot, { ...m, placed: false }, ms, spot, [])).toBe(null);
   expect(forwardOf(at(1, 2.5), m)).toBeCloseTo(2.5, 2); expect(forwardOf(at(-3, -4), m)).toBeCloseTo(-4, 2);
 });
-test('the crane post stands behind the bed on the rear deck at the right rear corner, the seat beside it, the spot behind', () => {
+test('the crane post stands behind the bed on the rear deck at the right rear corner, the seat directly behind it, the spot behind that', () => {
   const k = [1, 1.47, 2.13];
   MACHINE.looks.forEach((l, i) => {
     expect(l.post.x).toBeLessThan(-0.3); expect(l.post.z).toBeLessThan(l.cabRear - 1); // right of the middle, far behind the cab
-    expect(l.spot.x).toBeGreaterThan(l.post.x + 0.5 * k[i]); expect(l.spot.z).toBeLessThan(l.post.z - 0.5 * k[i]); // the seat's spot lies beside the post and behind it
+    expect(l.spot.x).toBeCloseTo(l.post.x, 5); expect(l.spot.z).toBeLessThan(l.post.z - 0.5 * k[i]); // the seat's spot lies directly behind the post (same x) and further back
+    expect(l.extMin).toBeGreaterThanOrEqual(MACHINE.craneExtMin); // the shortest reach keeps the grab clear of the seat behind the post
   });
 });
 test('craneTarget from the new post: straight back at yaw 0, ext metres behind the rear deck for every look', () => {
@@ -372,7 +373,7 @@ describe('the grab on its cable (crane.drop)', () => {
     const high = m.crane.drop; expect(high).toBe(craneDropMax(m, ms));
     steerCrane(m, { jump: false, sprint: true }, 1, ms); // boom down (lift 0.5 less)
     expect(m.crane.lift).toBeCloseTo(0.5); expect(m.crane.drop).toBeLessThan(high); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
-    steerCrane(m, { moveZ: -1 }, 5, ms); expect(m.crane.ext).toBe(1.5);
+    steerCrane(m, { moveZ: -1 }, 5, ms); expect(m.crane.ext).toBe(ms.extMin);
     expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms)); expect(m.crane.drop).toBeGreaterThanOrEqual(0);
     m.crane.drop = 99; expect(clampCraneDrop(m, ms)).toBe(true); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
     expect(clampCraneDrop(m, ms)).toBe(false);

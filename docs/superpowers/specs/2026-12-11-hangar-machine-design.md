@@ -295,6 +295,14 @@ The phase-4 ladders also count toward the machine's look.
     measured from the new post. The sand heap and the bed stay clear of the column (its front edge is at least 5 cm behind the bed rim). The grab's dip
     goes forward from the post into the bed; the folded arm (tarp on) lies over the bed. Because the post is at the back, the swing is limited to
     +-1.6 rad (was 2.6) so the ring can never land on the machine itself.
+  - *Seat behind the column (2026-12-16, designer: "Can the crane bar be behind the seat? When I turn left I can't see because of the thing"):* the seat no longer
+    stands beside the column but **directly behind it** (same x, the backrest 5 cm short of the column's foot), so the operator faces backwards with the column
+    at their back and the view to the back, left and right is clear (checked at 0 / 60 / 90 degrees both ways). The column is slimmer at the foot (0.22 x the crane size)
+    and moved a little forward, still 5 cm clear of the bed rim: post z -1.66 / -2.39 / -3.41 (small / medium / giant), x unchanged; `spot` has the post's x and lies behind
+    the deck's rear end (z -2.75 / -3.95 / -5.6). The eye is 0.46 / 0.63 / 0.89 m behind the post's axis and more than half a metre under the turret, so the boom swings
+    overhead and never through the camera; each look has an `extMin` (1.6 / 2.2 / 3.1 m, the shortest arm from the post) so the grab never hangs at the operator's head.
+    The deck reaches further back, so the tarp frame's rear beam moved from z -2.75 to -2.95 (the small look now ends at z -2.65, still 0.3 m clear). The yaw limit stays
+    at +-1.6 rad: with a longer deck and the short arm a wider swing puts the ring on the rear wheel.
   - *Lift:* `crane.lift` 0..1 (default 0.3, saved, clamped on load, older saves get the default). **Space** raises the boom, **Shift** lowers it (0.5 per second
     at crane speed 1, scaled by the crane speed like W / S / A / D, nothing while a grab runs). The ring stays `ext` metres from the post; the boom pitch
     runs from 0.1 rad (lift 0) to 1.0 rad (lift 1), the telescoping length follows so the tip hangs right above the ring, and the cable gets longer so the

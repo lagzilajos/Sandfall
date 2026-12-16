@@ -72,7 +72,7 @@ describe('the tarp rig', () => {
 
 describe('the tarp frame', () => {
   it('clears the small look all round by 0.3 m and the giant look from above (below the vault)', () => {
-    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.3).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
+    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.65).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
     expect(TARPFRAME.bottom).toBeGreaterThanOrEqual(6.3 + 0.5); expect(TARPFRAME.bottom + TARPFRAME.beam).toBeLessThan(HANGAR.wallH + 2.4);
   });
 });
@@ -93,14 +93,35 @@ describe('the crane lift', () => {
 });
 
 describe('the rear deck', () => {
-  it('post and seat sit on the rear deck behind the bed, the post clear of the bed (rim included), the seat beside it, both inside the deck', () => {
+  it('post and seat sit on the rear deck behind the bed: the post clear of the bed (rim included), the seat directly behind the post, both inside the deck', () => {
     LOOKS.forEach((o) => {
-      const k = o.k, s = o.crane.s, t = o.seat;
-      expect(o.crane.z + 0.26 * s).toBeLessThan(o.bed.z0 - 0.05 - 0.05); // the column's front edge clears the rim (which reaches 5 cm past the bed's end) by 5 cm
-      expect(o.crane.z - 0.26 * s).toBeGreaterThan(t.z0); expect(o.crane.x - 0.26 * s).toBeGreaterThan(-t.hw); expect(o.crane.x).toBeLessThan(-0.3 * k);
-      expect(t.px - 0.25 * k).toBeGreaterThan(o.crane.x + 0.26 * s + 0.1); expect(t.px + 0.25 * k).toBeLessThan(t.hw); // beside the post, on the deck
-      expect(t.zs - 0.23 * k).toBeGreaterThan(t.z0); expect(t.zs + 0.21 * k).toBeLessThan(o.bed.z0 - 0.05); // the seat's cushion and backrest on the deck, behind the rim
-      expect(o.spot.z).toBeLessThan(t.z0 - 0.3 * k); expect(o.cab.z0).toBe(MACHINE.looks[LOOKS.indexOf(o)].cabRear);
+      const k = o.k, s = o.crane.s, t = o.seat, rc = 0.22 * s; // rc: the column's foot radius
+      expect(o.crane.z + rc).toBeLessThan(o.bed.z0 - 0.05 - 0.05); // the column's front edge clears the rim (which reaches 5 cm past the bed's end) by 5 cm
+      expect(o.crane.z - rc).toBeGreaterThan(t.z0); expect(o.crane.x - rc).toBeGreaterThan(-t.hw); expect(o.crane.x).toBeLessThan(-0.3 * k);
+      expect(t.px).toBe(o.crane.x); expect(t.px - 0.25 * k).toBeGreaterThan(-t.hw); expect(t.px + 0.25 * k).toBeLessThan(t.hw); // the seat on the post's x, on the deck
+      expect(t.zs - 0.23 * k).toBeGreaterThan(t.z0); expect(t.zs + 0.21 * k).toBeLessThan(o.crane.z - rc); // the cushion on the deck; the backrest stops short of the column (never touching it)
+      expect(o.spot.z).toBeLessThan(t.z0 - 0.3 * k); expect(o.spot.x).toBe(t.px); expect(o.cab.z0).toBe(MACHINE.looks[LOOKS.indexOf(o)].cabRear);
+    });
+  });
+  it('the seated eye is outside the column, with the column behind the operator (who faces -z) and well below the turret and boom', () => {
+    LOOKS.forEach((o, i) => {
+      const s = o.crane.s, t = o.seat, rc = 0.22 * s, ext = MACHINE.looks[i].extMin;
+      expect(t.zs).toBeLessThan(o.crane.z - rc - 0.1); // eye behind the column's back edge (the column is at the operator's back: facing -z it lies at +z)
+      expect(Math.hypot(t.px - o.crane.x, t.zs - o.crane.z)).toBeGreaterThan(rc + 0.2); // outside the column's cylinder by a margin
+      expect(t.eyeY).toBeLessThan(o.crane.py - 0.25 * s - 0.5); // under the turret's underside by half a metre
+      expect(t.eyeY).toBeGreaterThan(o.deck + 0.9); // a seated head, above the deck
+      expect(o.crane.z - ext).toBeLessThan(t.zs - 1); // the shortest arm's tip is at least 1 m behind the eye
+      // the boom's underside above the eye at its lowest pitch: from the turret to the eye the boom rises, never dips
+      expect(o.crane.py - 0.16 * s).toBeGreaterThan(t.eyeY + 0.5);
+    });
+  });
+  it('a hanging grab at the shortest arm swung anywhere in the yaw range stays 0.9 m from the eye (horizontal)', () => {
+    LOOKS.forEach((o, i) => {
+      const t = o.seat, ext = MACHINE.looks[i].extMin;
+      for (let y = -MACHINE.craneYawMax; y <= MACHINE.craneYawMax + 1e-9; y += 0.05) {
+        const gx = o.crane.x - ext * Math.sin(y), gz = o.crane.z - ext * Math.cos(y);
+        expect(Math.hypot(gx - t.px, gz - t.zs)).toBeGreaterThan(0.9);
+      }
     });
   });
 });

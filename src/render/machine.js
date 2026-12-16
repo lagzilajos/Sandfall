@@ -50,9 +50,11 @@ LOOKS.forEach((o, i) => {
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
   o.hose.x = -(bw + 0.39 * o.k); o.hose.y = 2 * o.wheels.r + 0.22 * o.k;
   // the rear deck behind the bed: a slab across the machine (its front end tucked under the bed floor, into the chassis frame and the bumper) carrying the crane post at its right rear corner
-  // and, beside it, the crane seat on a post facing backwards (level with the post); a step below its back end
-  const k = o.k, pEnd = o.spot.z + 0.6 * k, pTop = o.deck + 0.04 * k, cTop = pTop + 0.45 * k;
-  o.seat = { px: o.spot.x, hw: bw - 0.1 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs: o.crane.z, cTop, eyeY: cTop + 0.75 * k };
+  // and, directly behind it, the crane seat on a post facing backwards (the column at the operator's back); a step below its back end
+  const k = o.k, s = o.crane.s, pTop = o.deck + 0.04 * k, cTop = pTop + 0.45 * k;
+  // the seat stands directly BEHIND the column on the same x (the operator faces backwards with the column at their back and the whole view free): its backrest stops 5 cm short of the column's foot
+  const zs = o.crane.z - 0.22 * s - 0.05 - 0.21 * k, pEnd = zs - 0.23 * k - 0.06 * k;
+  o.seat = { px: o.crane.x, hw: bw - 0.1 * k, z0: pEnd, z1: -o.hl + 0.3, yb: o.deck - 0.26 * k, yt: pTop, zs, cTop, eyeY: cTop + 0.75 * k };
 });
 
 export function createMachineView(scene, heightfield, tarpRig = null) {
@@ -137,7 +139,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // the crane seat on the rear: a platform slab (front end inside the frame and bumper), a step under its back end on two posts, a seat on a post with a backrest (the operator faces backwards)
     { const t = o.seat, pc = (t.z0 + t.z1) / 2, st = o.deck * 0.45;
       B.box(2 * t.hw, t.yt - t.yb, t.z1 - t.z0, K.paint2, 0, (t.yt + t.yb) / 2, pc); // the rear deck (its top is 4 cm above the deck level, sunk into the bed floor under the bed)
-      B.box(0.5 * k, 0.06 * k, 0.45 * k, K.steel, t.px, st - 0.03 * k, t.z0 + 0.15 * k - 0.225 * k); // the step: plate from 0.3 k behind the platform's end to 0.15 k under it
+      B.box(0.5 * k, 0.06 * k, 0.4 * k, K.steel, t.px, st - 0.03 * k, t.z0 + 0.15 * k - 0.2 * k); // the step: plate from 0.25 k behind the platform's end to 0.15 k under it
       for (const sx of [-1, 1]) B.box(0.06 * k, t.yb + 0.08 * k - (st - 0.045 * k), 0.06 * k, K.dark, t.px + sx * 0.2 * k, ((t.yb + 0.08 * k) + (st - 0.045 * k)) / 2, t.z0 + 0.08 * k);
       B.cyl(0.07 * k, 0.07 * k, t.cTop - 0.1 * k - (t.yt - 0.03 * k) + 0.03 * k, 8, K.grey, t.px, ((t.cTop - 0.1 * k + 0.03 * k) + (t.yt - 0.03 * k)) / 2, t.zs);
       B.box(0.5 * k, 0.1 * k, 0.46 * k, K.dark, t.px, t.cTop - 0.05 * k, t.zs); // cushion
@@ -145,7 +147,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     }
     // crane column (stands on the rear deck at the right rear corner, behind the bed; its foot is sunk into the deck, its top into the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
     const colY0 = o.seat.yt - 0.04 * k, colY1 = cr.py - 0.25 * s + 0.05 * s, colH = colY1 - colY0;
-    B.cyl(0.2 * s, 0.26 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
+    B.cyl(0.2 * s, 0.22 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
     const ho = o.hose;
     B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, -(bw + 0.15 * k), ho.y, ho.z, 0, 0, Math.PI / 2);
     B.box(0.12 * k, 0.1 * k, 0.3 * k, K.grey, -(bw + 0.06 * k), ho.y - 0.12 * k - 0.05 * k, ho.z); // hose bracket under the socket
