@@ -226,3 +226,23 @@ export const SWIRL = { radius: 0.35, spin: 2.4, fade: 0.4, drops: 8, inner: 0.55
 
 /** Planet meter (designer change 2026-12-16): land made by the player (m², whole planet) that opens the next ring (goals[0] opens ring 1, ...). */
 export const PLANET = { goals: [1500, 6000, 20000], names: ['Shallows', 'Deep water', 'Very deep', 'The Abyss'] };
+// Water stations (spec §7.8; designer 2026-12-16): fixed outlines in every open ring; build with sand, upgrade with coins; the only job is refilling your mug.
+// spots: [metres from the pole, compass angle] per ring (phis kept off the hut / hangar / evaporator line so the work yard view stays clear).
+export const WATER_STATIONS = {
+  radius: 2.6, // the sand disc (and the outline ring) round a spot
+  range: 4, // E / F work within this many metres of a spot's centre
+  hideDist: 400, // outlines and models farther than this from the camera are hidden
+  offlineMax: 12 * 3600, // seconds of refilling that still count while the game was closed
+  buildSand: [60, 150, 300, 600], // sand from the bank, by ring
+  levels: [
+    { name: 'Water barrel', hold: 6, every: 20, price: 0 },
+    { name: 'Water station', hold: 20, every: 8, price: 300 },
+    { name: 'Big station', hold: 60, every: 3, price: 1200 },
+  ],
+  spots: [
+    [[70, 1.9], [95, 5.2], [130, 2.7], [170, 4.5], [230, 1.2], [300, 5.8]],
+    [[760, 0.9], [900, 3.1], [1100, 5.3], [1350, 2.0]],
+    [[1650, 4.0], [1900, 1.4], [2200, 5.6]],
+    [[2500, 2.6], [2800, 0.2]],
+  ],
+};

@@ -93,10 +93,10 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
    - Fill the hole with sand, then pick the wall up and reuse it.
    - A **shop** sells, for money: the shovel, sand sack and bucket (next on the tool ladder), then the wheelbarrow and the **big machine** (the drivable sand truck; designer change 2026-12-16: the sand cannon is dropped). It also sells the suit ladder (T-shirt → sun hat → cooling vest → desert suit → canteen belt → water tank on your back), wall upgrades (sandbags → stone → metal → giant) and evaporator upgrades.
    - The wall is in hotbar slot 4 and the pump in slot 5; the fuel can is slot 6 (from the motor pump); the sand gun would be slot 7.
-5. **Stations and rings:** (the meter and the rings are ✅ done; water stations are next)
+5. **Stations and rings:** (the meter, the rings and the water stations are ✅ done)
    - A **planet meter** (top centre) counts the land you have made (m²) toward ring goals (designer change 2026-12-16: ring goals, not the real planet percent, because the planet is huge): 1500 / 6000 / 20000 m² open Deep water, Very deep and The Abyss. Rings never close again. A locked ring stops only one thing: you can't place a wall in it (the ghost goes red, `Ring locked`); swimming and driving there are fine. A toast says `Deep water is open!`.
    - Filling it unlocks the rings (shallows → deep → very deep → the Abyss).
-   - Each new ring shows outlines where **water stations** can go: built with sand, upgraded with money (barrel → station → big station with shade).
+   - Each open ring shows outlines where **water stations** can go ✅ (designer change 2026-12-16: a station only **refills your mug**, no shade / respawn / machine tank): 6 / 4 / 3 / 2 fixed spots per ring (`WATER_STATIONS.spots`), `E` within 4 m builds a barrel for 60 / 150 / 300 / 600 sand from the bank (the 2.6 m disc round it becomes beach-height land and counts toward the planet meter), `E` fills the mug, `F` upgrades with coins (Water barrel 6 sips / 20 s → Water station 300 coins, 20 sips / 8 s → Big station 1200 coins, 60 sips / 3 s). They refill offline (max 12 h). Save key `stations` (`{ built: { r0_1: { lvl, water } }, at }`).
 6. **Night and monsters:**
    - A day/night cycle. At night, monsters climb out of the sea and each washes away only a **small patch** of land.
    - They get tougher in rings further out.
@@ -171,6 +171,8 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 |---|---|
 | `boot.js` | Shows the loading screen, then loads the game |
 | `main.js` | Wires everything together: world, rendering, player, UI, save, the frame loop |
+| `game/stations.js` | Water stations: the fixed spots per ring (`SPOTS`, `visibleSpots`, `nearestSpot`), build (sand from the bank, raises the disc), upgrade (coins), refill over time and offline (`tickStations`, `catchUp`), `fillMug`, the prompts, save / load (`stationsToSave` / `stationsFromSave`) |
+| `render/stations.js` | The glowing outline (dashed ring and light pillar, one draw call) and the three models (barrel, water station, big station), merged meshes built lazily for open rings and hidden beyond 400 m, with a gauge bar for the water level |
 | `game/planet.js` | Planet meter logic: land made (counted once, then followed through the heightfield's change events), open rings (never fewer), `ringLocked`, save / load |
 | `config.js` | Tuning numbers (planet size, grid, speeds, thirst, sand rates…) |
 | `game/sand.js` | Pile growth, scooping, where a throw lands, throwing, `canBuildAt` (deep water needs the wall) |

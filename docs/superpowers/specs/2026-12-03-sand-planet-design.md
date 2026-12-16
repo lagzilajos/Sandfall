@@ -193,6 +193,13 @@ takes over.
   small water barrel → water station → big station with shade.
 - Stations refill your mug and let you push further from home.
 - Many spread across the planet.
+- **Built (designer change 2026-12-16):** a station's only job is to **refill your mug** (no shade, no respawn, no machine
+  tank filling). Fixed spots per ring (`WATER_STATIONS.spots`): 6 in the Shallows (70–300 m from the pole), 4 / 3 / 2 in
+  the outer rings; they show (cyan dashed ring on the water + light pillar) only while their ring is open. `E` within 4 m
+  builds the barrel for 60 / 150 / 300 / 600 sand (by ring) from the workbench bank and turns a 2.6 m disc into beach land
+  (counts toward the planet meter); `E` fills the mug (`E — fill mug (12 left)`, `Station empty`); `F` upgrades with coins:
+  Water barrel (6 sips, 1 / 20 s) → Water station (300 coins, 20 sips, 1 / 8 s) → Big station (1200 coins, 60 sips, 1 / 3 s).
+  They refill offline (max 12 h, save timestamp like the evaporator). Save key `stations`. Code: `game/stations.js`, `render/stations.js`.
 
 ### 7.9 Day / night and monsters
 - Day: build, dig, treasure-hunt.

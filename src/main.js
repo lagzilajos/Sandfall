@@ -58,6 +58,8 @@ import { CELL_COUNT, cellToDir } from './world/cubeSphere.js';
 import { angleFromPole } from './world/seabed.js';
 import { makeWall, ghostCentre, rotFacing, checkPlacement, REASON_LABEL, aimedAtInnerWater, distanceToOutline, pickupBlock, fillBand, waterFor, settleDry, level as wallLevel } from './game/wall.js';
 import { newPlanet, trackLand, recount, updatePlanet, ringLocked, planetProgress } from './game/planet.js';
+import { newStations, SPOTS as STATION_SPOTS, nearestSpot, isBuilt as stationBuilt, levelOf as stationLevel, buildStation, upgradeStation, fillMug as stationFillMug, tickStations, spec as stationSpec, catchUp as catchUpStations, stationHint } from './game/stations.js';
+import { createStationsView } from './render/stations.js';
 import { PLANET } from './config.js';
 import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
@@ -92,6 +94,18 @@ const legs = createLegs(scene);
 const inv = newInventory();
 // Refused actions just shake the hotbar (no text hints).
 function refuse() { hotbar.shake(); }
+/** E at a water station spot: build the barrel there (sand from the bank), or fill the mug from a built one. */
+function stationE(spot) {
+  if (!stationBuilt(stations, spot)) {
+    const r = buildStation(stations, planet, upgrades, heightfield, spot);
+    if (r.ok) { hands.throwFlick(); syncStationSolids(); save(); } else { if (r.reason === 'poor') hud.toast('Not enough sand'); refuse(); }
+    return;
+  }
+  const b = actionBlock(inv, 'fillMug');
+  if (b) { hud.toast('Take out your mug'); refuse(b); return; }
+  const r = stationFillMug(stations, spot, surv, stats.mugSips);
+  if (r.ok) { hands.scoopWater(); save(); } else { hud.toast(r.reason === 'empty' ? 'Station empty' : 'Your mug is full'); refuse(); }
+}
 /** checkPlacement plus the planet's rule: no wall in a ring that is still closed (reason 'ring'). */
 function checkWall(c, rot) {
   if (ringLocked(planet, c)) return { valid: false, reason: 'ring', wall: makeWall(c, rot, { radius: stats.wallRadius, kind: stats.wall }), deepest: NaN }; // (said first: it is the reason that matters out there)
@@ -177,6 +191,12 @@ function updateBenchLabel(show) {
 // --- evaporator and money ---
 const evap = newEvaporator();
 const wallet = { money: 0 };
+const stations = newStations(); // the water stations built so far (outlines in every open ring: built with sand, upgraded with coins, they refill your mug)
+const stationsView = createStationsView(scene, heightfield);
+for (const sp of STATION_SPOTS) OBSTACLES.push({ kind: 'circle', dir: sp.dir, radius: 0.6, top: -Infinity }); // solid once built
+const STATION_SOLID = [0, 0.6, 1.0, 1.45]; // by level, metres
+/** Keep each station's solid circle in step with what is built. */
+function syncStationSolids() { for (const sp of STATION_SPOTS) { const l = stationLevel(stations, sp); setObstacleRadius(sp.dir, STATION_SOLID[l] || 0.6); setObstacleEnabled(sp.dir, l > 0); } }
 const pump = newPump(); // the hand pump: its water sack, and where it stands on the wall (null while you carry it)
 const pail = newPail(); // the scoop pail: seawater from inside the wall
 const handSea = newHandSea(); // seawater cupped in your hands (slot 1, transient)
@@ -427,7 +447,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet };
+const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -461,6 +481,8 @@ function applyLoaded(l) {
   Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); Object.assign(machine, l.machine); wallet.money = l.money;
   shelf.sync(treasure.shelf);
   recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
+  stations.built = l.stations.built; stationsView.reset(); syncStationSolids();
+  if (!gameStarted) catchUpStations(stations, l.stationsAt); // (they kept refilling while the page was closed)
   hutView.setUnlocked(hut.unlocked);
   hangarView.setUnlocked(hangar.unlocked);
   applyStats(); // also sets the evaporator's level from the furnace steps you own, before it boils for the time you were away
@@ -529,7 +551,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { planet, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -615,6 +637,8 @@ function frame(now) {
   hud.setVisible(playing);
   if (updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
   hud.setPlanet(benchOpen || shopOpen ? null : planetProgress(planet));
+  stationsView.update(playing ? dt : 0, camera.position, planet.open, stations);
+  if (playing) tickStations(stations, dt);
   if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
     if (r.gift) { if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand // admin mode: the number keys toggle layers, not hotbar slots
@@ -687,6 +711,7 @@ function frame(now) {
     if (player.splash) { player.splash = false; throwFx.splash(player.pos.clone().addScaledVector(player.forward, 2.5)); } // just ahead, where you can see it
     const nearGlass = distanceToHourglass(player.pos) <= SCOOP_RANGE, atPond = nearPond(player.pos);
     const inHut = insideHut(player.pos);
+    const stationNow = nearestSpot(planet, player.pos); // a water station spot (outline or built) of an open ring within reach, swimming or not
     const benchDist = groundDistance(player.pos, WORKBENCH_DIR), doorDist = groundDistance(player.pos, HUT_DOOR_DIR);
     // the locked door: just outside it (never from inside the hut); at the door the door wins over the bench beside it
     const nearDoor = !hut.unlocked && !inHut && hutLocal(player.pos).z > HUT.hd - 0.3 && doorDist <= HUT_DOOR_RANGE && doorDist < benchDist;
@@ -795,10 +820,16 @@ function frame(now) {
     if (wasHoseSucking && !hoseSucking) save(); // (one save when the suck stops)
     const hoseE = (takeHoseNow || hangHoseNow) && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper);
     const machineDoorE = (nearMachineDoor || nearMachineSeat) && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper); // (the hint order: a find, the shelf and the cauldron come before the cab door)
+    if (inp.interact && swimming && stationNow) stationE(stationNow);
+    if (inp.deposit && stationNow && stationBuilt(stations, stationNow)) { // F at a built station: upgrade it with coins
+      const r = upgradeStation(stations, stationNow, wallet);
+      if (r.ok) { hands.throwFlick(); syncStationSolids(); hud.toast(stationSpec(r.lvl).name); save(); } else { if (r.reason === 'poor') hud.toast('Not enough coins'); refuse(); }
+    }
     if (inp.interact && !swimming) {
       if (nearDoor) {
         if (unlock(hut).ok) { camera.updateMatrixWorld(); hutView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
+      else if (stationNow) stationE(stationNow);
       else if (nearHangarDoor) {
         if (unlock(hangar).ok) { ensureMachine(); camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
@@ -933,6 +964,7 @@ function frame(now) {
     if (hose.out) hintText = hoseShort > 0 || (!hoseWater && hoseAtEnd) ? 'Hose too short' : hoseNote ? hoseNote : hoseWater ? (hangHoseNow ? 'Hold click — suck water · E — hang up hose' : 'Hold click — suck water') : hangHoseNow ? 'E — hang up hose' : 'Aim at the sea · hold click — suck water';
     else if (hoseE && takeHoseNow) hintText = 'E — take hose';
     if (hintText) { /* the hose's hint wins */ }
+    else if (stationNow) hintText = stationHint(stations, stationNow);
     else if (nearHopper && pailHeld && !pailPourBlock(evap, pail)) hintText = 'F — pour seawater in';
     else if (nearHopper && pumpHeld && !pumpPourBlock(evap, pump)) hintText = 'F — empty the sack';
     else if (nearTank && pailHeld && !pailPourBlock(evap, pail, true)) hintText = 'F — pour seawater in';
@@ -965,7 +997,7 @@ function frame(now) {
     else if (nearGlass && poolAmount() < carryLimit(stats, held(inv)) && !mugOut && sand.pile >= 1) hintText = 'E — scoop sand';
     else if (atPond && mugOut && (surv.mugSips < stats.mugSips || surv.water < WATER_MAX - 1)) hintText = 'E — fill your mug';
     else if (wallHeld && !wall && ghostCheck && ghostCheck.reason === 'ring') hintText = 'Ring locked';
-    hud.update({ surv, hintText: swimming ? '' : hintText, swimming, money: wallet.money, showMoney: evap.used });
+    hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used });
     updateHotbar();
   }
   if (!inCab) syncCamera(0); // pick up late changes (stomp dip) without advancing the eye smoothing/bob twice
