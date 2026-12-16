@@ -6,10 +6,10 @@ import { MACHINE, PLANET_RADIUS as R } from '../src/config.js';
 import { OBSTACLES, blocked, moveBlocked, segmentObstacle, setMachineObstacle } from '../src/world/collision.js';
 import { CRANEBENCH, CRANEBENCH_DIR, HANGAR, HANGAR_MENU_DIR, hangarPoint, hangarLocal, groundDistance, dirFromPole } from '../src/world/landmarks.js';
 
-const IDS = ['mreach', 'mspeed', 'mengine', 'msuck'];
+const IDS = ['mreach', 'mspeed', 'mengine', 'msuck', 'mwsuck'];
 const up = (lv = {}) => { const u = newUpgrades(); Object.assign(u.levels, { machine: 1, ...lv }); return u; };
 
-test('the four crane bench ladders: station cranebench, coins, noStats, locked without the machine key', () => {
+test('the five crane bench ladders: station cranebench, coins, noStats, locked without the machine key', () => {
   expect(STATIONS.cranebench).toEqual({ title: 'Crane bench', columns: IDS });
   const u = newUpgrades(), w = { money: 99999 };
   for (const id of IDS) {
@@ -22,7 +22,7 @@ test('the four crane bench ladders: station cranebench, coins, noStats, locked w
 test('prices', () => {
   const c = (id) => BRANCHES.find((x) => x.id === id).costs;
   expect(c('mreach')).toEqual([2000, 6000, 15000]); expect(c('mspeed')).toEqual([1500, 5000, 12000]);
-  expect(c('mengine')).toEqual([2000, 6000, 15000]); expect(c('msuck')).toEqual([1500, 5000, 12000]);
+  expect(c('mengine')).toEqual([2000, 6000, 15000]); expect(c('msuck')).toEqual([1500, 5000, 12000]); expect(c('mwsuck')).toEqual([1500, 5000, 12000]);
   const u = up(), w = { money: 10000 };
   expect(buy(u, 'mreach', 'hangar', w)).toEqual({ ok: false, reason: 'station' });
   expect(buy(u, 'mreach', 'cranebench', w)).toEqual({ ok: true }); expect(w.money).toBe(8000); expect(u.levels.mreach).toBe(1);
@@ -36,7 +36,18 @@ test('stats per level', () => {
   expect(t).toMatchObject({ reach: 18, grabTime: 0.35, speed: 17, suckRate: 60 }); expect(t.fuelRate).toBeCloseTo(20, 9);
   expect(machineStats(up({ mreach: 2 })).reach).toBe(13); expect(machineStats(up({ mspeed: 2 })).grabTime).toBe(0.5); expect(machineStats(up({ mengine: 2 })).speed).toBe(15); expect(machineStats(up({ msuck: 2 })).suckRate).toBe(40);
 });
+test('water suction ladder (the hose at the water tank): 8 / 14 / 22 / 35 sips per second, no effect on the look, on the tank or on the sand suction', () => {
+  const b = BRANCHES.find((x) => x.id === 'mwsuck');
+  expect(b.levels.map((l) => l.v)).toEqual([8, 14, 22, 35]); expect(b.levels.map((l) => l.name)).toEqual(['Water suction 8', 'Water suction 14', 'Water suction 22', 'Water suction 35']);
+  expect(b.show(b.levels[2])).toBe('22 sips/s'); expect(b.title).toBe('Water suction');
+  expect(machineStats(up()).waterRate).toBe(8); expect(MACHINE.waterRate).toBe(8);
+  for (const [step, v] of [[1, 14], [2, 22], [3, 35]]) expect(machineStats(up({ mwsuck: step })).waterRate).toBe(v);
+  const t = machineStats(up({ mwsuck: 3 })); expect(t.look).toBe(0); expect(t.suckRate).toBe(15); expect(t.waterMax).toBe(0);
+  const u = up(), w = { money: 99999 };
+  expect(buy(u, 'mwsuck', 'hangar', w)).toEqual({ ok: false, reason: 'station' }); expect(buy(u, 'mwsuck', 'cranebench', w)).toEqual({ ok: true }); expect(w.money).toBe(99999 - 1500); expect(machineStats(u).waterRate).toBe(14);
+});
 test('sanitize: 0 without the key, clamped 0..3', () => {
+  expect(sanitizeUpgrades({ levels: { mwsuck: 2 } }).levels.mwsuck).toBe(0); expect(sanitizeUpgrades({ levels: { machine: 1, mwsuck: 9 } }).levels.mwsuck).toBe(3); expect(sanitizeUpgrades({ levels: { machine: 1, mwsuck: -2 } }).levels.mwsuck).toBe(0);
   expect(sanitizeUpgrades({ levels: { mreach: 2, mspeed: 1, mengine: 3, msuck: 1 } }).levels).toMatchObject({ mreach: 0, mspeed: 0, mengine: 0, msuck: 0 });
   expect(sanitizeUpgrades({ levels: { machine: 1, mreach: 9, mspeed: -1, mengine: 2, msuck: 1 } }).levels).toMatchObject({ mreach: 3, mspeed: 0, mengine: 2, msuck: 1 });
 });

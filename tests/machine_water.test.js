@@ -1,8 +1,8 @@
-// The machine's water tank (hangar column `mwater`): the ladder, the lock, the save, sucking seawater, unloading into the evaporator and what a hold-E acts on first.
+// The machine's water tank (hangar column `mwater`): the ladder, the lock, the save, sucking seawater (through the hose: tests/hose.test.js), unloading into the evaporator and what a hold-E in the cab acts on first.
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { BRANCHES, newUpgrades, buy, sanitizeUpgrades, machineStats, branchLocked } from '../src/game/upgrades.js';
-import { newMachine, machineToSave, machineFromSave, suckWater, unloadWater, suckTarget, findWater, waterAt, inSuckRange } from '../src/game/machine.js';
+import { newMachine, machineToSave, machineFromSave, suckWater, unloadWater, suckTarget, waterAt } from '../src/game/machine.js';
 import { newEvaporator } from '../src/game/evaporator.js';
 import { makeWall } from '../src/game/wall.js';
 import { dirFromPole } from '../src/world/landmarks.js';
@@ -44,9 +44,9 @@ test('save: water is stored and clamped to the tank you own (none = 0), older sa
   expect(machineFromSave({ ...machineToSave(m), water: NaN }, ms).water).toBe(0);
   const old = machineToSave(m); delete old.water; expect(machineFromSave(old, ms).water).toBe(0);
 });
-test('suck water: 12 sips/s from the sea, burns fuel like sand', () => {
+test('suck water: the default rate from the sea, burns fuel like sand', () => {
   const m = mk(), r = suckWater(m, 1, ms, 'sea');
-  expect(r).toMatchObject({ ok: true }); expect(r.taken).toBeCloseTo(MACHINE.waterRate); expect(m.water).toBeCloseTo(12);
+  expect(r).toMatchObject({ ok: true }); expect(r.taken).toBeCloseTo(MACHINE.waterRate); expect(m.water).toBeCloseTo(MACHINE.waterRate);
   expect(m.fuel).toBeCloseTo(10 - MACHINE.burn);
 });
 test('suck water stops at the tank size, then refuses full', () => {
@@ -61,8 +61,8 @@ test('suck water refuses with no tank, no fuel, or no water in reach', () => {
 });
 test('suck water from the enclosure empties it, and stops when it runs dry', () => {
   const m = mk(), wall = { water: 20 };
-  expect(suckWater(m, 1, ms, 'wall', wall).taken).toBeCloseTo(12); expect(wall.water).toBeCloseTo(8);
-  expect(suckWater(m, 1, ms, 'wall', wall).taken).toBeCloseTo(8); expect(wall.water).toBe(0); expect(m.water).toBeCloseTo(20);
+  expect(suckWater(m, 1, { ...ms, waterRate: 12 }, 'wall', wall).taken).toBeCloseTo(12); expect(wall.water).toBeCloseTo(8);
+  expect(suckWater(m, 1, { ...ms, waterRate: 12 }, 'wall', wall).taken).toBeCloseTo(8); expect(wall.water).toBe(0); expect(m.water).toBeCloseTo(20);
   expect(suckWater(m, 1, ms, 'wall', wall)).toMatchObject({ ok: false, reason: 'dry' });
 });
 test('unload: 20 sips/s into the pot first, then the reserve tank, only what fits, no fuel', () => {
@@ -83,35 +83,26 @@ test('unload never pours more than the evaporator takes', () => {
   const m = mk({ water: 60 }), e = newEvaporator(); e.tank = FURNACE.size[0] - 3;
   expect(unloadWater(m, e, 5, ms).taken).toBeCloseTo(3); expect(m.water).toBeCloseTo(57); expect(e.tank).toBeCloseTo(FURNACE.size[0]);
 });
-test('what a hold-E acts on: sand / fuel (the nearer) first, then the evaporator, then water', () => {
-  expect(suckTarget(5, Infinity, true, true)).toBe('sand');
-  expect(suckTarget(Infinity, 4, true, true)).toBe('fuel');
-  expect(suckTarget(3, 2, true, true)).toBe('fuel'); expect(suckTarget(2, 3, false, true)).toBe('sand'); expect(suckTarget(2, 2, false, false)).toBe('sand');
-  expect(suckTarget(Infinity, Infinity, true, true)).toBe('evap');
-  expect(suckTarget(Infinity, Infinity, false, true)).toBe('water');
-  expect(suckTarget(Infinity, Infinity, false, false)).toBe(null);
-  expect(suckTarget(Infinity, 4, true, true, true)).toBe('evap'); expect(suckTarget(5, 4, true, false, true)).toBe('evap'); // carrying water: the evaporator wins over the cauldron next to it
-  expect(suckTarget(Infinity, 4, false, false, true)).toBe('fuel');
+test('what a hold-E in the cab acts on: sand / fuel (the nearer) first, then the evaporator; seawater is no longer a target', () => {
+  expect(suckTarget(5, Infinity, true)).toBe('sand');
+  expect(suckTarget(Infinity, 4, true)).toBe('fuel');
+  expect(suckTarget(3, 2, true)).toBe('fuel'); expect(suckTarget(2, 3, false)).toBe('sand'); expect(suckTarget(2, 2, false)).toBe('sand');
+  expect(suckTarget(Infinity, Infinity, true)).toBe('evap');
+  expect(suckTarget(Infinity, Infinity, false)).toBe(null); // open water alone: nothing (the hose does that on foot)
+  expect(suckTarget(Infinity, 4, true, true)).toBe('evap'); expect(suckTarget(5, 4, true, true)).toBe('evap'); // carrying water: the evaporator wins over the cauldron next to it
+  expect(suckTarget(Infinity, 4, false, true)).toBe('fuel');
 });
 
-// ---- finding water: a fake heightfield (land inside a cap round the pole, sea outside) ----
+// ---- what counts as water for the hose: a fake heightfield (land inside a cap round the pole, sea outside) ----
 const capHf = (edgeMetres, wall = null) => { const edge = dirFromPole(edgeMetres, 0).y; return { wall, groundHeight: (d) => (d.y > edge ? 1 : -1) }; };
-const machineAt = (metres) => { const m = newMachine(); m.pos.copy(dirFromPole(metres, 0)); m.heading.set(1, 0, 0).addScaledVector(m.pos, -m.pos.x).normalize(); m.placed = true; return m; };
-test('findWater: sea within reach of the machine\'s edge counts, beyond it does not', () => {
-  const out = new THREE.Vector3(), ms2 = { radius: 1.5 };
-  const near = machineAt(30), far = machineAt(10);
-  expect(findWater(near, ms2, capHf(34), out)).toBe('sea'); // the shore is 4 m from the centre
-  expect(inSuckRange(near, ms2, out)).toBe(true);
-  expect(findWater(far, ms2, capHf(34), out)).toBe(null); // 24 m of land all round
-  expect(findWater(machineAt(20), ms2, capHf(34), out)).toBe(null); // 14 m: out of the 6 m + 1.5 m reach
+test('waterAt: the sea outside counts, dry land does not', () => {
+  const hf = capHf(34);
+  expect(waterAt(hf, dirFromPole(30, 0))).toBe(null); expect(waterAt(hf, dirFromPole(40, 0))).toBe('sea');
 });
-test('findWater: water inside a placed wall counts while it holds water, a drained one does not', () => {
-  const out = new THREE.Vector3(), ms2 = { radius: 1.5 }, centre = dirFromPole(30, 0);
-  const wall = makeWall(centre, 0, { radius: 3.2, water: 40, cap: 40, floor: -0.5 });
-  const m = machineAt(30); // stands in the middle of the wall's inside
+test('waterAt: water inside a placed wall counts while it holds water, a drained one does not, the bags themselves never', () => {
+  const centre = dirFromPole(30, 0), wall = makeWall(centre, 0, { radius: 3.2, water: 40, cap: 40, floor: -0.5 });
   const hf = { wall, groundHeight: () => -1 }; // sea floor everywhere, 1 m down
-  expect(findWater(m, ms2, hf, out)).toBe('wall');
-  wall.water = 0; expect(findWater(m, ms2, hf, out)).toBe('sea'); // the enclosure is dry: the first water is the sea outside the bags
-  expect(waterAt(hf, centre)).toBe(null);
-  const dry = { wall, groundHeight: () => 1 }; expect(findWater(m, ms2, dry, out)).toBe(null); // all land
+  expect(waterAt(hf, centre)).toBe('wall');
+  wall.water = 0; expect(waterAt(hf, centre)).toBe(null); // the enclosure is dry
+  const dry = { wall, groundHeight: () => 1 }; expect(waterAt(dry, centre)).toBe(null); // all land
 });

@@ -560,6 +560,24 @@ function buildFuelCan() {
   return { group: g, body, spout: sp, setFill(f) { const k = Math.max(0.001, f); fill.visible = f > 0.01; fill.scale.y = k; fill.position.y = TOP - H + 0.018 + (H - 0.036) * k / 2; } };
 }
 
+/** The water hose's end (while you carry it: E at the machine's hose reel): a steel nozzle held by a short grip bar in the fist, its barrel pointing forward, a rubber hose coming out of its back and trailing down and away
+ *  (off the bottom of the view). The grip (the bar's middle) is the origin. `pulse(t)` swells the hose's last part (0..1) while the machine sucks. */
+function buildHoseNozzle() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const lam = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const STEEL = lam('#aab4ba'), DARK = lam('#2f3438'), RUBBER = lam('#3a3d42'), YEL = lam('#f0a028');
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, p = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.011, 0.011, 0.075, 8), STEEL, 0, 0, 0, 0, 0, Math.PI / 2); // the grip bar in the fist (along x)
+  add(new THREE.CylinderGeometry(0.019, 0.022, 0.1, 10), STEEL, 0, -0.012, -0.06, Math.PI / 2); // the barrel, pointing forward (-z)
+  add(new THREE.CylinderGeometry(0.0235, 0.0235, 0.014, 10), YEL, 0, -0.012, -0.03, Math.PI / 2); // a yellow collar round it
+  add(new THREE.CylinderGeometry(0.014, 0.017, 0.03, 10), DARK, 0, -0.012, -0.121, Math.PI / 2); // the mouth
+  add(new THREE.CylinderGeometry(0.0155, 0.0155, 0.04, 8), STEEL, 0, -0.012, 0.0, Math.PI / 2); // the coupling behind the grip
+  const tail = new THREE.Group(); tail.position.set(0, -0.012, 0.025); tail.rotation.x = 1.15; body.add(tail); // the rubber hose leaves the back and falls away downwards
+  const hose = add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.26, 8), RUBBER, 0, 0, 0.13, Math.PI / 2, 0, 0, tail);
+  const ring = add(new THREE.TorusGeometry(0.0145, 0.004, 5, 10), DARK, 0, 0, 0.02, 0, 0, 0, tail);
+  return { group: g, body, pulse(t) { const k = 1 + 0.35 * Math.max(0, Math.sin(t)); ring.scale.set(k, k, 1); hose.scale.set(1 + 0.12 * Math.max(0, Math.sin(t - 0.8)), 1, 1 + 0.12 * Math.max(0, Math.sin(t - 0.8))); } };
+}
+
 export function createHands() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 0.01, 5);
@@ -653,6 +671,7 @@ export function createHands() {
   for (const k in pumpsHeld) { pumpsHeld[k].group.visible = false; scene.add(pumpsHeld[k].group); }
   let sackHeld = pumpsHeld.hand, pumpKind = 'hand', canLevel = 0;
   const canHeld = buildFuelCan(); canHeld.group.visible = false; scene.add(canHeld.group); // slot 6, once you own the motor pump
+  const hoseHeld = buildHoseNozzle(); hoseHeld.group.visible = false; scene.add(hoseHeld.group); let hoseSuck = false, hoseClock = 0; // the water hose's end in your hand (E at the machine's reel); hoseSuck: the machine is sucking through it
   let stroke = { on: false, lever: 0 }; // working the placed pump's handle: lever -1 (top) .. 1 (bottom)
   const wallPieces = { sandbag: buildSandbag(), stone: buildWallPiece('stone'), metal: buildWallPiece('metal'), giant: buildWallPiece('giant') }; // slot 4, before the wall is placed
   for (const k in wallPieces) { wallPieces[k].visible = false; scene.add(wallPieces[k]); }
@@ -719,7 +738,7 @@ export function createHands() {
       tool = kind ? buildTool(kind) : null;
       if (tool) { scene.add(tool.group); tool.spot.add(toolHeap); tool.group.visible = false; }
     },
-    /** Item in hand changed ('hands' | 'mug' | 'tool' | 'wall' | 'pump' | 'pail' | 'hand' | 'can'): play the drop-and-raise switch. */
+    /** Item in hand changed ('hands' | 'mug' | 'tool' | 'wall' | 'pump' | 'pail' | 'hand' | 'can' | 'hose'): play the drop-and-raise switch. */
     setHeld(item) { if (item !== want) { want = item; switchT = 0; } },
     /** While swimming the hands sink out of view (and stay there). */
     setSwimming(on) { swimming = on; },
@@ -738,6 +757,8 @@ export function createHands() {
     },
     /** Working the placed pump's handle (hold click next to it): the fist goes up and down with the handle (lever -1 top .. 1 bottom). */
     setPumpStroke(on, lever = 0) { stroke.on = on; stroke.lever = lever; },
+    /** The machine is sucking seawater through the hose in your hand: the nozzle shivers and its hose pulses. */
+    setHoseSucking(on) { hoseSuck = !!on; },
     /** The Fuel can upgrade level 0..3: the can in the fist grows. */
     setCanLevel(n) { canLevel = Math.max(0, Math.min(3, n | 0)); },
     /** Which pump you carry in slot 5: 'hand' | 'foot' | 'motor' | 'motor2' (its look in the fist). */
@@ -784,7 +805,7 @@ export function createHands() {
       let target = POSES.relaxed;
       if (shown === 'mug') target = cup.kind === 'bottle' ? POSES.bottle : POSES.grip;
       else if (shown === 'tool') target = tool && tool.kind !== 'spoon' && tool.kind !== 'toyShovel' ? POSES.fistAcross : POSES.fist;
-      else if (shown === 'pump' || shown === 'can' || shown === 'pail' || (shown === 'wall' && !wallPlaced)) target = POSES.grip;
+      else if (shown === 'pump' || shown === 'can' || shown === 'hose' || shown === 'pail' || (shown === 'wall' && !wallPlaced)) target = POSES.grip;
       else if (shown === 'wall' || shown === 'hand') target = POSES.relaxed; // the wall stands in the water / the pump stands on it: empty hand
       if (shown === 'hand' && stroke.on) target = POSES.grip; // working the pump handle: the fist closes round it
       else if (carried > 0) target = POSES.pinch;
@@ -887,6 +908,11 @@ export function createHands() {
         x = 0.17; y = REST.y - drop + Math.abs(Math.sin(bobT)) * bobAmp - 0.02; z = -0.37; rx = 0.95; ry = -0.1; rz = -1.4;
         if (throwT < 1) { const k = Math.sin(throwT * Math.PI); y -= 0.04 * k; z -= 0.05 * k; }
       }
+      if (shown === 'hose') {
+        // the hose's nozzle in the fist, held out forward (the same wrist as the fuel can); sucking makes it shiver a little
+        hoseClock += dt; const sh = hoseSuck ? 1 : 0;
+        x = CAN_RIG.x - 0.02; y = CAN_RIG.y + 0.02 - drop + Math.abs(Math.sin(bobT)) * bobAmp + Math.sin(hoseClock * 53) * 0.0015 * sh; z = CAN_RIG.z + 0.03; rx = CAN_RIG.rx; ry = CAN_RIG.ry; rz = CAN_RIG.rz;
+      }
       if (shown === 'can') {
         // the fuel can hangs from the fist by its handle: filling dips it, pouring (click / F at the motor) tips it over the tank
         // (designer) wrist turned so the palm faces down, back of the hand up, fingers curled down round the handle from above
@@ -986,6 +1012,17 @@ export function createHands() {
         fingers[1].mid.getWorldPosition(_tipA); fingers[1].tip.getWorldPosition(_tipB);
         _tipA.add(_tipB).multiplyScalar(0.5);
         sackHeld.group.position.copy(_tipA).add(PUMP_HOLD); sackHeld.group.rotation.set(0.1 + Math.sin(bobT * 0.7) * 0.03, PUMP_YAW, 0.04, 'YXZ'); sackHeld.setFill(Math.min(1, sackSips / sackMax));
+      }
+      hoseHeld.group.visible = shown === 'hose';
+      if (hoseHeld.group.visible) {
+        rig.updateMatrixWorld(true);
+        fingers[1].mid.getWorldPosition(_tipA); fingers[1].tip.getWorldPosition(_tipB);
+        _tipA.add(_tipB).multiplyScalar(0.5);
+        hand.getWorldQuaternion(_qa); _G.set(1, 0, 0).applyQuaternion(_qa); _G.y = 0; _G.normalize();
+        hoseHeld.group.quaternion.setFromEuler(_e.set(0.8 + Math.sin(bobT * 0.7) * 0.02, CAN_YAW + 0.6, 0.05, 'YXZ')); // the nozzle points up and to the left of the fist, the hose falls away below it
+        hoseHeld.group.scale.setScalar(1.25);
+        hoseHeld.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
+        hoseHeld.pulse(hoseSuck ? hoseClock * 9 : -10);
       }
       canHeld.group.visible = shown === 'can';
       if (canHeld.group.visible) {

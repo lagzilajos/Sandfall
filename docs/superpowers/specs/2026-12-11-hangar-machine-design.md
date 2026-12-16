@@ -381,3 +381,30 @@ The phase-4 ladders also count toward the machine's look.
 - **Order** when several are in range (`suckTarget`): the evaporator first while the machine carries water (the cauldron stands next to it), then hourglass sand / cauldron fuel (the nearer of the two), then the evaporator, then open water; so next to the
   evaporator you never suck water. Without a water tank nothing changes (a tap of E gets out, anywhere).
 - **HUD:** a WATER tile (sips / max) beside Fuel, shown only with the tank; hints `Hold E — suck water`, `Hold E — fill evaporator`.
+
+## Designer changes (2026-12-18): two long tanks and a hose reel
+
+Designer's sketch (side view): cab on the left; on the right the bed with the side suction hose along it; directly below the bed a second long box, the water tank,
+as long as the bed, clearly visible from the side and sitting above the running gear (wheels / tracks drawn below it); at the tank's rear end a small box, a coiled hose
+reel. "On the side of the tank there'd be a coiled hose you can use, the suction animation like the double motor pump's, you can walk with the hose for a while, then
+it gets short (bigger tank = longer hose), and where the machine's speed is upgraded (the crane bench: engine), there the suction power too. Filling (the evaporator
+unload from the cab) stays, and sucking is done with the hose."
+
+- **Model:** the tank is two long saddle tanks (one along each side of the chassis frame, 5 cm shorter than the bed at each end, 5 cm wider than the bed floor, sunk 6 cm
+  into the frame and 3 cm into the floor, never a shared face), visible from the side with the wheels / tracks drawn below. To make room the whole body (deck, cab,
+  crane, eye and crane heights in `MACHINE.looks`) stands higher and the running gear is smaller (small and medium: 0.45 k higher, wheels x0.78, tracks x0.88; the giant only 0.16 m higher on wheels r 0.74 / tracks 1.17 m, as its top may not pass 6.3 m: the turret is 0.4 s tall, the folded boom rises 0.05 s, and a test computes every look's top against the door and the tarp frame). Straps, filler caps and level gauges
+  stay. On the left tank's rear end (the side away from the cab door and the crane seat) sits a hose reel: bracket plate, axle, two yellow flanges round a coil of hose
+  turns, a crank, and the hose's tail with its nozzle clipped to the tank (hidden while the hose is out). Same for the three looks, wheels and tracks, only when owned.
+- **Taking the hose (on foot):** within `MACHINE.hoseRange` (1.5 m) of the reel, machine owned and uncovered, tank owned: `E — take hose`. The hose end goes in your hand
+  (`inventory.hose`: `held()` reads `'hose'`, taking the place of the slot's item; refused with sand in your hand). Another slot, swimming, getting into the machine,
+  passing out or loading a game puts it back (it is never saved as taken); `E — hang up hose` at the reel does too.
+- **Length and leash:** `MACHINE.hose` = 0 / 10 / 15 / 22 m for no tank / 60 / 120 / 240 sips (`machineStats.hoseLen`). You cannot walk further from the reel than that: your
+  position is pulled back onto the circle round the reel (`hose.leash`, along the ground) and the hint reads `Hose too short`.
+- **Drawn:** a thin tube lying on the ground from the reel's coil to your hand (one mesh, 32 rings rewritten in place: follows the terrain, a drop from the reel, bows
+  sideways with slack); the nozzle is in your hand.
+- **Sucking:** with the hose in hand, aimed at seawater (the same `waterAt` rules as bare-hand scooping: the sea at the water's edge, or the water inside your wall; the
+  pond never counts; reach 4.5 m instead of the hands' 3.2 m) **hold the click**: the machine's tank fills at `machineStats.waterRate` (the crane bench's new fifth
+  column `mwsuck` 'Water suction': 8 / 14 / 22 / 35 sips/s for 1500 / 5000 / 12000 coins, `MACHINE.wsuck`) and burns the machine's fuel like sand. Refusals: `Tank full`,
+  `No fuel`, `No water here`. While it sucks the shared suction swirl (render/swirl.js, the motor pump's) turns on the water where you aim, the hose's end lies in the water,
+  swellings run along the hose towards the reel and the nozzle in your hand shivers.
+- **The cab:** hold E no longer sucks water (`suckTarget` has no water target); the evaporator unload (carrying water wins over the cauldron) is unchanged.

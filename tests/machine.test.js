@@ -343,7 +343,7 @@ describe('the grab on its cable (crane.drop)', () => {
       const ms = lookStats(look), m = newMachine();
       expect(m.crane.drop).toBe(2);
       const max = craneDropMax(m, ms);
-      expect(max).toBeGreaterThan(3); expect(max).toBeLessThan(6);
+      expect(max).toBeGreaterThan(3); expect(max).toBeLessThan(7);
       expect(m.crane.drop).toBeGreaterThan(0.25 * max); expect(m.crane.drop).toBeLessThan(0.75 * max);
     }
   });
@@ -452,7 +452,7 @@ describe('the hand-operated grab: the arm swings round, picks sand out of the be
       expect(jawFloorAt(l, 0.5, 0, mid)).toBeCloseTo(bedSurface(l, 0.5, 0, mid), 9);
       expect(jawFloorAt(l, 0.5, 0, b.bed[0])).toBeGreaterThan(b.deck + b.bed[2]); // over the wall: higher than the wall's top
       expect(jawFloorAt(l, 0.5, 0, (b.cab[0] + b.cab[1]) / 2)).toBeGreaterThan(b.cab[3]); // over the cab roof
-      expect(jawFloorAt(l, 0.5, b.hw + 0.4, 0)).toBeGreaterThan(b.deck); // over a wheel
+      expect(jawFloorAt(l, 0.5, b.hw + 0.4, 0)).toBeGreaterThan(b.gear[2] - 0.01); // over a wheel
       expect(jawFloorAt(l, 0.5, 0, b.tail + 0.3)).toBeGreaterThan(b.deck); // over the rear deck
       expect(jawFloorAt(l, 0.5, b.gear[0] + 1.5, 0)).toBe(0); expect(jawFloorAt(l, 0.5, 0, b.tail - 1)).toBe(0); expect(jawFloorAt(l, 0.5, 0, b.hl + 1)).toBe(0);
     }

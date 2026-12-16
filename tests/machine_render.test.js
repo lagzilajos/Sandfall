@@ -63,10 +63,36 @@ describe('the tarp rig', () => {
   });
 });
 
+describe('the machine\'s height', () => {
+  // the highest static point of a look: the cab's beacon, the turret's top (py + 0.2 s) and the boom folded over the bed (it rises 0.05 s over the turret's axis, its bar is 0.32 s thick)
+  const topOf = (i) => { const o = LOOKS[i], l = MACHINE.looks[i], s = l.craneS;
+    return { cab: o.cab.y1 + 0.03 + 0.12 * o.k, turret: l.cranePy + 0.2 * s, boom: l.cranePy + 0.05 * s + 0.16 * s }; };
+  it('the giant look (the tallest) stays within 6.3 m, every look clears the door by half a metre and the tarp frame by half a metre', () => {
+    for (let i = 0; i < 3; i++) {
+      const t = topOf(i), top = Math.max(t.cab, t.turret, t.boom);
+      expect(top).toBeLessThanOrEqual(6.3);
+      expect(top + 0.5).toBeLessThanOrEqual(HANGAR.doorH);
+      expect(top + 0.5).toBeLessThanOrEqual(TARPFRAME.bottom);
+      expect(top).toBeGreaterThan(MACHINE.looks[i].eye); // (sanity: it is the top)
+    }
+    expect(Math.max(...Object.values(topOf(2)))).toBeGreaterThan(5.5); // the giant really is the tallest
+    expect(Math.max(...Object.values(topOf(2)))).toBeGreaterThan(Math.max(...Object.values(topOf(1))));
+  });
+  it('the config and the model agree on the tops (config cab / cranePy are the model\'s)', () => {
+    LOOKS.forEach((o, i) => { expect(MACHINE.looks[i].body.cab[3]).toBeCloseTo(o.cab.y1, 2); expect(MACHINE.looks[i].cranePy).toBe(o.crane.py); });
+  });
+  it('the tanks stand above the wheels and the tracks: the running gear\'s top is lower than the tank\'s underside', () => {
+    LOOKS.forEach((o) => {
+      const tankBottom = o.deck + 0.03 * o.k - 0.34 * o.k, track = o.tracks.h * 1.04 + 0.1 * o.k + 0.09 * o.k;
+      expect(2 * o.wheels.r + 0.1 * o.k).toBeLessThan(tankBottom + 0.05); expect(track).toBeLessThan(tankBottom);
+    });
+  });
+});
+
 describe('the tarp frame', () => {
   it('clears the small look all round by 0.3 m and the giant look from above (below the vault)', () => {
     expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.65).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
-    expect(TARPFRAME.bottom).toBeGreaterThanOrEqual(6.3 + 0.5); expect(TARPFRAME.bottom + TARPFRAME.beam).toBeLessThan(HANGAR.wallH + 2.4);
+    expect(TARPFRAME.bottom).toBeGreaterThanOrEqual(Math.max(...LOOKS.map((o, i) => Math.max(o.cab.y1 + 0.03 + 0.12 * o.k, MACHINE.looks[i].cranePy + 0.21 * MACHINE.looks[i].craneS))) + 0.5); expect(TARPFRAME.bottom + TARPFRAME.beam).toBeLessThan(HANGAR.wallH + 2.4);
   });
 });
 
@@ -101,7 +127,7 @@ describe('the rear deck', () => {
       const s = o.crane.s, t = o.seat, rc = 0.22 * s, ext = MACHINE.looks[i].extMin;
       expect(t.zs).toBeLessThan(o.crane.z - rc - 0.1); // eye behind the column's back edge (the column is at the operator's back: facing -z it lies at +z)
       expect(Math.hypot(t.px - o.crane.x, t.zs - o.crane.z)).toBeGreaterThan(rc + 0.2); // outside the column's cylinder by a margin
-      expect(t.eyeY).toBeLessThan(o.crane.py - 0.25 * s - 0.5); // under the turret's underside by half a metre
+      expect(t.eyeY).toBeLessThan(o.crane.py - 0.2 * s - 0.5); // under the turret's underside by half a metre
       expect(t.eyeY).toBeGreaterThan(o.deck + 0.9); // a seated head, above the deck
       expect(o.crane.z - ext).toBeLessThan(t.zs - 1); // the shortest arm's tip is at least 1 m behind the eye
       // the boom's underside above the eye at its lowest pitch: from the turret to the eye the boom rises, never dips
@@ -122,7 +148,7 @@ describe('the rear deck', () => {
     LOOKS.forEach((o) => {
       const s = o.crane.s, t = o.seat, turretR = Math.hypot(0.275 * s, 0.3 * s), boomLow = o.crane.py - 0.16 * s;
       expect(Math.hypot(t.px - o.crane.x, t.zs - o.crane.z)).toBeGreaterThan(turretR + 0.05); // outside the turret's footprint at any yaw
-      expect(t.eyeY).toBeLessThan(o.crane.py - 0.25 * s - 0.5); // under the turret's underside by half a metre
+      expect(t.eyeY).toBeLessThan(o.crane.py - 0.2 * s - 0.5); // under the turret's underside by half a metre
       expect(boomLow).toBeGreaterThan(t.eyeY + 0.5); // and the boom (it only rises from the turret) never below that
     });
   });

@@ -36,9 +36,11 @@ import { HOURGLASS_DIR, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, 
 import { createHut } from './render/hut.js';
 import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
+import { createHoseLine } from './render/hoseLine.js';
+import { newHose, hoseLength, takeBlock as hoseTakeBlock, leash, suckHint as hoseSuckHint, surfaceHit, groundDist } from './game/hose.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
-import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, suckWater, unloadWater, findWater, suckTarget, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, suckWater, unloadWater, suckTarget, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -186,11 +188,13 @@ const _noDrive = { moved: false, reason: undefined }, _cabHud = { surv: null, hi
 const POUR_STEP = 0.1, _pourFail = new THREE.Vector3(); let pouring = false, pourRefused = false, pourAcc = 0; // pouring: the pour pipe's stream runs this frame; pourRefused: this press was already refused (one note and shake per press)
 let cabNote = '', cabNoteT = 0; // a short message that stays for a moment ("Can't get out here")
 const _mvArgs = { bedFill: 0, grab: null, hose: null, driving: 0, crane: null, pipe: false, pour: null }, _pourArg = { to: new THREE.Vector3() }, _barArgs = { bed: 0, bedMax: 1, grab: 0, fuel: 0, fuelMax: 1, water: 0, waterMax: 0 };
-const _hose = { at: new THREE.Vector3(), kind: 'sand', sink: 0 }, _grab = { t: 0, kind: 1, frac: 0, to: new THREE.Vector3() }; // reused every frame (machineView.update)
+const _hose = { at: new THREE.Vector3(), kind: 'sand' }, _grab = { t: 0, kind: 1, frac: 0, to: new THREE.Vector3() }; // reused every frame (machineView.update)
 const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = new THREE.Vector3(), _seatSpot = new THREE.Vector3(), _craneArg = { yaw: 0, ext: 3, lift: 0.3, drop: 2, floor: 0, load: 0, at: new THREE.Vector3() }; // _craneArg: the arm's state for the model (at = the ground point under the grab)
 const smooth01 = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 const _lean = new THREE.Vector3(); // the seat's sideways lean (left of the machine)
-const _waterDir = new THREE.Vector3(); let waterSrc = null, waterT = 0; // the nearest water in reach of the machine (findWater): 'sea' | 'wall' | null, looked for every 0.2 s
+const hose = newHose(), hoseLine = createHoseLine(scene, heightfield); // the water hose: its end in your hand (hose.out) and the line lying on the ground from the reel
+const _hoseArg = { on: false, start: new THREE.Vector3(), end: new THREE.Vector3(), endLift: 0.5, len: 10, sucking: false, swirlAt: new THREE.Vector3(), up: new THREE.Vector3() }, _reelPt = new THREE.Vector3(), _reelDir = new THREE.Vector3(), _hpDir = new THREE.Vector3(), _hRight = new THREE.Vector3(), _hitPt = new THREE.Vector3();
+let hoseShort = 0, hoseSucking = false, hoseRefused = false, hoseSwirl = false; // hoseShort: seconds the 'Hose too short' note still shows; hoseSucking: the machine sucks through the hose this frame; hoseRefused: this hold was already refused (one shake)
 const _eHold = { t: 0, wait: false }; // E in a suck range: a tap gets out, a hold sucks (game/machine.js tapHold)
 let wasSucking = false, sucking = false, suckRefused = false, grabKind = 0, grabFall = false; const _fallFrom = new THREE.Vector3(); // grabKind: the grab's animation (1 = pick, -1 = drop, 0 = none); sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
 const MACHINE_POUR_RANGE = 3; // metres from the machine's edge where F pours the jerrycan into its tank
@@ -210,9 +214,12 @@ function putPlayerAt(dir) {
   player.forward.copy(_cabFwd).normalize();
   player.pos.copy(dir).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(dir)));
 }
+/** Put the hose back on its reel (it is never carried into the cab, the sea, another slot or a saved game). */
+function dropHose() { if (hose.out || inv.hose) { hose.out = false; inv.hose = false; hands.setHoseSucking(false); hands.setHeld(held(inv)); } hoseSucking = false; hoseRefused = false; hoseShort = 0; }
 function enterCab(toSeat = false) {
   inCab = true; seated = toSeat; cabYaw = 0; cabPitch = toSeat ? -0.3 : 0; cabHint = ''; // (in the seat you look a little down at the ring)
   _eHold.t = 0; _eHold.wait = true; sucking = false; suckRefused = false; // the E that got you in is not a tap
+  dropHose(); // (the hose goes back on its reel when you get in)
   spillHandSea(handSea); marker.visible = false; wallMarker.mesh.visible = false; wallView.setGhost(null); ghostCheck = null; wallTimer = 0;
   player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0;
   syncMachine();
@@ -296,31 +303,29 @@ function cabFrame(inp, dt) {
   const ms = stats.machine;
   if (seated) { seatFrame(inp, dt, ms); return; }
   cabYaw = Math.max(-2.4, Math.min(2.4, cabYaw + (inp.lookDX || 0))); cabPitch = Math.max(-1.2, Math.min(1.2, cabPitch - (inp.lookDY || 0)));
-  // E: outside every suck range a press gets you out; inside, a tap does and a hold works the target (suckTarget: evaporator unload while carrying water, else hourglass sand, cauldron fuel, evaporator, open water, in that order)
+  // E: outside every suck range a press gets you out; inside, a tap does and a hold works the target (suckTarget: evaporator unload while carrying water, else hourglass sand, cauldron fuel, evaporator, in that order; seawater is sucked on foot with the hose)
   const glassIn = inSuckRange(machine, ms, HOURGLASS_DIR), potIn = stats.cauldronOn && inSuckRange(machine, ms, CAULDRON_DIR);
   const evapIn = ms.waterMax > 0 && (inSuckRange(machine, ms, EVAPORATOR_DIR) || (evap.levels.reserve > 0 && inSuckRange(machine, ms, EVAP_TANK_DIR)));
-  if (ms.waterMax > 0 && !evapIn) { waterT -= dt; if (waterT <= 0) { waterT = 0.2; waterSrc = findWater(machine, ms, heightfield, _waterDir); } } else { waterSrc = null; waterT = 0; } // (a short look round for water, five times a second)
-  const spot = suckTarget(glassIn ? groundDistance(machine.pos, HOURGLASS_DIR) : Infinity, potIn ? groundDistance(machine.pos, CAULDRON_DIR) : Infinity, evapIn, !!waterSrc, machine.water > 0);
+  const spot = suckTarget(glassIn ? groundDistance(machine.pos, HOURGLASS_DIR) : Infinity, potIn ? groundDistance(machine.pos, CAULDRON_DIR) : Infinity, evapIn, machine.water > 0);
   let hold = null;
   if (spot) hold = tapHold(_eHold, inp.interactHeld, dt); else { _eHold.t = 0; if (!inp.interactHeld) _eHold.wait = false; }
   if (spot ? hold === 'tap' : inp.interact) { if (leaveCab()) return; }
   const r = hold === 'hold' ? _noDrive : driveMachine(machine, inp, dt, heightfield, ms); // (holding E to suck: the machine stands still, so nothing burns twice)
   _mvArgs.driving = r.moved ? (inp.moveZ > 0 ? 8 : -8) : (inp.moveX && ms.tracks && machine.fuel > 0 ? 4 : 0);
   cabHint = r.reason === 'nofuel' && (inp.moveX || inp.moveZ) ? 'No fuel' : '';
-  let suckHint = spot === 'sand' ? 'Hold E — suck sand' : spot === 'fuel' ? 'Hold E — suck fuel' : spot === 'evap' ? 'Hold E — fill evaporator' : spot === 'water' ? 'Hold E — suck water' : '';
+  let suckHint = spot === 'sand' ? 'Hold E — suck sand' : spot === 'fuel' ? 'Hold E — suck fuel' : spot === 'evap' ? 'Hold E — fill evaporator' : '';
   sucking = false;
   if (hold === 'hold') {
-    const s = spot === 'sand' ? suckSand(machine, sand, dt, ms) : spot === 'fuel' ? suckFuel(machine, cauldron, dt, ms) : spot === 'evap' ? unloadWater(machine, evap, dt, ms) : suckWater(machine, dt, ms, waterSrc, heightfield.wall);
+    const s = spot === 'sand' ? suckSand(machine, sand, dt, ms) : spot === 'fuel' ? suckFuel(machine, cauldron, dt, ms) : unloadWater(machine, evap, dt, ms);
     if (s.ok) { sucking = true; suckRefused = false; }
     else {
-      suckHint = s.reason === 'nofuel' ? 'No fuel' : s.reason === 'full' ? (spot === 'sand' ? 'Bed full' : spot === 'fuel' ? 'Tank full' : spot === 'evap' ? 'Evaporator full' : 'Water tank full') : spot === 'sand' ? 'Pile empty' : spot === 'fuel' ? 'Pot empty' : spot === 'evap' ? 'Water tank empty' : 'No water here';
+      suckHint = s.reason === 'nofuel' ? 'No fuel' : s.reason === 'full' ? (spot === 'sand' ? 'Bed full' : spot === 'fuel' ? 'Tank full' : 'Evaporator full') : spot === 'sand' ? 'Pile empty' : spot === 'fuel' ? 'Pot empty' : 'Water tank empty';
       if (!suckRefused) { suckRefused = true; machineBar.shake(); }
     }
     if (sucking) { // the hose reaches for the top of the pile / the pot / the water / the funnel
-      _hose.kind = spot === 'sand' ? 'sand' : spot === 'fuel' ? 'oil' : spot === 'water' ? 'water' : 'pour'; _hose.sink = spot === 'water' ? 0.3 : 0;
+      _hose.kind = spot === 'sand' ? 'sand' : spot === 'fuel' ? 'oil' : 'pour';
       if (spot === 'sand') { const f = Math.min(1, sand.pile / PILE_MAX); _hose.at.copy(HOURGLASS_DIR).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(HOURGLASS_DIR)) + 0.3 + 2.0 * f); }
       else if (spot === 'fuel') _hose.at.copy(CAULDRON_DIR).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(CAULDRON_DIR)) + 0.95);
-      else if (spot === 'water') _hose.at.copy(_waterDir).multiplyScalar(PLANET_RADIUS + (waterSrc === 'wall' ? wallLevel(heightfield.wall) : 0)); // (the surface: the swirl lies there, the nozzle dips in)
       else { evaporator.hopperDir(_hopperPt); _hose.at.copy(_hopperPt).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_hopperPt)) + 1.2); } // the funnel beside the pot
     }
   } else suckRefused = false;
@@ -439,6 +444,7 @@ const save = () => {
   player.pos.copy(_savePos); player.lastSafe.copy(_saveLast);
 };
 function applyLoaded(l) {
+  dropHose(); // (the hose is never saved as taken: after a load it hangs on its reel)
   if (inCab) leaveCab(true); // every load starts on foot
   grabKind = 0; grabFall = false; // (a grab in progress belongs to the machine that was replaced)
   player.pos.copy(l.player.pos); player.forward.copy(l.player.forward); player.pitch = l.player.pitch;
@@ -514,7 +520,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { hose: _hose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -644,6 +650,7 @@ function frame(now) {
   tickPile(sand, dt, stats.pileRate, stats.pileMax);
   field.update(player.pos); // the seabed's treasure around you is generated a few cells per frame (design §7.19)
   if (surv.passedOut) {
+    dropHose();
     if (inCab) leaveCab(true); // out of the cab first (the machine stays where it was, solid again); bed and fuel stay
     // Fade out, then wake up at home.
     if (!faintCharged) { faintCharged = true; faintLoss = loseCoins(wallet); } // passing out costs a quarter of your coins
@@ -656,6 +663,13 @@ function frame(now) {
   } else {
     player.speedMult = (stats.speedMult ?? 1) * (held(inv) === 'tool' && stats.carrySlow && !player.inWater ? stats.carrySlow : 1); // the wheelbarrow slows you on land while it is out
     stepPlayer(player, inp, dt, heightfield);
+    if (hose.out && (player.swimming || !machine.placed || !(hoseLength(stats.machine) > 0))) dropHose(); // (into the sea the hose lets go and goes back on its reel)
+    hoseShort = Math.max(0, hoseShort - dt);
+    if (hose.out) { // the leash: you can only walk as far from the reel as the hose is long
+      machineView.reelWorld(_reelPt);
+      _hpDir.copy(player.pos).normalize();
+      if (leash(_reelPt.normalize(), _hpDir, hoseLength(stats.machine))) { player.pos.copy(_hpDir).multiplyScalar(PLANET_RADIUS + heightfield.groundHeight(_hpDir)); player.lastSafe.copy(player.pos); if (inp.moveZ || inp.moveX) hoseShort = 0.6; }
+    }
     syncCamera(dt); // the camera follows the player NOW: everything below (throw ring, aim tests) reads this frame's eye, not last frame's
     const swimming = !!player.swimming;
     hands.setSwimming(swimming);
@@ -670,6 +684,9 @@ function frame(now) {
     const entry = swimming ? null : entryKind(player.pos, machine, stats.machine, machineView.seatSpotWorld(_seatSpot), OBSTACLES); // 'crane': at the back within 1.6 m of the seat's spot; 'cab': within 1.5 m of the circle but only from the front and alongside the cab (not behind its rear wall); the closer wins; no wall between, no tarp (game/machine.js entryKind)
     const nearMachineDoor = entry === 'cab', nearMachineSeat = entry === 'crane';
     const nearMachinePour = canEnterMachine(machine, stats.machine) && !swimming && cauldron.can > 1e-6 && machine.fuel < stats.machine.fuelMax - 1e-6 && groundDistance(player.pos, machine.pos) - stats.machine.radius <= MACHINE_POUR_RANGE; // fuel in the jerrycan and the parked machine close by
+    const ms0 = stats.machine; let reelDist = Infinity; // the hose reel on the water tank's rear end: E takes the hose end / hangs it up within MACHINE.hoseRange
+    if (machine.placed && ms0.waterMax > 0 && !ms0.covered && !swimming) { machineView.reelWorld(_reelPt); reelDist = groundDist(player.pos, _reelPt); }
+    const takeHoseNow = hoseTakeBlock(hose, ms0, machine.placed, reelDist) === null, hangHoseNow = hose.out && reelDist <= MACHINE.hoseRange;
     const nearHangarMenu = insideHangar(player.pos) && groundDistance(player.pos, HANGAR_MENU_DIR) <= HANGAR_MENU_RANGE; // the work counter inside the hangar
     const nearCraneBench = insideHangar(player.pos) && groundDistance(player.pos, CRANEBENCH_DIR) <= CRANEBENCH_RANGE; // the crane bench inside the hangar (it wins over getting in where the two overlap)
     const nearBench = !inHut && !nearDoor && benchDist <= BENCH_RANGE; // (not through the hut's front wall)
@@ -750,6 +767,21 @@ function frame(now) {
         heightfield.setWall(r.wall); wallView.sync(r.wall); hands.throwFlick(); save();
       } else refuse(r.reason);
     }
+    // the hose in your hand: aimed at seawater (the sea just ahead at the water's edge, or the water inside your wall; never the pond: the same rules as scooping with bare hands) a held click sucks it into the machine's tank
+    const hoseAtEnd = hose.out && reelDist >= hoseLength(ms0) - 0.15; // standing at the hose's very end
+    const hoseOn = hose.out && !swimming, wasHoseSucking = hoseSucking; let hoseWater = null, hoseNote = '';
+    hoseSucking = false;
+    if (hoseOn) {
+      if (wall && aimedAtInnerWater(wall, camera.position, _view)) hoseWater = surfaceHit(camera.position, _view, PLANET_RADIUS + wallLevel(wall), 4.6, _hitPt) ? 'wall' : null;
+      else if (aimedAtOpenSea(camera.position, _view, groundOf, 4.5)) hoseWater = surfaceHit(camera.position, _view, PLANET_RADIUS, 4.6, _hitPt) ? 'sea' : null; // (the hose reaches a little further than your cupped hands: 4.5 m instead of 3.2)
+      if (inp.fireHeld) {
+        const r = suckWater(machine, dt, stats.machine, hoseWater, wall);
+        if (r.ok) { hoseSucking = true; hoseRefused = false; if (hoseWater === 'wall') wallView.setWater(wall); }
+        else { hoseNote = hoseSuckHint(r.reason); if (!hoseRefused) { hoseRefused = true; refuse(); } }
+      } else hoseRefused = false;
+    } else hoseRefused = false;
+    if (wasHoseSucking && !hoseSucking) save(); // (one save when the suck stops)
+    const hoseE = (takeHoseNow || hangHoseNow) && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper);
     const machineDoorE = (nearMachineDoor || nearMachineSeat) && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper); // (the hint order: a find, the shelf and the cauldron come before the cab door)
     if (inp.interact && !swimming) {
       if (nearDoor) {
@@ -758,6 +790,8 @@ function frame(now) {
       else if (nearHangarDoor) {
         if (unlock(hangar).ok) { ensureMachine(); camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
+      else if (hoseE && hangHoseNow) { dropHose(); hands.throwFlick(); }
+      else if (hoseE) { if (holdsSand(held(inv)) && poolAmount() > 0) refuse('handFull'); else { inv.hose = true; hose.out = true; hoseRefused = false; hands.setHeld('hose'); hands.throwFlick(); } } // (sand in your hand keeps it from taking the hose)
       else if (machineDoorE) enterCab(nearMachineSeat);
       else if (nearCraneBench) openBench('cranebench');
       else if (nearHangarMenu) openBench('hangar');
@@ -884,7 +918,10 @@ function frame(now) {
     }
     const mugOut = held(inv) === 'mug';
     let hintText = '';
-    if (nearHopper && pailHeld && !pailPourBlock(evap, pail)) hintText = 'F — pour seawater in';
+    if (hose.out) hintText = hoseShort > 0 || (!hoseWater && hoseAtEnd) ? 'Hose too short' : hoseNote ? hoseNote : hoseWater ? (hangHoseNow ? 'Hold click — suck water · E — hang up hose' : 'Hold click — suck water') : hangHoseNow ? 'E — hang up hose' : 'Aim at the sea · hold click — suck water';
+    else if (hoseE && takeHoseNow) hintText = 'E — take hose';
+    if (hintText) { /* the hose's hint wins */ }
+    else if (nearHopper && pailHeld && !pailPourBlock(evap, pail)) hintText = 'F — pour seawater in';
     else if (nearHopper && pumpHeld && !pumpPourBlock(evap, pump)) hintText = 'F — empty the sack';
     else if (nearTank && pailHeld && !pailPourBlock(evap, pail, true)) hintText = 'F — pour seawater in';
     else if (nearTank && pumpHeld && !pumpPourBlock(evap, pump, true)) hintText = 'F — empty the sack';
@@ -938,7 +975,7 @@ function frame(now) {
   terrain.update(camera);
   legs.update(dt, { player, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, swimming: !!player.swimming || surv.passedOut || inCab });
   updatePumpView(dt, pumping);
-  hands.setPumpStroke(pumpStroke.on, pumpStroke.lever);
+  hands.setPumpStroke(pumpStroke.on, pumpStroke.lever); hands.setHoseSucking(hoseSucking);
   hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });
   if (machine.placed) { // the machine's picture: its pose is already set in the cab; the bed heap shows the load
     if (!inCab) { syncMachine(); _mvArgs.driving = 0; _mvArgs.hose = null; }
@@ -958,6 +995,14 @@ function frame(now) {
     { const ms = stats.machine; clampCraneDrop(machine, ms); _craneArg.yaw = machine.crane.yaw; _craneArg.ext = machine.crane.ext; _craneArg.lift = machine.crane.lift; _craneArg.drop = machine.crane.drop; _craneArg.floor = jawFloor(machine, ms); _craneArg.load = ms.grab > 0 ? machine.grabLoad / ms.grab : 0; craneTarget(machine, ms, _craneArg.at); _craneArg.at.multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_craneArg.at))); _mvArgs.crane = _craneArg; } // the boom follows the arm's state (the jaws hang over the ring)
     _mvArgs.bedFill = machine.bed / Math.max(1, stats.machine.bedMax); machineView.update(dt, _mvArgs);
   }
+  machineView.setHoseOut(hose.out);
+  _hoseArg.on = hose.out && !inCab;
+  if (_hoseArg.on) { // the hose lies on the ground from the reel to your hand; sucking, its end goes down into the water where you aim and the swirl turns there
+    machineView.reelWorld(_hoseArg.start); _hoseArg.len = hoseLength(stats.machine); _hoseArg.sucking = hoseSucking;
+    if (hoseSucking) { _hoseArg.end.copy(_hitPt); _hoseArg.endLift = -0.04; _hoseArg.swirlAt.copy(_hitPt); _hoseArg.up.copy(_hitPt).normalize(); }
+    else { _hRight.crossVectors(player.forward, player.pos).normalize(); _hoseArg.end.copy(player.pos).addScaledVector(player.forward, 0.15).addScaledVector(_hRight, 0.3); _hoseArg.endLift = 0.5; }
+  }
+  hoseLine.update(dt, _hoseArg);
   renderAll(!surv.passedOut && !inCab && !hands.isHidden());
   signalReady();
   fpsAcc += dt; fpsN++;

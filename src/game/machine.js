@@ -143,8 +143,8 @@ export function suckFuel(m, cauldron, dt, ms) {
 }
 
 const _wr = { ok: false, taken: 0, reason: undefined }, _ur = { ok: false, taken: 0, reason: undefined };
-/** Suck seawater into the water tank under the bed (burns fuel like sand). `source` is what findWater found: 'sea' (endless) or 'wall' (the enclosure's water: `wall.water` goes down);
- *  null = nothing in range. Refuses with 'notank' (none bought) | 'nofuel' | 'full' | 'dry' (no water in range, or the enclosure ran dry). Read the result before the next call. */
+/** Suck seawater into the water tank under the bed through the hose (the engine runs the pump: burns fuel like sand). `source` is what waterAt says about the hose's end: 'sea' (endless) or 'wall' (the enclosure's water: `wall.water` goes down);
+ *  null = nothing in range. Refuses with 'notank' (none bought) | 'nofuel' | 'full' | 'dry' (no water at the hose end, or the enclosure ran dry); the rate is the crane bench's water suction (`ms.waterRate`). Read the result before the next call. */
 export function suckWater(m, dt, ms, source, wall = null) {
   if (!(ms.waterMax > 0)) return res(_wr, false, 0, 'notank');
   if (m.fuel <= EPS) return res(_wr, false, 0, 'nofuel');
@@ -166,42 +166,21 @@ export function unloadWater(m, evap, dt, ms) {
   return res(_ur, poured > 0, poured, undefined);
 }
 
-/** The ground a hold-E suck acts on when several are in range: the evaporator first while the machine carries water (`evap` is only true then; the cauldron stands right next to it),
- *  then the hourglass's sand and the cauldron's fuel (the nearer of the two), then the evaporator (unload), then open water. So next to the evaporator you never suck water.
- *  `glass` / `pot`: metres from the machine to the hourglass / cauldron (Infinity = out of range); `evap` / `water`: in range or not. Returns 'sand' | 'fuel' | 'evap' | 'water' | null. */
-export function suckTarget(glass, pot, evap, water, carrying = false) {
+/** The ground a hold-E suck in the cab acts on when several are in range: the evaporator first while the machine carries water (`evap` is only true then; the cauldron stands right next to it),
+ *  then the hourglass's sand and the cauldron's fuel (the nearer of the two), then the evaporator (unload). Seawater is not sucked from the cab any more: that is the hose's job (game/hose.js).
+ *  `glass` / `pot`: metres from the machine to the hourglass / cauldron (Infinity = out of range); `evap`: in range or not. Returns 'sand' | 'fuel' | 'evap' | null. */
+export function suckTarget(glass, pot, evap, carrying = false) {
   if (evap && carrying) return 'evap';
   if (glass < Infinity || pot < Infinity) return glass <= pot ? 'sand' : 'fuel';
-  return evap ? 'evap' : water ? 'water' : null;
+  return evap ? 'evap' : null;
 }
 
-/** Is there seawater a hold-E suck may take at this unit direction: the open sea (the ground is below the sea; not under the wall's bags, the pond is a prop and does not count), or the water still held inside a placed wall. Returns 'sea' | 'wall' | null. */
+/** Is there seawater the hose may take at this unit direction: the open sea (the ground is below the sea; not under the wall's bags, the pond is a prop and does not count), or the water still held inside a placed wall. Returns 'sea' | 'wall' | null. */
 export function waterAt(hf, dir) {
   const w = hf.wall, g = hf.groundHeight(dir);
   if (w && inside(w, dir.x, dir.y, dir.z)) return w.water > EPS && g < wallLevel(w) - 0.02 ? 'wall' : null;
   if (w && onBand(w, dir.x, dir.y, dir.z)) return null;
   return g < -0.02 ? 'sea' : null;
-}
-const _fwP = new THREE.Vector3(), _fwL = new THREE.Vector3(), _fwD = new THREE.Vector3();
-const WATER_RINGS = 8, WATER_ANGLES = 16;
-/** The nearest water within hold-E reach of the machine's edge (MACHINE.range; sampled on rings round the machine, nearest ring first): writes its unit direction to `out` (up to 1.5 m further out than the first hit, still in the same water) and returns 'sea' | 'wall', or null with none. */
-export function findWater(m, ms, hf, out) {
-  _fwL.crossVectors(m.pos, m.heading);
-  for (let i = 0; i < WATER_RINGS; i++) {
-    const d = ms.radius + 0.5 + (MACHINE.range - 0.5) * i / (WATER_RINGS - 1);
-    for (let k = 0; k < WATER_ANGLES; k++) {
-      const a = k * 2 * Math.PI / WATER_ANGLES;
-      _fwP.copy(m.heading).multiplyScalar(Math.cos(a) * d).addScaledVector(_fwL, Math.sin(a) * d);
-      stepBy(m.pos, _fwP, _fwD);
-      const src = waterAt(hf, _fwD);
-      if (src) { // water here: carry on out along the same ray while it is still the same water, so the hose's nozzle ends in deeper water, not on the shore's edge
-        out.copy(_fwD);
-        for (let e = 1; e <= 2; e++) { _fwP.copy(m.heading).multiplyScalar(Math.cos(a) * (d + 0.75 * e)).addScaledVector(_fwL, Math.sin(a) * (d + 0.75 * e)); stepBy(m.pos, _fwP, _fwD); if (waterAt(hf, _fwD) !== src) break; out.copy(_fwD); }
-        return src;
-      }
-    }
-  }
-  return null;
 }
 
 /** Pour the jerrycan into the tank, up to the tank size; the rest stays in the can. */

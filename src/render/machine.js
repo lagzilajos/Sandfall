@@ -62,22 +62,22 @@ const _tgt = { x: 0, y: 0, z: 0 };
 
 // Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
 export const LOOKS = [
-  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.0, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.62, w: 0.4 }, tracks: { x: 1.1, h: 0.95, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.2 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
+  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.45, wheels: { z: [0.95, -0.95], x: 0.88, r: 0.484, w: 0.4 }, tracks: { x: 1.1, h: 0.836, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.65 }, bed: { z0: -1.35, z1: 0.1, wall: 0.5 },
     crane: {}, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
-  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.5, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.3, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.1 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
+  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 2.16, wheels: { z: [1.4, -1.4], x: 1.2, r: 0.702, w: 0.6 }, tracks: { x: 1.15, h: 1.144, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.76 }, bed: { z0: -2.0, z1: 0.35, wall: 0.7 },
     crane: {}, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
-  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.2, wheels: { z: [2.0, -2.0], x: 1.72, r: 1.3, w: 0.85 }, tracks: { x: 1.65, h: 2.0, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.5, riser: 3.0 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
+  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.36, wheels: { z: [2.0, -2.0], x: 1.72, r: 0.74, w: 0.85 }, tracks: { x: 1.65, h: 1.17, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.66, riser: 3.16 }, bed: { z0: -2.9, z1: 0.5, wall: 0.9 },
     crane: {}, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
 // Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
-// socket sits on the bed's left wall above the wheel arches.
+// socket sits on the bed's right wall (the cab-door side) a little above the deck. The whole body stands 0.45 k higher than it used to, on a slightly smaller running gear, so the water tank's two long boxes under the bed show above the wheels and the tracks.
 LOOKS.forEach((o, i) => {
   o.cab.z0 = MACHINE.looks[i].cabRear; // (the cab's rear wall: game/machine.js entryKind reads it too)
   o.crane.py = MACHINE.looks[i].cranePy; o.crane.s = MACHINE.looks[i].craneS;
   o.crane.x = MACHINE.looks[i].post.x; o.crane.z = MACHINE.looks[i].post.z; o.spot = MACHINE.looks[i].spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
   const bw = o.hw - 0.05;
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
-  o.hose.x = -(bw + 0.39 * o.k); o.hose.y = 2 * o.wheels.r + 0.22 * o.k;
+  o.hose.x = -(bw + 0.39 * o.k); o.hose.y = o.deck + 0.3 * o.k;
   // the rear deck behind the bed: a slab across the machine (its front end tucked under the bed floor, into the chassis frame and the bumper) carrying the crane post at its right rear corner
   // and, directly behind it, the crane seat on a post facing backwards (the column at the operator's back); a step below its back end
   const k = o.k, s = o.crane.s, pTop = o.deck + 0.04 * k, cTop = pTop + 0.45 * k;
@@ -94,7 +94,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   const radarScreen = createRadarScreen(); // one screen texture shared by the three cabs (only the look in view is ever drawn)
   const radarBody = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const radarRim = new THREE.MeshLambertMaterial({ color: '#1d2428', flatShading: true });
-  const sandSwirl = createSwirl(scene, { kind: 'sand' }), oilSwirl = createSwirl(scene, { kind: 'oil' }), waterSwirl = createSwirl(scene, { kind: 'water' });
+  const sandSwirl = createSwirl(scene, { kind: 'sand' }), oilSwirl = createSwirl(scene, { kind: 'oil' });
   const gaugeMat = new THREE.MeshLambertMaterial({ color: '#4aa8ff', flatShading: true }), gaugeGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); // the water tank's level gauge: a unit box standing on its bottom face, scaled to the fill
 
   const beam = (w, h, color) => new Batch().box(w, h, 1, color, 0, 0, 0.5).mesh(MAT).geometry; // a unit-long bar from z 0 to 1
@@ -176,7 +176,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       B.box(0.46 * k, 0.6 * k, 0.08 * k, K.red, t.px, t.cTop - 0.05 * k + 0.3 * k, t.zs + 0.17 * k); // backrest (behind the cushion's back edge, sunk into it)
     }
     // crane column (stands on the rear deck at the right rear corner, behind the bed; its foot is sunk into the deck, its top into the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
-    const colY0 = o.seat.yt - 0.04 * k, colY1 = cr.py - 0.25 * s + 0.05 * s, colH = colY1 - colY0;
+    const colY0 = o.seat.yt - 0.04 * k, colY1 = cr.py - 0.2 * s + 0.05 * s, colH = colY1 - colY0;
     B.cyl(0.2 * s, 0.22 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
     const ho = o.hose;
     B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, -(bw + 0.15 * k), ho.y, ho.z, 0, 0, Math.PI / 2);
@@ -204,23 +204,39 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       const scr = new THREE.Mesh(new THREE.CircleGeometry(sr, 40), radarScreen.material); scr.position.set(0, cy, bz + 0.012 * rk); tilt.add(scr);
       cg.add(RB.mesh(radarBody));
     }
-    // the water tank (the hangar's Water tank column; hidden unless owned): a flat blue-grey box hung under the chassis frame, between the wheels' track, held by two dark straps. Its top is sunk 0.05 k into the frame's underside (the frame
-    // is narrower, so the tank's top shows round it), it is shorter than the bed under it and stands clear of the rear deck, the wheels and the tracks (they stand outside the body). A filler cap with a flange and a level gauge sit on each side
-    // face, in the gap between the wheels, where the tank shows from the side; the gauge's blue fill is scaled by the water's share (setWater).
+    // the water tank (the hangar's Water tank column; hidden unless owned): two long saddle tanks under the bed, one along each side of the chassis frame, as long as the bed (5 cm short at each end) and standing clear above the wheels and the
+    // tracks (the whole body sits 0.45 k above where it used to, on a smaller running gear). Each box is 5 cm wider than the bed floor (a ledge, never a shared face), sunk 6 cm into the frame on its inner side and 3 cm into the bed floor above, its bottom lower than
+    // the frame's and the rear deck's. Two dark straps go round each; a filler cap with a flange and a level gauge sit on each outer face (the gauge's blue fill is scaled by the water's share: setWater). On the left side (+x, away from the cab door and the crane
+    // seat) at the tank's rear end a hose reel sits on a bracket: two yellow flanges round a coil of dark hose turns, a crank, and the hose's tail with its nozzle clipped to the tank face (hidden while the hose is taken: setHoseOut).
     const tankG = new THREE.Group(); tankG.visible = false; root.add(tankG);
-    const gaugeFills = []; let tankFillH = 0;
-    { const th = 0.3 * k, top = o.deck - o.fh + 0.05 * k, cy = top - th / 2, tw = bw - 0.12 * k, tz0 = bd.z0 + 0.35 * k, tz1 = bd.z1 + 0.25 * k, tl = tz1 - tz0, tzc = (tz0 + tz1) / 2, TB = new Batch();
-      TB.box(2 * tw, th, tl, '#7f95a6', 0, cy, tzc); // the tank
-      for (const z of [tz0 + 0.12 * k, tz1 - 0.08 * k]) TB.box(2 * tw + 0.1 * k, th + 0.1 * k, 0.12 * k, K.dark, 0, cy, z); // two straps round it (a margin all round, their tops sunk into the frame above)
-      const slotH = th * 0.7, slotY = cy - slotH / 2, fillH = slotH - 0.06 * k;
+    const gaugeFills = []; let tankFillH = 0; const reel = { x: 0, y: 0, z: 0 }, tailG = new THREE.Group(); tankG.add(tailG);
+    { const th = 0.34 * k, top = o.deck + 0.03 * k, cy = top - th / 2, xo = bw + 0.05 * k, xi = chh - 0.06 * k, tx = (xo + xi) / 2, tw = xo - xi, tz0 = bd.z0 + 0.05 * k, tz1 = bd.z1 - 0.05 * k, tl = tz1 - tz0, tzc = (tz0 + tz1) / 2, TB = new Batch();
+      for (const sx of [-1, 1]) TB.box(tw, th, tl, '#7f95a6', sx * tx, cy, tzc); // the tanks
+      for (const sx of [-1, 1]) for (const z of [tzc - 0.1 * k, tz1 - 0.1 * k]) TB.box(tw + 0.06 * k, th + 0.06 * k, 0.1 * k, K.dark, sx * tx, cy, z); // two straps round each (a margin all round)
+      const slotH = th * 0.7, slotY = cy - slotH / 2, fillH = slotH - 0.06 * k, gz = tzc + 0.45 * k, fz = tzc + 0.12 * k;
       for (const sx of [-1, 1]) {
-        TB.box(0.1 * k, slotH, 0.1 * k, '#2f3a44', sx * (tw + 0.02 * k), cy, -0.2 * k); // the gauge's slot (half sunk in the side face)
-        TB.cyl(0.13 * k, 0.13 * k, 0.05 * k, 10, K.dark, sx * (tw + 0.01 * k), cy, 0.02 * k, 0, 0, Math.PI / 2); // the filler's flange ...
-        TB.cyl(0.085 * k, 0.085 * k, 0.14 * k, 10, K.steel, sx * (tw + 0.03 * k), cy, 0.02 * k, 0, 0, Math.PI / 2); // ... and its cap, proud of it
-        const f = new THREE.Mesh(gaugeGeo, gaugeMat); f.position.set(sx * (tw + 0.03 * k), slotY + 0.03 * k, -0.2 * k); f.scale.set(0.14 * k, fillH, 0.06 * k); f.visible = false; tankG.add(f); gaugeFills.push(f);
+        TB.box(0.1 * k, slotH, 0.1 * k, '#2f3a44', sx * xo, cy, gz); // the gauge's slot (half sunk in the side face)
+        TB.cyl(0.13 * k, 0.13 * k, 0.05 * k, 10, K.dark, sx * (xo + 0.01 * k), cy, fz, 0, 0, Math.PI / 2); // the filler's flange ...
+        TB.cyl(0.085 * k, 0.085 * k, 0.14 * k, 10, K.steel, sx * (xo + 0.03 * k), cy, fz, 0, 0, Math.PI / 2); // ... and its cap, proud of it
+        const f = new THREE.Mesh(gaugeGeo, gaugeMat); f.position.set(sx * (xo + 0.03 * k), slotY + 0.03 * k, gz); f.scale.set(0.14 * k, fillH, 0.06 * k); f.visible = false; tankG.add(f); gaugeFills.push(f);
       }
+      // the hose reel on the left tank's outer face, at the rear end
+      const rz = tz0 + 0.3 * k, c = (d) => xo + d * k; // c(d): x at d k out from the tank's face
+      TB.box(0.05 * k, 0.3 * k, 0.4 * k, K.dark, c(0.005), cy, rz); // the bracket plate (sunk 2 cm into the tank's face)
+      TB.cyl(0.03 * k, 0.03 * k, 0.26 * k, 8, K.steel, c(0.14), cy, rz, 0, 0, Math.PI / 2); // the axle
+      for (const d of [0.06, 0.21]) TB.cyl(0.16 * k, 0.16 * k, 0.03 * k, 12, K.paint2, c(d), cy, rz, 0, 0, Math.PI / 2); // the flanges
+      TB.cyl(0.115 * k, 0.115 * k, 0.13 * k, 12, '#1f2124', c(0.135), cy, rz, 0, 0, Math.PI / 2); // the coil's core (its ends sunk into the flanges)
+      for (const d of [0.105, 0.135, 0.165]) TB.cyl(0.135 * k, 0.135 * k, 0.022 * k, 12, K.hose, c(d), cy, rz, 0, 0, Math.PI / 2); // the turns of hose
+      TB.box(0.04 * k, 0.12 * k, 0.03 * k, K.steel, c(0.24), cy + 0.06 * k, rz); // the crank's arm, on the outer flange ...
+      TB.cyl(0.025 * k, 0.025 * k, 0.07 * k, 6, K.red, c(0.285), cy + 0.12 * k, rz, 0, 0, Math.PI / 2); // ... and its knob
       tankG.add(TB.mesh(MAT));
+      const TT = new Batch(), ty = cy - 0.07 * k; // the tail leaves the coil's front side and ends in a steel nozzle clipped to the tank
+      TT.cyl(0.028 * k, 0.028 * k, 0.25 * k, 6, K.hose, c(0.135), ty, rz + 0.175 * k, Math.PI / 2, 0, 0);
+      TT.cyl(0.04 * k, 0.04 * k, 0.1 * k, 8, K.steel, c(0.135), ty, rz + 0.34 * k, Math.PI / 2, 0, 0);
+      TT.box(0.13 * k, 0.04 * k, 0.04 * k, K.steel, c(0.04), ty, rz + 0.34 * k); // the clip between the nozzle and the tank
+      tailG.add(TT.mesh(MAT));
       tankFillH = fillH;
+      reel.x = c(0.135); reel.y = ty; reel.z = rz + 0.14 * k; // where the hose leaves the coil when it is taken (model frame)
     }
     root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm);
 
@@ -229,7 +245,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
 
     // the crane: turret (yaws) -> boom (pitches, two telescoping bars) -> tip (hangs level) with a cable and two jaws
     const yaw = new THREE.Group(); yaw.position.set(cr.x, cr.py, cr.z); root.add(yaw);
-    yaw.add(new Batch().box(0.55 * s, 0.5 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.67 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2).mesh(MAT));
+    yaw.add(new Batch().box(0.55 * s, 0.4 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.67 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2).mesh(MAT));
     const boom = new THREE.Group(); yaw.add(boom);
     const outer = new THREE.Mesh(beam(0.32 * s, 0.32 * s, K.red), MAT), inner = new THREE.Mesh(beam(0.2 * s, 0.2 * s, K.paint), MAT); boom.add(outer, inner);
     const tip = new THREE.Group(); boom.add(tip); // hangs level at the boom's end
@@ -245,7 +261,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // the pour pipe (the Machine grab column's top step; shown instead of the cable and the jaws): an intake in the bed's rear wall, a corrugated hose up the column's left side into the column under the turret, a rigid pipe
     // along the boom (above it, sunk into the bars) and, hung at the boom's tip on an elbow, a spout whose inner tube telescopes down to the ring (R / F). Everything overlaps what it sits on by a visible margin.
     const hr = 0.075 * s, pr = 0.1 * s, bpr = 0.15 * s, pa = 0.2 * s; // hose radius, boom pipe / spout radius, the pipe's height above the boom's axis
-    const hx = cr.x + 0.21 * s, yIn = o.deck + fl + 0.2 * k, zIn = bd.z0 + tk + 0.35 * k, yTop = cr.py - 0.25 * s - 0.12 * s;
+    const hx = cr.x + 0.21 * s, yIn = o.deck + fl + 0.2 * k, zIn = bd.z0 + tk + 0.35 * k, yTop = cr.py - 0.2 * s - 0.12 * s;
     const PS = new Batch();
     PS.cyl(hr, hr, zIn - 0.05 * k - cr.z, 8, '#6b7781', hx, yIn, (zIn - 0.05 * k + cr.z) / 2, Math.PI / 2, 0, 0); // the intake: through the rear wall into the bed ...
     PS.cyl(0.13 * s, hr, 0.2 * s, 8, K.grey, hx, yIn, zIn - 0.1 * s, Math.PI / 2, 0, 0); // ... with a flared mouth
@@ -267,7 +283,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, radarG, tankG, gaugeFills, tankFillH, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
+    return { root, radarG, tankG, tailG, reel, gaugeFills, tankFillH, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: bl * 0.85, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -310,7 +326,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const bdx = bp.x - cx, bdz = bp.z - cz, tdx = tgtLocal.x - cx, tdz = tgtLocal.z - cz;
     const ba = Math.atan2(bdx, bdz), ta = Math.atan2(tdx, tdz), bd = Math.hypot(bdx, bdz), td = Math.hypot(tdx, tdz);
     const yaw = ba + angDiff(ba, ta) * swing, d = lerp(bd, td, swing);
-    const rise = lerp(0.15 * s, boomRise(td, liftNow, s), swing) + arc; // (folded over the bed the boom is nearly level)
+    const rise = lerp(0.05 * s, boomRise(td, liftNow, s), swing) + arc; // (folded over the bed the boom is nearly level)
     const len = Math.max(L.minLen, Math.hypot(d, rise)), pitch = Math.atan2(rise, Math.max(d, 1e-3));
     L.yaw.rotation.y = yaw; L.boom.rotation.x = -pitch;
     L.outer.scale.z = len * 0.62; L.inner.scale.z = len + 0.05 * s; // (the inner bar reaches past the tip: the cable hangs from inside it)
@@ -347,6 +363,10 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     tarpShown() { return tarp.shown(); },
     /** Are the curtains a wall right now (hanging, or just starting to roll up)? main switches the tarp's collision with it. */
     tarpSolid() { return tarp.solid(); },
+    /** The hose has been taken off its reel (`out`): the tail and its nozzle on the reel disappear. Safe to call every frame. */
+    setHoseOut(out) { for (const L of looks) L.tailG.visible = !out; },
+    /** Where the hose leaves the reel's coil, in world space (writes to and returns `out`; the look in view). */
+    reelWorld(out) { const L = looks[look]; return out.set(L.reel.x, L.reel.y, L.reel.z).applyQuaternion(group.quaternion).add(group.position); },
     /** Show the water tank under the bed (`owned`) with its gauge at `frac` 0..1 of its size. Safe to call every frame. */
     setWater(owned, frac = 0) {
       const f = clamp01(frac);
@@ -410,9 +430,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       if (hose) {
         toLocal(hose.at, hoseLocal);
         hoseWorldUp.copy(hose.at).normalize(); _tgt.x = hoseLocal.x; _tgt.y = hoseLocal.y; _tgt.z = hoseLocal.z;
-        const ho = LOOKS[look].hose, dx = _tgt.x - ho.x, dz = _tgt.z - ho.z, d = Math.hypot(dx, dz), dy = _tgt.y + 0.25 - (hose.sink || 0) - ho.y; // (hose.sink: how far the nozzle dips below `at`: the water's surface)
+        const ho = LOOKS[look].hose, dx = _tgt.x - ho.x, dz = _tgt.z - ho.z, d = Math.hypot(dx, dz), dy = _tgt.y + 0.25 - ho.y;
         hYaw = Math.atan2(dx, dz); hPitch = Math.atan2(dy, Math.max(d, 1e-3)); hLen = Math.max(0.5, Math.hypot(d, dy));
-        if (hose.kind === 'pour') { /* pouring out into the evaporator: no suction swirl */ } else (hose.kind === 'oil' ? oilSwirl : hose.kind === 'water' ? waterSwirl : sandSwirl).setAt(hose.at, hoseWorldUp);
+        if (hose.kind === 'pour') { /* pouring out into the evaporator: no suction swirl */ } else (hose.kind === 'oil' ? oilSwirl : sandSwirl).setAt(hose.at, hoseWorldUp);
       }
       if (hoseT > 0 || hose) {
         const e = ease(hoseT), fo = L.hoseFold;
@@ -420,7 +440,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
         L.hyaw.rotation.y = yw; L.hpitch.rotation.x = -lerp(fo.pitch, hPitch, e);
         const len = lerp(fo.len, hLen, e); L.tube.scale.z = len; L.nozzle.position.z = len;
       } else { L.hyaw.rotation.y = L.hoseFold.yaw; L.hpitch.rotation.x = 0; L.tube.scale.z = L.hoseFold.len; L.nozzle.position.z = L.hoseFold.len; }
-      sandSwirl.update(dt, !!hose && hose.kind === 'sand'); oilSwirl.update(dt, !!hose && hose.kind === 'oil'); waterSwirl.update(dt, !!hose && hose.kind === 'water');
+      sandSwirl.update(dt, !!hose && hose.kind === 'sand'); oilSwirl.update(dt, !!hose && hose.kind === 'oil');
     },
     /** The cab eye position in world coordinates (for the camera). */
     cabWorld(out) { const L = looks[look]; return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
@@ -433,7 +453,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); waterSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

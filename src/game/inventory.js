@@ -11,7 +11,8 @@ export const SLOTS = [
 ];
 
 /** wallPlaced: the wall stands in the water; pump: you own the hand pump; pumpPlaced: it stands on the wall (not in your hand). */
-export function newInventory() { return { slot: 0, tool: null, wall: null, wallPlaced: false, pump: false, pumpPlaced: false, motor: false }; }
+export function newInventory() { return { slot: 0, tool: null, wall: null, wallPlaced: false, pump: false, pumpPlaced: false, motor: false, hose: false }; }
+// hose: the machine's water hose is in your hand (E at its reel, game/hose.js): it takes the place of whatever the slot holds until you switch slot, swim or hang it up, so the held item reads 'hose'.
 // motor: you own the motor pump (pump step >= 3, stats.cauldronOn); it unlocks slot 6, the fuel can.
 /** Slot 4: always the sandbag wall. */
 export function slot4() { return 'wall'; }
@@ -20,7 +21,7 @@ export function slot4() { return 'wall'; }
 export function slot5(inv) { return inv.pump ? (inv.pumpPlaced ? 'hand' : 'pump') : 'pail'; }
 /** Slot 6: always the fuel can. */
 export function slot6() { return 'can'; }
-export function held(inv) { const id = SLOTS[inv.slot].id; return id === 'wall' ? slot4(inv) : id === 'pump' ? slot5(inv) : id; }
+export function held(inv) { if (inv.hose) return 'hose'; const id = SLOTS[inv.slot].id; return id === 'wall' ? slot4(inv) : id === 'pump' ? slot5(inv) : id; }
 /** Is slot i usable yet? */
 export function unlocked(inv, i) {
   const id = SLOTS[i].id;
@@ -38,7 +39,7 @@ export function selectSlot(inv, i, sand, toolLimit = Infinity, sackOwned = false
   const loaded = sackOwned ? held(inv) === 'tool' && sand.carried > 0 : holdsSand(held(inv)) && sand.carried > 0;
   if (!sackOwned && SLOTS[i].id === 'tool' && sand.carried > toolLimit + 1e-9) return { ok: false, reason: 'tooMuch' };
   if (loaded) return { ok: false, reason: 'handFull' };
-  inv.slot = i;
+  inv.slot = i; inv.hose = false; // (another slot puts the hose back on its reel)
   return { ok: true };
 }
 

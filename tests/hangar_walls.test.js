@@ -58,4 +58,4 @@ test('the shut door blocks the doorway from outside; with the blocker off you ca
 });
 const toVec = (l) => { const d = hangarPoint(l.x, l.z); return { x: d.x, y: d.y, z: d.z }; };
 test('the doorway is at least 8 m wide', () => { expect(HANGAR.doorHalf * 2).toBeGreaterThanOrEqual(8); });
-test('the door is tall enough for the giant machine (its top is 6.3 m) with room to spare', () => { expect(HANGAR.doorH).toBeGreaterThanOrEqual(6.6); expect(HANGAR.wallH).toBeGreaterThan(HANGAR.doorH + 0.8); });
+test('the door is tall enough for the giant machine (its top is 6.3 m) with room to spare', () => { expect(HANGAR.doorH).toBeGreaterThanOrEqual(6.3 + 0.3); expect(HANGAR.wallH).toBeGreaterThan(HANGAR.doorH + 0.8); });
