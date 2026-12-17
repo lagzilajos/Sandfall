@@ -13,8 +13,16 @@ const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs
 const CAN_SCALE = [1, 1.12, 1.25, 1.4]; // the held can grows with the Fuel can upgrade
 const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the wrist for the fuel can: palm down, back of the hand up
 const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's grip: lift it into view
-const GUN_HOLD = new THREE.Vector3(0, 0, 0), GUN_LEFT = new THREE.Vector3(-0.03, 0.06, 0); // fine-tuning: the gun's grip in the right fist, the left fist on the fore-grip
-const GUN_POSE = { yaw: 0.2, pitch: 0.05, scale: 0.8, dx: 0.12, dy: -0.04, dz: -0.15, aimDx: 0.24, aimDy: 0.02 }; // dx/dy/dz: where the fists carry it (shifted low and right so the hopper stays off the crosshair); aimDx/aimDy: how far it comes up to the centre with the scope // how the blaster is turned and sized in the hands (hands.gunPose, to tune from a test script)
+// The rifle hold (a first-person view-model, camera space). hip: where the pistol grip sits; conv: the barrel points at (0, 0, -conv);
+// aim (scope up): the gun turns straight ahead with the scope's eyepiece `eye` m in front of the eye and its axis `below` m under the
+// crosshair. right/left: the hands' orientation in gun space (see the gun block in update); *Arm: where each forearm runs from the wrist
+// (hand space); lGrip: the point of the left palm the handguard rests on (hand space); lAt: where that is on the gun (gun space).
+const SCOPE_Y = 0.15; // the scope's axis height over the pistol grip (gun space)
+const GUN_POSE = {
+  hip: [0.16, -0.14, -0.42], conv: 1.0, convY: -0.06, scale: 1, eye: 0.17, below: 0.026,
+  rRoll: 0.0, thumbYaw: 0.2, rArm: [1, 0.6, 1], rArmAim: [0.6, 1.3, 0.7], lArmAim: [0.5, 0.4, 1], lWrist: [-1, -0.3, 0.15], lArm: [0.5, 0.4, 1],
+  lGrip: [0, -0.043, -0.07], rAt: [0.007, -0.06, 0.005], lAt: [0.005, 0.012, -0.215],
+};
 const PUMP_YAW = Math.PI * 0.82, CAN_YAW = -0.22; // how the carried pump / fuel can are turned toward the camera
 const KEYHOLD = { rx: 0.2, ry: 0.5, rz: 0, bow: new THREE.Vector3(0, 0, 0.0), nudge: new THREE.Vector3(0.004, -0.006, 0.01) }; // key pose in the pinch (window.__keyhold to tune)
 const KEY_CENTRE = new THREE.Vector3(0, -0.005, -0.055); // the middle of the key's shaft (the model lies along -z from its bow)
@@ -97,6 +105,10 @@ const POSES = {
   // a treasure find resting in a loosely closed hand: the fingers curl up round it from below, the thumb over the top
   // the Hut key, pinched by its bow between the thumb and the side of the bent index; the other fingers curl loosely below
   keyPinch: { fingers: [[0.9, 1.0], [1.15, 1.0], [1.25, 1.1], [1.35, 1.1]], thumb: [0.9, 0.3] },
+  // the rifle's pistol grip: index straight along the trigger guard, the other three wrapped round the grip, thumb round the far side
+  rifleGrip: { fingers: [[0.12, 0.08], [1.2, 1.1], [1.3, 1.1], [1.4, 1.1]], thumb: [2, 0.3] }, // (thumb: swung right round the back of the grip to its left side; see GUN_POSE.thumbYaw)
+  // the left palm under the rifle's handguard: fingers curled up round its far side, thumb along the near side
+  handguard: { fingers: [[1.0, 0.3], [1.05, 0.3], [1.1, 0.3], [1.15, 0.3]], thumb: [0.15, 0.1] },
   cradle: { fingers: [[0.78, 0.7], [0.85, 0.72], [0.9, 0.72], [0.95, 0.68]], thumb: [0.7, 0.35] },
 };
 
@@ -601,16 +613,26 @@ function buildGun() {
   const GLASS = lam('#dff2fa', { transparent: true, opacity: 0.32, depthWrite: false }), LENS = lam('#6ab6dd', { emissive: '#12384e' });
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); body.add(m); return m; };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (r, l, seg = 10) => new THREE.CylinderGeometry(r, r, l, seg);
-  add(box(0.03, 0.085, 0.032), GRIP, 0, -0.01, 0); // the pistol grip, in the right fist
+  // a box running along z from z0 to z1 whose cross-section (width w, height h, centre height y) changes linearly from the front to the back
+  const taper = (w0, h0, y0, w1, h1, y1, z0, z1) => {
+    const geo = new THREE.BoxGeometry(1, 1, 1), pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) { const t = pos.getZ(i) + 0.5; pos.setXYZ(i, pos.getX(i) * lerp(w0, w1, t), pos.getY(i) * lerp(h0, h1, t) + lerp(y0, y1, t), lerp(z0, z1, t)); }
+    geo.computeVertexNormals(); return geo;
+  };
+  add(box(0.03, 0.112, 0.032), GRIP, 0, -0.024, 0.004, -0.25); // the pistol grip, in the right fist (raked: its foot leans back)
+  // the trigger guard (a post down from the receiver and a bar back into the grip; the index finger lies straight along it) and the trigger
+  add(box(0.008, 0.04, 0.008), DARKM, 0, 0, -0.062); add(box(0.007, 0.006, 0.056), DARKM, 0, -0.019, -0.036);
+  add(box(0.005, 0.022, 0.006), DARKM, 0, 0.008, -0.038, 0.2);
   add(box(0.05, 0.062, 0.15), BODY, 0, 0.047, -0.045); // the receiver
   add(box(0.058, 0.07, 0.04), TRIM, 0, 0.047, 0.005); // a darker band round its back end (wider and taller than the receiver, so it clearly overlaps it)
   add(cyl(0.026, 0.22), BODY, 0, 0.047, -0.195, Math.PI / 2); // the fat barrel
   add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.15, Math.PI / 2); add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.235, Math.PI / 2); // two bands
   add(cyl(0.033, 0.02), DARKM, 0, 0.047, -0.31, Math.PI / 2); // the muzzle ring
   add(box(0.04, 0.036, 0.17), TRIM, 0, 0.012, -0.19); // the handguard under the barrel (the left hand cups it, palm up)
-  add(box(0.03, 0.04, 0.05), GRIP, 0, -0.012, -0.2); // a small fore-grip block under it
   // the shoulder stock behind the grip: it goes back toward the player and off the bottom right of the screen
-  add(box(0.032, 0.05, 0.9), BODY, 0, 0.03, 0.465); add(box(0.036, 0.08, 0.03), DARKM, 0, 0.025, 0.645); // (it starts 1.5 cm inside the receiver's rear band; the butt pad overlaps its end)
+  // a tapered stock: slim where it leaves the receiver (it starts 1.5 cm inside the rear band), deeper toward the butt, whose toe drops; the
+  // rubber butt pad overlaps its end and stands 2-3 mm proud all round
+  add(taper(0.03, 0.045, 0.042, 0.032, 0.08, -0.06, 0.01, 0.3), BODY, 0, 0, 0); add(taper(0.036, 0.086, -0.0615, 0.036, 0.086, -0.0615, 0.29, 0.315), DARKM, 0, 0, 0);
   // the glass hopper on top: sand shows inside it up to the level of the ammo
   add(cyl(0.024, 0.055, 12), GLASS, 0, 0.0955, -0.045).renderOrder = 3;
   const fill = add(cyl(0.019, 0.05, 12), SANDF, 0, 0.0955, -0.045);
@@ -618,12 +640,14 @@ function buildGun() {
   // the scope (only once bought): a tube on two mounts over the barrel
   const scope = new THREE.Group(); scope.visible = false; body.add(scope);
   const sadd = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; scope.add(m); return m; };
-  sadd(cyl(0.016, 0.13), DARKM, 0, 0.095, -0.2, Math.PI / 2);
-  sadd(box(0.016, 0.03, 0.014), TRIM, 0, 0.082, -0.17); sadd(box(0.016, 0.03, 0.014), TRIM, 0, 0.082, -0.24);
-  sadd(cyl(0.019, 0.01), LENS, 0, 0.095, -0.268, Math.PI / 2); sadd(cyl(0.019, 0.012), DARKM, 0, 0.095, -0.133, Math.PI / 2);
+  // (on tall mounts, so its axis clears the hopper's cap: looking through it you see over the hopper)
+  sadd(cyl(0.016, 0.13), DARKM, 0, SCOPE_Y, -0.2, Math.PI / 2);
+  sadd(box(0.014, 0.07, 0.014), TRIM, 0, 0.105, -0.17); sadd(box(0.014, 0.07, 0.014), TRIM, 0, 0.105, -0.24);
+  sadd(cyl(0.019, 0.01), LENS, 0, SCOPE_Y, -0.268, Math.PI / 2); sadd(cyl(0.019, 0.012), DARKM, 0, SCOPE_Y, -0.133, Math.PI / 2);
+  sadd(cyl(0.012, 0.014), LENS, 0, SCOPE_Y, -0.133, Math.PI / 2); // the eyepiece lens (it stands 1 mm out of the back of its ring)
   const FILL_BOTTOM = 0.068, FILL_H = 0.05;
   return {
-    group: g, body, foreGrip: new THREE.Vector3(0, 0.0, -0.2),
+    group: g, body,
     setFill(f) { const k = Math.max(0.001, Math.min(1, f)); fill.visible = f > 0.01; fill.scale.y = k; fill.position.y = FILL_BOTTOM + FILL_H * k / 2 + 0.004; },
     setScope(on) { scope.visible = !!on; },
   };
@@ -688,7 +712,10 @@ export function createHands() {
   mirror.add(L.hand);
   // a long sleeve running back from the wrist, only shown while the left arm holds the sack (it is held out in the open, so the arm must reach the screen edge)
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.054, 0.7, 8), SLEEVE);
-  armL.userData.sleeve = true; armL.rotation.x = Math.PI / 2; armL.scale.set(1, 1, 0.62); armL.position.z = 0.085 + 0.35; armL.visible = false; L.hand.add(armL);
+  armL.userData.sleeve = true; armL.rotation.x = Math.PI / 2; armL.scale.set(1, 1, 0.62); armL.position.z = 0.085 + 0.35; armL.visible = false; L.arm.add(armL); // (in the forearm group: it follows a bent wrist)
+  // the same long sleeve on the right forearm, shown only with the rifle (whose grip hand sits far out in front)
+  const armR = new THREE.Mesh(armL.geometry, SLEEVE);
+  armR.userData.sleeve = true; armR.rotation.x = Math.PI / 2; armR.scale.set(1, 1, 0.62); armR.position.z = 0.085 + 0.35; armR.visible = false; arm.add(armR);
   leftRig.visible = false;
   // the water in your cupped hands: a small flat pool lying in the cup (designer: the first look, but smaller)
   const handWater = new THREE.Mesh(new THREE.CircleGeometry(0.045, 28), SEAWATER_HAND);
@@ -759,6 +786,24 @@ export function createHands() {
   const cur = JSON.parse(JSON.stringify(POSES.relaxed));
   const _v = new THREE.Vector3(), _tipA = new THREE.Vector3(), _tipB = new THREE.Vector3(), _m = new THREE.Matrix4();
   const _invR = new THREE.Matrix4(), _invL = new THREE.Matrix4(), _mc = new THREE.Vector3(), _pv = { x: 0, y: 0, z: 0 };
+  // the rifle: its pose in camera space this frame, and the hands' fixed orientations in gun space
+  const gunP = new THREE.Vector3(), gunQ = new THREE.Quaternion(), _gq = new THREE.Quaternion(), _gm = new THREE.Matrix4(), _gv = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
+  const _ga = new THREE.Vector3(), _gb = new THREE.Vector3(), _gc = new THREE.Vector3();
+  function gunHandQuats() {
+    const P = GUN_POSE, r = 0.25; // r: the grip's rake
+    // right hand: the grip runs across the curled fingers (hand x = down the grip toward the pinky), back of the hand to the gun's right
+    _ga.set(0, -Math.cos(r), Math.sin(r)); _gb.set(1, 0, 0).applyAxisAngle(_ga, P.rRoll); _gc.crossVectors(_ga, _gb);
+    const qR = new THREE.Quaternion().setFromRotationMatrix(_gm.makeBasis(_ga, _gb, _gc));
+    const aR = new THREE.Quaternion().setFromUnitVectors(_Z, _gv.set(...P.rArm).normalize()), aRAim = new THREE.Quaternion().setFromUnitVectors(_Z, _gv.set(...P.rArmAim).normalize());
+    // left hand (mirrored rig): index toward the muzzle along the handguard, wrist down-left, back of the hand down (palm up)
+    const p = new THREE.Vector3(0, 0, -1), c = new THREE.Vector3(...P.lWrist); c.addScaledVector(p, -c.dot(p)).normalize();
+    const b = new THREE.Vector3().crossVectors(c, p);
+    const qL = new THREE.Quaternion().setFromRotationMatrix(_gm.makeBasis(p, b, c));
+    const a = new THREE.Vector3(...P.lArm).normalize(); // (hand space of the mirrored hand: +x = toward the pinky = back along the gun, +y = back of the hand = down)
+    const aL = new THREE.Quaternion().setFromUnitVectors(_Z, a), aLAim = new THREE.Quaternion().setFromUnitVectors(_Z, a.set(...P.lArmAim).normalize());
+    return { qR, aR, aRAim, qL, aL, aLAim };
+  }
+  let gunQs = gunHandQuats(), gunA = 0;
 
   function applyPoseTo(h, st, target, k) {
     for (let f = 0; f < 4; f++) for (let j = 0; j < 2; j++) st.fingers[f][j] = lerp(st.fingers[f][j], target.fingers[f][j], k);
@@ -771,7 +816,7 @@ export function createHands() {
   const applyPose = (target, k) => applyPoseTo(R, cur, target, k);
 
   return {
-    scene, camera, gunPose: GUN_POSE, gunHold: GUN_HOLD, gunLeft: GUN_LEFT,
+    scene, camera, gunPose: GUN_POSE, poses: POSES, gunRetune() { gunQs = gunHandQuats(); }, // (gunPose / poses: for tuning from a test script)
     /** What your upgrades look like: glove on or bare hands, carry ('one'|'both'|'pockets'|'pouch'|'sack'|'bigsack'),
      *  mug ('mug'|'bigMug'|'bottle'|'canteen'), suit ('shirt'|'light'|'desert': the cuff). */
     setLook({ glove = false, carry = 'one', mug: mugKind = 'mug', suit = 'shirt' }) {
@@ -874,13 +919,15 @@ export function createHands() {
       let target = POSES.relaxed;
       if (shown === 'mug') target = cup.kind === 'bottle' ? POSES.bottle : POSES.grip;
       else if (shown === 'tool') target = tool && tool.kind !== 'spoon' && tool.kind !== 'toyShovel' ? POSES.fistAcross : POSES.fist;
-      else if (shown === 'pump' || shown === 'can' || shown === 'gun' || shown === 'hose' || shown === 'pail' || (shown === 'wall' && !wallPlaced)) target = POSES.grip;
+      else if (shown === 'gun') target = POSES.rifleGrip;
+      else if (shown === 'pump' || shown === 'can' || shown === 'hose' || shown === 'pail' || (shown === 'wall' && !wallPlaced)) target = POSES.grip;
       else if (shown === 'wall' || shown === 'hand') target = POSES.relaxed; // the wall stands in the water / the pump stands on it: empty hand
       if (shown === 'hand' && stroke.on) target = POSES.grip; // working the pump handle: the fist closes round it
       else if (carried > 0) target = POSES.pinch;
       const holding = shown === 'hands' && !pairHands && carried <= 0 && (!!findKind || keyHeld); // a treasure find (or the key) rests in the hand
       flyT = Math.min(1, flyT + dt / FIND_FLY); grabT = Math.min(1, grabT + dt / 0.5);
       if (holding) target = showKey() ? POSES.keyPinch : POSES.cradle;
+      if (shown === 'gun') target = POSES.rifleGrip; // (sand carried in the other slot does not open the grip)
       if (shown === 'hands' && throwT < 1) target = throwT < 0.35 ? POSES.pinch : POSES.open;
       if (shown === 'hands' && scoopT < 1) target = scoopT < 0.45 ? POSES.reach : POSES.pinch;
       if (shown === 'hands' && punchT < 1) target = POSES.grip; // the fist
@@ -981,9 +1028,18 @@ export function createHands() {
       }
       let gunReloadK = 0;
       if (shown === 'gun') {
-        // both fists on the blaster, held out low on the right; every shot kicks it back and up, a reload tips the hopper toward you
+        // a shouldered rifle: grip low on the right, the barrel running forward and in toward the crosshair; the scope brings it straight
+        // ahead with the eyepiece on the eye line. Every shot kicks it back and up, a reload rolls the hopper over to the left, toward you
+        // (that way the left forearm swings in under the gun instead of out across the screen).
         gunReloadK = gunReloadT < 1 ? bell(gunReloadT, 0.25, 0.7) : 0;
-        x = 0.2 + GUN_POSE.dx - GUN_POSE.aimDx * gunAim; y = REST.y - 0.03 + GUN_POSE.dy - drop + Math.abs(Math.sin(bobT)) * bobAmp + GUN_POSE.aimDy * gunAim - 0.02 * gunReloadK + 0.008 * gunKick; z = -0.4 + GUN_POSE.dz + 0.035 * gunKick + 0.03 * gunReloadK; rx = 0.95 - 0.12 * gunKick; ry = -0.1; rz = -1.4;
+        const P = GUN_POSE, a = ease(gunAim), bob = Math.abs(Math.sin(bobT)) * bobAmp * (1 - 0.7 * a);
+        gunA = a;
+        _gv.set(0, -SCOPE_Y * P.scale - P.below, -P.eye - 0.133 * P.scale); // aimed: the scope's axis on the view axis, the eyepiece `eye` ahead
+        gunP.set(...P.hip).lerp(_gv, a);
+        gunP.x += Math.cos(bobT) * bobAmp * (1 - 0.7 * a); gunP.y += bob - drop - 0.02 * gunReloadK + 0.006 * gunKick; gunP.z += 0.03 * gunKick + 0.03 * gunReloadK;
+        _gv.set(...P.hip); _gq.setFromRotationMatrix(_gm.lookAt(_gv, _gb.set(0, P.convY, -P.conv), _UP)); // hip: the barrel toward the crosshair, far ahead
+        gunQ.copy(_gq).slerp(_qIdent, a);
+        _e.set(0.26 * gunKick * (1 - 0.6 * a) - 0.1 * gunReloadK, 0, 0.8 * gunReloadK, 'XYZ'); gunQ.multiply(_gq.setFromEuler(_e));
       }
       if (shown === 'hose') {
         // the hose's nozzle in the fist, held out forward (the same wrist as the fuel can); sucking makes it shiver a little
@@ -1115,13 +1171,15 @@ export function createHands() {
         canHeld.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
         canHeld.setFill(Math.min(1, canFill));
       }
-      gunHeld.group.visible = shown === 'gun';
+      gunHeld.group.visible = shown === 'gun'; armR.visible = gunHeld.group.visible; thumbRoot.rotation.y = 0.85;
       if (gunHeld.group.visible) {
-        rig.updateMatrixWorld(true);
-        fingers[1].mid.getWorldPosition(_tipA); fingers[1].tip.getWorldPosition(_tipB);
-        _tipA.add(_tipB).multiplyScalar(0.5);
-        gunHeld.group.position.copy(_tipA).add(GUN_HOLD);
-        gunHeld.group.rotation.set(GUN_POSE.pitch + 0.26 * gunKick - 0.1 * gunReloadK, GUN_POSE.yaw, -1.0 * gunReloadK, 'YXZ'); // (muzzle toward the screen centre; kicks up; the reload rolls the hopper over toward you)
+        gunHeld.group.position.copy(gunP); gunHeld.group.quaternion.copy(gunQ);
+        // the right fist closes round the pistol grip: its grip hole at rAt (gun space), low enough that the hand stays clear of the receiver
+        rig.quaternion.copy(gunQ).multiply(gunQs.qR);
+        _gv.set(...GUN_POSE.rAt).multiplyScalar(GUN_POSE.scale).applyQuaternion(gunQ).add(gunP);
+        rig.position.copy(_gv).sub(_v.copy(FIST_GRIP).applyQuaternion(rig.quaternion));
+        arm.quaternion.copy(gunQs.aR).slerp(gunQs.aRAim, gunA);
+        thumbRoot.rotation.y = GUN_POSE.thumbYaw; // the thumb turned in round the back of the grip to its left side (put back below for everything else)
         gunHeld.group.scale.setScalar(GUN_POSE.scale);
         gunFillShown += (gunFill - gunFillShown) * Math.min(1, dt * (gunReloadT < 1 ? 4 : 12));
         gunHeld.setFill(gunFillShown);
@@ -1285,18 +1343,19 @@ export function createHands() {
         bag.setFill(Math.min(1, bagAmount / Math.max(1, bagMax)));
       }
       if (shown === 'gun' && gunHeld.group.visible) {
-        // the left fist closes round the fore-grip: the same wrist as the right (mirrored), then moved so its fingers sit on the post
+        // the left arm reaches far forward: the palm up under the handguard, fingers curled up round it, the forearm from the lower left
         leftRig.visible = true; heapL.visible = false; if (bag) bag.bag.visible = false;
-        leftRig.scale.setScalar(1); leftRig.rotation.order = 'XYZ'; leftRig.rotation.set(rx, -ry, -rz);
-        applyPoseTo(L, curL, POSES.grip, Math.min(1, dt * 14));
-        gunHeld.group.updateMatrixWorld(true);
-        _G.copy(gunHeld.foreGrip).applyMatrix4(gunHeld.group.matrixWorld); // where the post is
+        leftRig.scale.setScalar(1);
+        applyPoseTo(L, curL, POSES.handguard, Math.min(1, dt * 14));
+        leftRig.quaternion.copy(gunQ).multiply(gunQs.qL);
+        L.arm.quaternion.copy(gunQs.aL).slerp(gunQs.aLAim, gunA);
         leftRig.position.set(0, 0, 0); leftRig.updateMatrixWorld(true);
-        L.fingers[1].mid.getWorldPosition(_tipA); L.fingers[1].tip.getWorldPosition(_tipB); _tipA.add(_tipB).multiplyScalar(0.5);
-        leftRig.position.copy(_G).sub(_tipA).add(GUN_LEFT); leftRig.position.y -= 0.07 * gunAim; // (aiming: the left hand drops a little so it is off the sight line)
+        _v.set(...GUN_POSE.lGrip); L.hand.localToWorld(_v).sub(scene.position); // the palm point, rig at the origin (scene space)
+        _gv.set(...GUN_POSE.lAt).multiplyScalar(GUN_POSE.scale).applyQuaternion(gunQ).add(gunP);
+        leftRig.position.copy(_gv).sub(_v);
         armL.visible = true;
       }
-      L.arm.quaternion.copy(_qIdent); // (a two-handed tool may turn the left forearm below)
+      if (shown !== 'gun') L.arm.quaternion.copy(_qIdent); // (a two-handed tool may turn the left forearm below; the rifle bends it above)
       if (shown === 'tool' && tool && tool.two) {
         // two-handed: the left hand grips the shaft partway up (the mirrored left rig); no bag in it
         leftRig.visible = true; heapL.visible = false; armL.visible = false;
