@@ -11,7 +11,7 @@ import { newSurvival } from '../src/game/survival.js';
 test('the gun shop key is a 600 coin card in the key group, no sand', () => {
   const it = shopItem('gunKey');
   expect(it.group).toBe('key'); expect(it.price).toBe(600); expect(it.sand).toBeUndefined();
-  expect(SHOP_ITEMS.filter((i) => i.group === 'key').map((i) => i.id)).toEqual(['hangarKey', 'gunKey']);
+  expect(SHOP_ITEMS.filter((i) => i.group === 'key').map((i) => i.id)).toEqual(['hangarKey', 'gunKey', 'machineKey']);
 });
 
 test('buying it takes 600 coins, owns the key card and leaves the hangar key alone', () => {

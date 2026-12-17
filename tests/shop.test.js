@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import { SHOP_ITEMS, GUN_SHOP_ITEMS, shopItem, itemState, buyItem, furnaceText } from '../src/game/shop.js';
-import { newUpgrades, statsFor, sanitizeUpgrades, hasSack, SHOP_TOOLS } from '../src/game/upgrades.js';
-import { SHOP_PRICES, FURNACE } from '../src/config.js';
+import { buy, newUpgrades, statsFor, sanitizeUpgrades, hasSack, SHOP_TOOLS } from '../src/game/upgrades.js';
+import { SHOP_PRICES, FURNACE, MACHINE } from '../src/config.js';
 import { serialize, deserialize } from '../src/game/save.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { spawnState } from '../src/player/controller.js';
@@ -163,4 +163,24 @@ test('the sand gun row lives in the gun shop, not at the shop counter (same pric
   expect(shopItem('mag2')).toBe(GUN_SHOP_ITEMS.find((i) => i.id === 'mag2')); // buyItem still finds it
   const up = { shop: { gun: { owned: 1, mag: 2, scope: 0, acc: 0, rate: 0, power: 0 } } }; // an old save
   expect(itemState(up, 0, shopItem('gun'))).toBe('owned'); expect(itemState(up, 0, shopItem('mag2'))).toBe('owned'); expect(itemState(up, 9999, shopItem('mag3'))).toBe('ready');
+});
+
+test('the Truck key in the Keys row (designer 2026-12-17): needs the Hangar key, same state as the hangar bench, owned in both', () => {
+  const it = SHOP_ITEMS.find((i) => i.id === 'machineKey');
+  expect(it).toMatchObject({ group: 'key', name: 'Truck key', price: MACHINE.price });
+  const up = newUpgrades();
+  expect(itemState(up, 99999, it)).toBe('locked');
+  expect(buyItem(up, { money: 99999 }, 'machineKey')).toEqual({ ok: false, reason: 'locked' });
+  up.shop.hangarKey = 1;
+  expect(buyItem(up, { money: MACHINE.price - 1 }, 'machineKey')).toEqual({ ok: false, reason: 'poor' });
+  expect(itemState(up, MACHINE.price - 1, it)).toBe('poor');
+  const w = { money: MACHINE.price + 10 };
+  expect(buyItem(up, w, 'machineKey')).toEqual({ ok: true });
+  expect(w.money).toBe(10); expect(up.levels.machine).toBe(1);
+  expect(itemState(up, 0, it)).toBe('owned');
+  expect(buyItem(up, w, 'machineKey')).toEqual({ ok: false, reason: 'owned' });
+  // bought at the hangar bench: shows owned in the shop too
+  const b = newUpgrades(); b.shop.hangarKey = 1; const bw = { money: MACHINE.price };
+  expect(buy(b, 'machine', 'hangar', bw).ok).toBe(true);
+  expect(itemState(b, 0, it)).toBe('owned');
 });
