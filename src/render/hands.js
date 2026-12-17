@@ -7,6 +7,7 @@ import { makeBagGeometry, makeStoneGeometry, makeSheetGeometry, makeBlockGeometr
 import { modelGeometry, MODEL_MAT } from './treasureModels.js';
 import { buildPumpModel } from './pumpStation.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const HELD_SIZE = 0.075; // the longest side of a treasure find held in the hand (metres in the hand scene)
 const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs from the fist by its bail, a little left so the arm does not hide it
@@ -17,7 +18,7 @@ const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's gr
 // aim (scope up): the gun turns straight ahead with the scope's eyepiece `eye` m in front of the eye and its axis `below` m under the
 // crosshair. right/left: the hands' orientation in gun space (see the gun block in update); *Arm: where each forearm runs from the wrist
 // (hand space); lGrip: the point of the left palm the handguard rests on (hand space); lAt: where that is on the gun (gun space).
-const SCOPE_Y = 0.15; // the scope's axis height over the pistol grip (gun space)
+const SCOPE_Y = 0.1; // the scope's axis height over the pistol grip (gun space)
 const GUN_POSE = {
   hip: [0.16, -0.14, -0.42], conv: 1.0, convY: -0.06, scale: 1, eye: 0.17, below: 0.026,
   rRoll: 0.0, thumbYaw: 0.2, rArm: [1, 0.6, 1], rArmAim: [0.6, 1.3, 0.7], lArmAim: [0.5, 0.4, 1], lWrist: [-1, -0.3, 0.15], lArm: [0.5, 0.4, 1],
@@ -604,52 +605,122 @@ function buildHoseNozzle() {
   return { group: g, body, pulse(t) { const k = 1 + 0.25 * Math.max(0, Math.sin(t)); ring.scale.set(k, 1, k); } };
 }
 
-/** The sand gun (slot 7): a chunky sand-coloured blaster. Origin = the middle of the pistol grip (where the right fist closes), the barrel points along -z, the hopper of sand on top, a vertical fore-grip under the barrel (the left fist).
- *  Parts that touch overlap by a visible margin (no shared faces). `setFill(f)` = how much sand shows in the glass hopper (0..1), `setScope(on)` shows the scope on top. `foreGrip` = where the left fist goes (local). */
+/** The sand gun (slot 7): a sand-coloured modern rifle (AR style; designer 2026-12-17). Origin = the middle of the pistol grip (where the right fist closes),
+ *  the barrel points along -z. Upper receiver with a flat top rail and an ejection port on the right, a lower with the pistol grip, trigger guard and a
+ *  curved see-through box magazine (its sand level = the ammo), a ribbed handguard round the barrel (the left palm under it), a long thin barrel with an
+ *  A-frame front sight and a flash hider, a collapsible stock on a buffer tube. Parts that touch overlap by a visible margin (no shared faces).
+ *  `setFill(f)` = how much sand shows in the magazine (0..1), `setScope(on)` puts the scope on the rail (the iron sights go), `setMag(k)` drops the
+ *  magazine out of its well (0..1, the reload). */
+const MAG = { z: -0.0885, y: -0.008, L: 0.1, W: 0.02, D: 0.032, th0: 0.06, k: 4 }; // the magazine's curve: top centre, length, width, depth, start angle, bend (rad/m)
 function buildGun() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const lam = (c, extra = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...extra });
-  const BODY = lam('#dcc07f'), TRIM = lam('#8a6a35'), DARKM = lam('#37302a'), GRIP = lam('#b8924a'), SANDF = lam('#ecd392', { emissive: '#3a2a10' });
-  const GLASS = lam('#dff2fa', { transparent: true, opacity: 0.32, depthWrite: false }), LENS = lam('#6ab6dd', { emissive: '#12384e' });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); body.add(m); return m; };
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (r, l, seg = 10) => new THREE.CylinderGeometry(r, r, l, seg);
+  const SANDC = lam('#d6ba7e'), KHAKI = lam('#a98f5b'), DARKM = lam('#3a3733'), STEEL = lam('#56524c'), BRASS = lam('#d9b24c', { emissive: '#2a2008' }), SLOT = lam('#5e4c2c');
+  const SANDF = lam('#f3d488', { emissive: '#5a4012' }), GLASS = lam('#e4f4fa', { transparent: true, opacity: 0.26, depthWrite: false }), LENS = lam('#6ab6dd', { emissive: '#12384e' });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, p = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (r, l, seg = 10, r2 = r) => new THREE.CylinderGeometry(r, r2, l, seg);
+  const zc = (z0, z1) => (z0 + z1) / 2; // the middle of a part running from z0 to z1
   // a box running along z from z0 to z1 whose cross-section (width w, height h, centre height y) changes linearly from the front to the back
   const taper = (w0, h0, y0, w1, h1, y1, z0, z1) => {
     const geo = new THREE.BoxGeometry(1, 1, 1), pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) { const t = pos.getZ(i) + 0.5; pos.setXYZ(i, pos.getX(i) * lerp(w0, w1, t), pos.getY(i) * lerp(h0, h1, t) + lerp(y0, y1, t), lerp(z0, z1, t)); }
     geo.computeVertexNormals(); return geo;
   };
-  add(box(0.03, 0.112, 0.032), GRIP, 0, -0.024, 0.004, -0.25); // the pistol grip, in the right fist (raked: its foot leans back)
-  // the trigger guard (a post down from the receiver and a bar back into the grip; the index finger lies straight along it) and the trigger
+  // many small boxes as one mesh: [w, h, d, x, y, z]
+  const boxes = (list, mat, p = body) => { const m = new THREE.Mesh(mergeGeometries(list.map(([w, h, d, x, y, z]) => box(w, h, d).translate(x, y, z))), mat); p.add(m); return m; };
+  const BORE = 0.034; // the barrel's axis height
+  // ---- lower: pistol grip (in the right fist, raked: its foot leans back), the trigger guard (the index finger lies straight along it), trigger, magazine well
+  add(box(0.03, 0.112, 0.032), KHAKI, 0, -0.024, 0.004, -0.25);
   add(box(0.008, 0.04, 0.008), DARKM, 0, 0, -0.062); add(box(0.007, 0.006, 0.056), DARKM, 0, -0.019, -0.036);
-  add(box(0.005, 0.022, 0.006), DARKM, 0, 0.008, -0.038, 0.2);
-  add(box(0.05, 0.062, 0.15), BODY, 0, 0.047, -0.045); // the receiver
-  add(box(0.058, 0.07, 0.04), TRIM, 0, 0.047, 0.005); // a darker band round its back end (wider and taller than the receiver, so it clearly overlaps it)
-  add(cyl(0.026, 0.22), BODY, 0, 0.047, -0.195, Math.PI / 2); // the fat barrel
-  add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.15, Math.PI / 2); add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.235, Math.PI / 2); // two bands
-  add(cyl(0.033, 0.02), DARKM, 0, 0.047, -0.31, Math.PI / 2); // the muzzle ring
-  add(box(0.04, 0.036, 0.17), TRIM, 0, 0.012, -0.19); // the handguard under the barrel (the left hand cups it, palm up)
-  // the shoulder stock behind the grip: it goes back toward the player and off the bottom right of the screen
-  // a tapered stock: slim where it leaves the receiver (it starts 1.5 cm inside the rear band), deeper toward the butt, whose toe drops; the
-  // rubber butt pad overlaps its end and stands 2-3 mm proud all round
-  add(taper(0.03, 0.045, 0.042, 0.032, 0.08, -0.06, 0.01, 0.3), BODY, 0, 0, 0); add(taper(0.036, 0.086, -0.0615, 0.036, 0.086, -0.0615, 0.29, 0.315), DARKM, 0, 0, 0);
-  // the glass hopper on top: sand shows inside it up to the level of the ammo
-  add(cyl(0.024, 0.055, 12), GLASS, 0, 0.0955, -0.045).renderOrder = 3;
-  const fill = add(cyl(0.019, 0.05, 12), SANDF, 0, 0.0955, -0.045);
-  add(cyl(0.027, 0.012, 12), TRIM, 0, 0.125, -0.045); // its cap
-  // the scope (only once bought): a tube on two mounts over the barrel
+  add(box(0.005, 0.022, 0.006), BRASS, 0, -0.005, -0.038, 0.2);
+  add(box(0.034, 0.026, 0.126), KHAKI, 0, 0.009, zc(-0.112, 0.014)); // the lower receiver
+  add(box(0.03, 0.022, 0.037), KHAKI, 0, -0.011, zc(-0.107, -0.07)); // the magazine well under its front
+  add(box(0.004, 0.008, 0.008), BRASS, 0.0175, 0.011, -0.06); // the magazine catch (right side)
+  // ---- upper: the receiver, the ejection port and forward assist on the right, the charging handle at the back, the flat top rail
+  add(box(0.038, 0.038, 0.134), SANDC, 0, 0.037, zc(-0.114, 0.02));
+  add(box(0.004, 0.016, 0.042), DARKM, 0.0195, 0.036, -0.045); // the ejection port
+  add(cyl(0.0065, 0.022, 8), BRASS, 0.021, 0.046, -0.002, Math.PI / 2); // the forward assist
+  add(box(0.03, 0.009, 0.018), DARKM, 0, 0.053, zc(0.014, 0.032)); // the charging handle (sticks out behind the receiver)
+  const RAIL0 = -0.278, RAIL1 = 0.016, RAIL_TOP = 0.0635; // the rail over the receiver and the handguard; RAIL_TOP = the top of its teeth
+  add(box(0.022, 0.008, RAIL1 - RAIL0), DARKM, 0, 0.058, zc(RAIL0, RAIL1));
+  const teeth = []; for (let z = RAIL1 - 0.008; z > RAIL0 + 0.004; z -= 0.011) teeth.push([0.026, 0.004, 0.005, 0, 0.0615, z]);
+  boxes(teeth, DARKM);
+  // ---- the handguard: an octagonal tube round the barrel (the left palm cradles it), rows of slots down its sides and under it
+  const HG0 = -0.28, HG1 = -0.108, HW = 0.024, HB = -0.004, HT = 0.058, CH = 0.009; // ends, half width, bottom, top, the corners' chamfer
+  const oct = new THREE.Shape([[-HW + CH, HB], [HW - CH, HB], [HW, HB + CH], [HW, HT - CH], [HW - CH, HT], [-HW + CH, HT], [-HW, HT - CH], [-HW, HB + CH]].map(([x, y]) => new THREE.Vector2(x, y)));
+  add(new THREE.ExtrudeGeometry(oct, { depth: HG1 - HG0, bevelEnabled: false }), SANDC, 0, 0, HG0);
+  add(cyl(0.0255, 0.008, 8), DARKM, 0, (HB + HT) / 2, HG1 + 0.0005, Math.PI / 2, Math.PI / 8, 0).scale.set(1.04, 1, 1.4); // the cap ring where it meets the receiver
+  const slots = [];
+  for (const sx of [-1, 1]) for (let z = -0.13; z > HG0 + 0.01; z -= 0.036) slots.push([0.003, 0.009, 0.022, sx * (HW + 0.0005), (HB + HT) / 2, z]);
+  for (let z = -0.135; z > HG0 + 0.01; z -= 0.036) slots.push([0.009, 0.003, 0.022, 0, HB - 0.0005, z]);
+  boxes(slots, SLOT);
+  // ---- barrel: long and thin past the handguard, a brass collar, a birdcage flash hider; the A-frame front sight on a gas block
+  add(cyl(0.0065, 0.15, 8), STEEL, 0, BORE, zc(-0.385, -0.235), Math.PI / 2);
+  add(cyl(0.0085, 0.006, 8), BRASS, 0, BORE, -0.378, Math.PI / 2);
+  add(cyl(0.0095, 0.03, 6), DARKM, 0, BORE, zc(-0.413, -0.383), Math.PI / 2);
+  add(cyl(0.0105, 0.005, 6), DARKM, 0, BORE, -0.4145, Math.PI / 2, Math.PI / 6); // its crown, turned so its edges sit between the hider's
+  const irons = new THREE.Group(); body.add(irons); // the iron sights: hidden once the scope is on the rail
+  add(box(0.016, 0.018, 0.018), DARKM, 0, BORE, -0.33, 0, 0, 0, irons); // the gas block round the barrel
+  for (const sz of [-1, 1]) add(box(0.01, 0.036, 0.007), DARKM, 0, 0.058, -0.33 + sz * 0.005, -sz * 0.32, 0, 0, irons); // the A-frame's legs
+  add(box(0.018, 0.008, 0.012), DARKM, 0, 0.075, -0.33, 0, 0, 0, irons); // its top, with the post standing in it
+  add(box(0.003, 0.012, 0.003), BRASS, 0, 0.083, -0.33, 0, 0, 0, irons);
+  add(box(0.024, 0.006, 0.016), DARKM, 0, RAIL_TOP + 0.002, -0.002, 0, 0, 0, irons); // the rear sight on the rail: a base and an aperture leaf
+  add(box(0.016, 0.014, 0.004), DARKM, 0, RAIL_TOP + 0.011, -0.002, 0, 0, 0, irons);
+  // ---- the stock: a buffer tube dropping back from the receiver, a castle-nut ring, the collapsible butt (off the bottom right of the view)
+  const stock = new THREE.Group(); stock.position.set(0, 0.036, 0.012); stock.rotation.x = 0.3; body.add(stock); // (+z of the group = along the tube)
+  add(cyl(0.012, 0.25, 10), DARKM, 0, 0, 0.125, Math.PI / 2, 0, 0, stock);
+  add(cyl(0.0155, 0.008, 8), BRASS, 0, 0, 0.018, Math.PI / 2, 0, 0, stock);
+  add(taper(0.03, 0.034, 0.001, 0.032, 0.074, -0.019, 0.075, 0.252), KHAKI, 0, 0, 0, 0, 0, 0, stock);
+  add(taper(0.036, 0.08, -0.02, 0.036, 0.08, -0.02, 0.246, 0.262), DARKM, 0, 0, 0, 0, 0, 0, stock); // the rubber butt pad, standing proud of the stock
+  add(box(0.008, 0.01, 0.028), DARKM, 0, -0.016, 0.068, 0, 0, 0, stock); // the adjustment lever under the stock's front
+  // ---- the magazine: a curved box of tinted clear plastic under the receiver, in front of the grip; the sand inside shows the ammo
+  // A bent box: `s` runs down the magazine's curve from its top (0) to its foot (MAG.L), the angle grows by MAG.k a metre; `w` is across it (+ = back).
+  const mag = new THREE.Group(); mag.position.set(0, MAG.y, MAG.z); body.add(mag);
+  const bend = (pos, src, w, d, s0, s1, off = 0) => { // write the bent box into pos from the unit box src
+    for (let i = 0; i < pos.count; i++) {
+      const x = src[i * 3], y = src[i * 3 + 1], z = src[i * 3 + 2], sv = s0 + (0.5 - y) * (s1 - s0), th = MAG.th0 + MAG.k * sv, ww = off + z * d;
+      pos.setXYZ(i, x * w, -(Math.sin(th) - Math.sin(MAG.th0)) / MAG.k - Math.sin(th) * ww, (Math.cos(th) - Math.cos(MAG.th0)) / MAG.k + Math.cos(th) * ww);
+    }
+    pos.needsUpdate = true;
+  };
+  const bent = (w, d, s0, s1, mat, off = 0) => {
+    const geo = new THREE.BoxGeometry(1, 1, 1, 1, 8, 1), src = Float32Array.from(geo.attributes.position.array);
+    bend(geo.attributes.position, src, w, d, s0, s1, off); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); mag.add(m); m.userData.src = src; return m;
+  };
+  const shell = bent(MAG.W, MAG.D, 0, MAG.L, GLASS); shell.renderOrder = 3;
+  for (const sw of [-1, 1]) bent(MAG.W + 0.002, 0.003, 0.016, MAG.L - 0.002, DARKM, sw * (MAG.D / 2 + 0.0005)); // dark ribs down its front and back edges
+  bent(MAG.W + 0.004, MAG.D + 0.005, MAG.L - 0.004, MAG.L + 0.008, KHAKI); // the base plate
+  const FS0 = 0.016, FS1 = MAG.L - 0.002; // the sand: from the foot up to the level of the ammo (it stays inside the clear part below the well)
+  const fill = bent(MAG.W - 0.005, MAG.D - 0.006, FS0, FS1, SANDF);
+  let fillK = -1;
+  // ---- the scope (only once bought): a tube with bell ends and turrets, on two rings clamped to the rail
   const scope = new THREE.Group(); scope.visible = false; body.add(scope);
-  const sadd = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; scope.add(m); return m; };
-  // (on tall mounts, so its axis clears the hopper's cap: looking through it you see over the hopper)
-  sadd(cyl(0.016, 0.13), DARKM, 0, SCOPE_Y, -0.2, Math.PI / 2);
-  sadd(box(0.014, 0.07, 0.014), TRIM, 0, 0.105, -0.17); sadd(box(0.014, 0.07, 0.014), TRIM, 0, 0.105, -0.24);
-  sadd(cyl(0.019, 0.01), LENS, 0, SCOPE_Y, -0.268, Math.PI / 2); sadd(cyl(0.019, 0.012), DARKM, 0, SCOPE_Y, -0.133, Math.PI / 2);
-  sadd(cyl(0.012, 0.014), LENS, 0, SCOPE_Y, -0.133, Math.PI / 2); // the eyepiece lens (it stands 1 mm out of the back of its ring)
-  const FILL_BOTTOM = 0.068, FILL_H = 0.05;
+  const sadd = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => add(geo, mat, x, y, z, rx, ry, rz, scope);
+  const SY = SCOPE_Y, AX = Math.PI / 2; // (a cylinder turned by AX runs along z; its first radius is the back end's)
+  sadd(cyl(0.012, 0.105), DARKM, 0, SY, zc(-0.185, -0.08), AX);
+  sadd(cyl(0.0165, 0.04, 10, 0.0125), DARKM, 0, SY, zc(-0.085, -0.045), AX); // the eyepiece bell (wider at the back)
+  sadd(cyl(0.0125, 0.036, 10, 0.02), DARKM, 0, SY, zc(-0.215, -0.179), AX); // the objective bell (wider at the front)
+  sadd(cyl(0.021, 0.024), DARKM, 0, SY, zc(-0.236, -0.212), AX);
+  sadd(cyl(0.0175, 0.003), LENS, 0, SY, -0.2357, AX); sadd(cyl(0.014, 0.003), LENS, 0, SY, -0.0443, AX); // the lenses, each 1 mm proud of its end
+  sadd(cyl(0.008, 0.012, 8), DARKM, 0, SY + 0.016, -0.132); sadd(cyl(0.0085, 0.004, 8), BRASS, 0, SY + 0.023, -0.132); // the elevation turret and its cap
+  sadd(cyl(0.008, 0.012, 8), DARKM, 0.016, SY, -0.132, 0, 0, AX); sadd(cyl(0.0085, 0.004, 8), BRASS, 0.023, SY, -0.132, 0, 0, AX); // the windage turret (right)
+  for (const z of [-0.098, -0.168]) {
+    sadd(cyl(0.0155, 0.012, 12), STEEL, 0, SY, z, AX); // the ring round the tube
+    sadd(box(0.012, 0.024, 0.012), STEEL, 0, (RAIL_TOP + SY - 0.0155) / 2 + 0.002, z); // its stem
+    sadd(box(0.03, 0.008, 0.016), STEEL, 0, RAIL_TOP + 0.002, z); // the clamp on the rail
+  }
+  const DROP = new THREE.Vector3(0, -Math.cos(MAG.th0), -Math.sin(MAG.th0)); // the way the magazine slides out of its well
   return {
     group: g, body,
-    setFill(f) { const k = Math.max(0.001, Math.min(1, f)); fill.visible = f > 0.01; fill.scale.y = k; fill.position.y = FILL_BOTTOM + FILL_H * k / 2 + 0.004; },
-    setScope(on) { scope.visible = !!on; },
+    setFill(f) {
+      const k = Math.max(0, Math.min(1, f));
+      fill.visible = k > 0.01;
+      if (!fill.visible || Math.abs(k - fillK) < 0.002) return;
+      fillK = k; bend(fill.geometry.attributes.position, fill.userData.src, MAG.W - 0.005, MAG.D - 0.006, FS1 - (FS1 - FS0) * k, FS1);
+    },
+    setScope(on) { scope.visible = !!on; irons.visible = !on; },
+    setMag(k) { mag.position.set(0, MAG.y, MAG.z).addScaledVector(DROP, 0.04 * k); mag.rotation.x = 0.35 * k; },
   };
 }
 
@@ -872,7 +943,7 @@ export function createHands() {
     setScopeView(on) { scopeView = !!on; },
     /** A shot went off: the gun kicks back. */
     gunShot() { gunKick = 1; },
-    /** R: the hopper tips and the magazine fills. */
+    /** R: the magazine drops out, fills with sand and goes back in. */
     gunReload() { gunReloadT = 0; },
     /** The Fuel can upgrade level 0..3: the can in the fist grows. */
     setCanLevel(n) { canLevel = Math.max(0, Math.min(3, n | 0)); },
@@ -1032,17 +1103,17 @@ export function createHands() {
       let gunReloadK = 0;
       if (shown === 'gun') {
         // a shouldered rifle: grip low on the right, the barrel running forward and in toward the crosshair; the scope brings it straight
-        // ahead with the eyepiece on the eye line. Every shot kicks it back and up, a reload rolls the hopper over to the left, toward you
-        // (that way the left forearm swings in under the gun instead of out across the screen).
+        // ahead with the eyepiece on the eye line. Every shot kicks it back and up; a reload lifts it a little, tips the muzzle up and rolls the
+        // underside toward you while the magazine drops out of its well (setMag) and the sand in it rises.
         gunReloadK = gunReloadT < 1 ? bell(gunReloadT, 0.25, 0.7) : 0;
         const P = GUN_POSE, a = ease(gunAim), bob = Math.abs(Math.sin(bobT)) * bobAmp * (1 - 0.7 * a);
         gunA = a;
         _gv.set(0, -SCOPE_Y * P.scale - P.below, -P.eye - 0.133 * P.scale); // aimed: the scope's axis on the view axis, the eyepiece `eye` ahead
         gunP.set(...P.hip).lerp(_gv, a);
-        gunP.x += Math.cos(bobT) * bobAmp * (1 - 0.7 * a); gunP.y += bob - drop - 0.02 * gunReloadK + 0.006 * gunKick; gunP.z += 0.03 * gunKick + 0.03 * gunReloadK;
+        gunP.x += Math.cos(bobT) * bobAmp * (1 - 0.7 * a); gunP.x -= 0.02 * gunReloadK; gunP.y += bob - drop + 0.015 * gunReloadK + 0.006 * gunKick; gunP.z += 0.03 * gunKick + 0.02 * gunReloadK;
         _gv.set(...P.hip); _gq.setFromRotationMatrix(_gm.lookAt(_gv, _gb.set(0, P.convY, -P.conv), _UP)); // hip: the barrel toward the crosshair, far ahead
         gunQ.copy(_gq).slerp(_qIdent, a);
-        _e.set(0.26 * gunKick * (1 - 0.6 * a) - 0.1 * gunReloadK, 0, 0.8 * gunReloadK, 'XYZ'); gunQ.multiply(_gq.setFromEuler(_e));
+        _e.set(0.26 * gunKick * (1 - 0.6 * a) + 0.12 * gunReloadK, 0, -0.3 * gunReloadK, 'XYZ'); gunQ.multiply(_gq.setFromEuler(_e));
       }
       if (shown === 'hose') {
         // the hose's nozzle in the fist, held out forward (the same wrist as the fuel can); sucking makes it shiver a little
@@ -1185,7 +1256,7 @@ export function createHands() {
         thumbRoot.rotation.y = GUN_POSE.thumbYaw; // the thumb turned in round the back of the grip to its left side (put back below for everything else)
         gunHeld.group.scale.setScalar(GUN_POSE.scale);
         gunFillShown += (gunFill - gunFillShown) * Math.min(1, dt * (gunReloadT < 1 ? 4 : 12));
-        gunHeld.setFill(gunFillShown);
+        gunHeld.setFill(gunFillShown); gunHeld.setMag(gunReloadK);
       }
       const sandbag = wallPieces[wallKind] || wallPieces.sandbag;
       for (const k in wallPieces) wallPieces[k].visible = false;

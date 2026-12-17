@@ -113,11 +113,12 @@ test('refuses in the cab, while swimming and without the gun', () => {
   expect(fire(gun, gunStats(null), {}, FAR, fwd, up)).toMatchObject({ ok: false, reason: 'locked' });
   expect(gun.ammo).toBe(5); expect(liveBalls(gun)).toBe(0);
 });
-test('burst 3 fires three balls and uses three ammo, or fewer when fewer are left', () => {
-  const st = stOf({ burst: 2 }), gun = newGun(); gun.ammo = 5; const { up, fwd } = aimAt(FAR);
-  expect(fire(gun, st, {}, FAR, fwd, up)).toMatchObject({ ok: true, shots: 3 }); expect(gun.ammo).toBe(2); expect(liveBalls(gun)).toBe(3);
-  gun.cd = 0; expect(fire(gun, st, {}, FAR, fwd, up)).toMatchObject({ ok: true, shots: 2 }); expect(gun.ammo).toBe(0); expect(liveBalls(gun)).toBe(5);
-  const one = stOf({ burst: 1 }), g1 = newGun(); g1.ammo = 5; expect(fire(g1, one, {}, FAR, fwd, up).shots).toBe(1); // (the splash step still fires one ball)
+test('burst 3 fires three balls but uses only one ammo, even with only one left', () => {
+  const st = stOf({ burst: 2 }), gun = newGun(); gun.ammo = 2; const { up, fwd } = aimAt(FAR);
+  expect(fire(gun, st, {}, FAR, fwd, up)).toMatchObject({ ok: true, shots: 3 }); expect(gun.ammo).toBe(1); expect(liveBalls(gun)).toBe(3);
+  gun.cd = 0; expect(fire(gun, st, {}, FAR, fwd, up)).toMatchObject({ ok: true, shots: 3 }); expect(gun.ammo).toBe(0); expect(liveBalls(gun)).toBe(6);
+  gun.cd = 0; expect(fire(gun, st, {}, FAR, fwd, up)).toMatchObject({ ok: false, reason: 'empty' }); expect(liveBalls(gun)).toBe(6);
+  const one = stOf({ burst: 1 }), g1 = newGun(); g1.ammo = 5; expect(fire(g1, one, {}, FAR, fwd, up).shots).toBe(1); expect(g1.ammo).toBe(4); // (the splash step still fires one ball)
 });
 
 test('spread: every ball stays inside the accuracy cone; a better gun is tighter; the fan spreads three balls', () => {

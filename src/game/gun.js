@@ -95,13 +95,13 @@ export function shotDirs(out, n, view, up, st, rng = Math.random) {
   return out;
 }
 const _dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-/** Pull the trigger: spends the ammo (a burst uses one a ball, fewer when fewer are left), starts the wait and launches the balls from `muzzle` along `view` (with `up` the local up).
+/** Pull the trigger: spends one ammo (a burst's three balls come from that one sand too; designer 2026-12-17), starts the wait and launches the balls from `muzzle` along `view` (with `up` the local up).
  *  Returns { ok, reason, shots }. Does nothing but report when fireBlock says no. */
 export function fire(gun, st, ctx, muzzle, view, up, rng = Math.random) {
   const why = fireBlock(gun, st, ctx);
   if (why) return { ok: false, reason: why, shots: 0 };
-  const n = Math.min(st.balls, Math.floor(gun.ammo));
-  gun.ammo -= n; gun.cd = st.interval; gun.kick = 1;
+  const n = st.balls;
+  gun.ammo -= 1; gun.cd = st.interval; gun.kick = 1;
   shotDirs(_dirs, n, view, up, st, rng);
   for (let i = 0; i < n; i++) {
     const b = gun.balls.find((x) => !x.alive) || gun.balls[0];
