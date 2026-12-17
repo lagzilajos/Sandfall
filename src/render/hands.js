@@ -14,7 +14,7 @@ const CAN_SCALE = [1, 1.12, 1.25, 1.4]; // the held can grows with the Fuel can 
 const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the wrist for the fuel can: palm down, back of the hand up
 const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's grip: lift it into view
 const GUN_HOLD = new THREE.Vector3(0, 0, 0), GUN_LEFT = new THREE.Vector3(-0.03, 0.06, 0); // fine-tuning: the gun's grip in the right fist, the left fist on the fore-grip
-const GUN_POSE = { yaw: 0.1, pitch: 0.0, scale: 0.8, dx: 0.11, dy: -0.085, dz: 0, aimDx: 0.15, aimDy: 0.02 }; // dx/dy/dz: where the fists carry it (shifted low and right so the hopper stays off the crosshair); aimDx/aimDy: how far it comes up to the centre with the scope // how the blaster is turned and sized in the hands (hands.gunPose, to tune from a test script)
+const GUN_POSE = { yaw: 0.2, pitch: 0.05, scale: 0.8, dx: 0.12, dy: -0.04, dz: -0.15, aimDx: 0.24, aimDy: 0.02 }; // dx/dy/dz: where the fists carry it (shifted low and right so the hopper stays off the crosshair); aimDx/aimDy: how far it comes up to the centre with the scope // how the blaster is turned and sized in the hands (hands.gunPose, to tune from a test script)
 const PUMP_YAW = Math.PI * 0.82, CAN_YAW = -0.22; // how the carried pump / fuel can are turned toward the camera
 const KEYHOLD = { rx: 0.2, ry: 0.5, rz: 0, bow: new THREE.Vector3(0, 0, 0.0), nudge: new THREE.Vector3(0.004, -0.006, 0.01) }; // key pose in the pinch (window.__keyhold to tune)
 const KEY_CENTRE = new THREE.Vector3(0, -0.005, -0.055); // the middle of the key's shaft (the model lies along -z from its bow)
@@ -607,23 +607,23 @@ function buildGun() {
   add(cyl(0.026, 0.22), BODY, 0, 0.047, -0.195, Math.PI / 2); // the fat barrel
   add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.15, Math.PI / 2); add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.235, Math.PI / 2); // two bands
   add(cyl(0.033, 0.02), DARKM, 0, 0.047, -0.31, Math.PI / 2); // the muzzle ring
-  add(box(0.04, 0.036, 0.15), TRIM, 0, 0.012, -0.17); // the handguard under the barrel (the left hand cups it, palm up)
-  add(box(0.03, 0.04, 0.05), GRIP, 0, -0.012, -0.17); // a small fore-grip block under it
+  add(box(0.04, 0.036, 0.17), TRIM, 0, 0.012, -0.19); // the handguard under the barrel (the left hand cups it, palm up)
+  add(box(0.03, 0.04, 0.05), GRIP, 0, -0.012, -0.2); // a small fore-grip block under it
   // the shoulder stock behind the grip: it goes back toward the player and off the bottom right of the screen
-  add(box(0.04, 0.068, 0.13), BODY, 0, 0.037, 0.08); add(box(0.044, 0.1, 0.03), DARKM, 0, 0.03, 0.155); // (it starts 1.5 cm inside the receiver's rear band; the butt pad overlaps its end)
+  add(box(0.032, 0.05, 0.9), BODY, 0, 0.03, 0.465); add(box(0.036, 0.08, 0.03), DARKM, 0, 0.025, 0.645); // (it starts 1.5 cm inside the receiver's rear band; the butt pad overlaps its end)
   // the glass hopper on top: sand shows inside it up to the level of the ammo
-  add(cyl(0.03, 0.08, 12), GLASS, 0, 0.1, -0.045).renderOrder = 3;
-  const fill = add(cyl(0.024, 0.075, 12), SANDF, 0, 0.1, -0.045);
-  add(cyl(0.034, 0.016, 12), TRIM, 0, 0.142, -0.045); // its cap
+  add(cyl(0.024, 0.055, 12), GLASS, 0, 0.0955, -0.045).renderOrder = 3;
+  const fill = add(cyl(0.019, 0.05, 12), SANDF, 0, 0.0955, -0.045);
+  add(cyl(0.027, 0.012, 12), TRIM, 0, 0.125, -0.045); // its cap
   // the scope (only once bought): a tube on two mounts over the barrel
   const scope = new THREE.Group(); scope.visible = false; body.add(scope);
   const sadd = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; scope.add(m); return m; };
   sadd(cyl(0.016, 0.13), DARKM, 0, 0.095, -0.2, Math.PI / 2);
   sadd(box(0.016, 0.03, 0.014), TRIM, 0, 0.082, -0.17); sadd(box(0.016, 0.03, 0.014), TRIM, 0, 0.082, -0.24);
   sadd(cyl(0.019, 0.01), LENS, 0, 0.095, -0.268, Math.PI / 2); sadd(cyl(0.019, 0.012), DARKM, 0, 0.095, -0.133, Math.PI / 2);
-  const FILL_BOTTOM = 0.066, FILL_H = 0.07;
+  const FILL_BOTTOM = 0.068, FILL_H = 0.05;
   return {
-    group: g, body, foreGrip: new THREE.Vector3(0, 0.0, -0.17),
+    group: g, body, foreGrip: new THREE.Vector3(0, 0.0, -0.2),
     setFill(f) { const k = Math.max(0.001, Math.min(1, f)); fill.visible = f > 0.01; fill.scale.y = k; fill.position.y = FILL_BOTTOM + FILL_H * k / 2 + 0.004; },
     setScope(on) { scope.visible = !!on; },
   };
@@ -1293,7 +1293,7 @@ export function createHands() {
         _G.copy(gunHeld.foreGrip).applyMatrix4(gunHeld.group.matrixWorld); // where the post is
         leftRig.position.set(0, 0, 0); leftRig.updateMatrixWorld(true);
         L.fingers[1].mid.getWorldPosition(_tipA); L.fingers[1].tip.getWorldPosition(_tipB); _tipA.add(_tipB).multiplyScalar(0.5);
-        leftRig.position.copy(_G).sub(_tipA).add(GUN_LEFT); leftRig.position.y -= 0.035 * gunAim; // (aiming: the left hand drops a little so it is off the sight line)
+        leftRig.position.copy(_G).sub(_tipA).add(GUN_LEFT); leftRig.position.y -= 0.07 * gunAim; // (aiming: the left hand drops a little so it is off the sight line)
         armL.visible = true;
       }
       L.arm.quaternion.copy(_qIdent); // (a two-handed tool may turn the left forearm below)
