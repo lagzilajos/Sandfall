@@ -222,7 +222,7 @@ export function statsFor(up) {
   s.bagMax = s.netLevel > 0 ? TREASURE.net[s.netLevel - 1].capacity : TREASURE.bagStart; // how many treasure finds you can carry
   s.furnace = { size: up.shop?.furnace?.size || 0, speed: up.shop?.furnace?.speed || 0, money: up.shop?.furnace?.money || 0, reserve: up.shop?.furnace?.reserve || 0 };
   s.cauldronLevels = { size: 0, recipe: 0, can: 0, stir: 0, ...up.shop?.cauldron };
-  s.gun = gunStats(up.shop?.gun); // { owned, magMax, zoom, hasScope, spread, interval, splash, balls }: the sand gun
+  s.gun = gunStats(up.shop?.gun); // { owned, magMax, zoom, hasScope, spread, interval, dmg, speed }: the sand gun
   s.cauldron = cauldronStats(up.shop?.cauldron); // { batch, recipe, canMax, auto, scale }: what the fuel cauldron does now
   s.machine = machineStats(up);
   s.pileMax = pileMax(up);

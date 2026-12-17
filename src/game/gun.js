@@ -1,5 +1,5 @@
 // The sand gun (spec §7.9): pure rules, no DOM and no drawing. Bought at the shop counter (src/game/shop.js, group 'gun'), held in slot 7.
-//   `up.shop.gun = { owned, mag, scope, acc, rate, burst, power }` says what you own (steps of each ladder, GUN in config.js); `gunStats` turns it into numbers.
+//   `up.shop.gun = { owned, mag, scope, acc, rate, power }` says what you own (steps of each ladder, GUN in config.js); `gunStats` turns it into numbers.
 //   State: { ammo, cd (s until the next shot), balls (a fixed pool of flying sand balls), puffs (a fixed ring of landing spots for the picture), out }.
 //   Balls fly in an arc round the planet's centre (gravity points at it), hit a crab (`hitCrab` from crabs.js) or the ground / sea (a puff, no terrain change).
 //   No allocation per frame once the pools exist.
@@ -8,24 +8,29 @@ import { GUN, PLANET_RADIUS as R, SCOOP_RANGE } from '../config.js';
 import { hitCrab } from './crabs.js';
 import { distanceToHourglass } from './sand.js';
 
-export const GUN_KEYS = ['owned', 'mag', 'scope', 'acc', 'rate', 'burst', 'power'];
-export const GUN_MAX = { owned: 1, mag: GUN.mag.length - 1, scope: GUN.scope.length - 1, acc: GUN.acc.length - 1, rate: GUN.rate.length - 1, burst: GUN.burstPrices.length, power: GUN.powerPrices.length };
-export const newGunShop = () => ({ owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0, power: 0 });
+export const GUN_KEYS = ['owned', 'mag', 'scope', 'acc', 'rate', 'power'];
+export const GUN_MAX = { owned: 1, mag: GUN.mag.length - 1, scope: GUN.scope.length - 1, acc: GUN.acc.length - 1, rate: GUN.rate.length - 1, power: GUN.powerPrices.length };
+export const newGunShop = () => ({ owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, power: 0 });
 /** Clamp what a save says (older saves have none: nothing owned; the mods only count on top of the gun). */
 export function sanitizeGunShop(d) {
   const g = newGunShop();
   if (!d || typeof d !== 'object' || !(d.owned >= 1)) return g;
   g.owned = 1;
   for (const k of GUN_KEYS) if (k !== 'owned' && Number.isInteger(d[k])) g[k] = Math.max(0, Math.min(GUN_MAX[k], d[k]));
-  return g;
+  return g; // (a `burst` field from an older save is dropped here; `burstRefund` pays it back)
+}
+/** Coins to give back for the removed Burst mod (designer 2026-12-17) from a raw saved `shop.gun`: 0 / 800 / 3300 by its old `burst` step. Only an old save has the field, and the next save does not, so it is paid once. */
+export function burstRefund(d) {
+  const b = d && typeof d === 'object' && Number.isInteger(d.burst) ? Math.max(0, Math.min(GUN.burstRefund.length - 1, d.burst)) : 0;
+  return GUN.burstRefund[b];
 }
 
-/** The numbers of the gun you own: magazine, zoom, spread (degrees), seconds between shots, splash, balls a shot, damage per ball and ball speed (m/s). */
+/** The numbers of the gun you own: magazine, zoom, spread (degrees), seconds between shots, damage per ball and ball speed (m/s). */
 export function gunStats(shopGun) {
   const g = sanitizeGunShop(shopGun);
   return {
     owned: g.owned === 1, magMax: GUN.mag[g.mag], zoom: GUN.scope[g.scope], hasScope: g.scope > 0, spread: GUN.acc[g.acc], interval: GUN.rate[g.rate],
-    splash: g.burst >= 1, balls: GUN.balls[g.burst], dmg: GUN.powerDmg[g.power], speed: GUN.powerSpeed[g.power], levels: g,
+    dmg: GUN.powerDmg[g.power], speed: GUN.powerSpeed[g.power], levels: g,
   };
 }
 
@@ -80,27 +85,26 @@ export function fireBlock(gun, st, ctx = {}) {
   if (gun.cd > 1e-9) return 'rate';
   return null;
 }
-/** The directions of one shot (unit vectors written into `out[0..n-1]`, which must hold `n` Vector3s): `view` turned by a random spot inside the spread cone, the
- *  fan's balls turned sideways by the fan angle. `up` is the local up (to turn about). */
+/** The directions of one shot (unit vectors written into `out[0..n-1]`, which must hold `n` Vector3s): `view` turned by a random spot inside the spread cone.
+ *  `up` is the local up (to turn about). */
 export function shotDirs(out, n, view, up, st, rng = Math.random) {
   _r.crossVectors(view, up).normalize(); _u.crossVectors(_r, view).normalize();
-  const cone = st.spread * Math.PI / 180, fan = GUN.fan * Math.PI / 180;
+  const cone = st.spread * Math.PI / 180;
   for (let i = 0; i < n; i++) {
-    const yaw = n > 1 ? (i - (n - 1) / 2) * fan : 0;
     const a = rng() * Math.PI * 2, m = Math.sqrt(rng()) * cone;
     // tan of the angle off the view: a flat disc round the view (small angles), then renormalised
-    _d.copy(view).addScaledVector(_r, Math.tan(yaw) + Math.cos(a) * Math.tan(m)).addScaledVector(_u, Math.sin(a) * Math.tan(m));
+    _d.copy(view).addScaledVector(_r, Math.cos(a) * Math.tan(m)).addScaledVector(_u, Math.sin(a) * Math.tan(m));
     out[i].copy(_d).normalize();
   }
   return out;
 }
-const _dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-/** Pull the trigger: spends one ammo (a burst's three balls come from that one sand too; designer 2026-12-17), starts the wait and launches the balls from `muzzle` along `view` (with `up` the local up).
+const _dirs = [new THREE.Vector3()];
+/** Pull the trigger: spends one ammo, starts the wait and launches the ball from `muzzle` along `view` (with `up` the local up).
  *  Returns { ok, reason, shots }. Does nothing but report when fireBlock says no. */
 export function fire(gun, st, ctx, muzzle, view, up, rng = Math.random) {
   const why = fireBlock(gun, st, ctx);
   if (why) return { ok: false, reason: why, shots: 0 };
-  const n = st.balls;
+  const n = 1; // one ball a shot (the Burst mod is gone)
   gun.ammo -= 1; gun.cd = st.interval; gun.kick = 1;
   shotDirs(_dirs, n, view, up, st, rng);
   for (let i = 0; i < n; i++) {
@@ -112,7 +116,6 @@ export function fire(gun, st, ctx, muzzle, view, up, rng = Math.random) {
 
 // ---- balls in flight ----
 const _p0 = new THREE.Vector3(), _c = new THREE.Vector3(), _seg = new THREE.Vector3(), _g = new THREE.Vector3(), _w = new THREE.Vector3();
-const _sa = new THREE.Vector3(), _sb = new THREE.Vector3();
 const STEP = 0.4; // m: the longest piece of a flight tested at once (a crab is about a metre wide)
 /** The world point a crab's hit sphere is centred on, and its radius. */
 export function crabSphere(hf, crab, out) {
@@ -131,19 +134,11 @@ function addPuff(gun, pos, water) {
   const p = gun.puffs[gun.puffN % gun.puffs.length]; gun.puffN++;
   p.pos.copy(pos); p.water = water; gun.out.puffs++;
 }
-/** A ball hit this crab: damage, push (away from `from`, a unit direction: the player's spot) and the splash on other crabs round it. Returns kills. */
-function strike(cs, hf, crab, from, st, out) {
+/** A ball hit this crab: damage, push (away from `from`, a unit direction: the player's spot) Returns kills. */
+function strike(cs, crab, from, st, out) {
   let kills = 0;
   out.hits++;
   if (hitCrab(cs, crab, st.dmg, GUN.push, from)) kills++;
-  if (st.splash) {
-    crabSphere(hf, crab, _sa);
-    for (const o of cs.list) {
-      if (o === crab || o.state === 'dead') continue;
-      crabSphere(hf, o, _sb);
-      if (_sb.distanceTo(_sa) <= GUN.splashRadius && hitCrab(cs, o, Math.max(1, Math.floor(st.dmg * GUN.splashFactor)), 0, from)) kills++;
-    }
-  }
   out.kills += kills;
   return kills;
 }
@@ -165,7 +160,7 @@ export function tickBalls(gun, st, hf, cs, from, dt) {
         for (const c of cs.list) {
           if (c.state === 'dead') continue;
           const r = crabSphere(hf, c, _c);
-          if (segHits(_p0, b.pos, _c, r)) { strike(cs, hf, c, from, st, out); b.alive = false; break; }
+          if (segHits(_p0, b.pos, _c, r)) { strike(cs, c, from, st, out); b.alive = false; break; }
         }
         if (!b.alive) break;
       }

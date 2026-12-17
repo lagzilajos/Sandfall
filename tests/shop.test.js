@@ -9,7 +9,7 @@ import { spawnState } from '../src/player/controller.js';
 const item = (id) => SHOP_ITEMS.find((i) => i.id === id);
 const F0 = { size: 0, speed: 0, money: 0, reserve: 0 };
 const C0 = { size: 0, recipe: 0, can: 0, stir: 0 };
-const G0 = { owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0, power: 0 };
+const G0 = { owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, power: 0 };
 const fullBench = () => { const up = newUpgrades(); up.levels.tool = 4; return up; };
 
 test('prices: shovel 40, sand sack 90, bucket 180, big sack 400, hand pump 50', () => {
@@ -157,10 +157,10 @@ test('the Hangar key: 2500 coins + 500 banked sand, poor until both, bought once
 
 test('the sand gun row lives in the gun shop, not at the shop counter (same prices; old saves keep what they bought)', () => {
   expect(SHOP_ITEMS.some((i) => i.group === 'gun')).toBe(false);
-  expect(GUN_SHOP_ITEMS.length).toBe(1 + 3 + 2 + 2 + 3 + 2 + 3);
+  expect(GUN_SHOP_ITEMS.length).toBe(1 + 3 + 2 + 3 + 3 + 3);
   expect(GUN_SHOP_ITEMS.every((i) => i.group === 'gun')).toBe(true);
-  expect(GUN_SHOP_ITEMS.map((i) => [i.id, i.price])).toEqual([['gun', 200], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500], ['power1', 400], ['power2', 1200], ['power3', 3000]]);
+  expect(GUN_SHOP_ITEMS.map((i) => [i.id, i.price])).toEqual([['gun', 200], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['acc3', 2000], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['power1', 400], ['power2', 1200], ['power3', 3000]]);
   expect(shopItem('mag2')).toBe(GUN_SHOP_ITEMS.find((i) => i.id === 'mag2')); // buyItem still finds it
-  const up = { shop: { gun: { owned: 1, mag: 2, scope: 0, acc: 0, rate: 0, burst: 0, power: 0 } } }; // an old save
+  const up = { shop: { gun: { owned: 1, mag: 2, scope: 0, acc: 0, rate: 0, power: 0 } } }; // an old save
   expect(itemState(up, 0, shopItem('gun'))).toBe('owned'); expect(itemState(up, 0, shopItem('mag2'))).toBe('owned'); expect(itemState(up, 9999, shopItem('mag3'))).toBe('ready');
 });

@@ -17,7 +17,7 @@ import { machineToSave, machineFromSave } from './machine.js';
 import { planetToSave, planetFromSave } from './planet.js';
 import { stationsToSave, stationsFromSave } from './stations.js';
 import { clockToSave, clockFromSave } from './daynight.js';
-import { gunToSave, gunFromSave, gunStats } from './gun.js';
+import { gunToSave, gunFromSave, gunStats, burstRefund } from './gun.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
@@ -110,7 +110,7 @@ export function deserialize(str, heightfield) {
     // the mug only holds fresh water now: a mug that held seawater in an older save loads empty
     surv: { water: w.water, mugSips: w.mugSalt === true ? 0 : w.mugSips, health, passedOut: false, faintCause: null },
     upgrades: up,
-    money: fin(d.money) && d.money > 0 ? Math.floor(d.money) : 0,
+    money: (fin(d.money) && d.money > 0 ? Math.floor(d.money) : 0) + burstRefund(d.upgrades?.shop?.gun), // (+ the old Burst mod's price back, once: the next save has no `burst`)
     evap: ev.evap, evapAt: ev.at, // evapAt: when it was saved, to boil for the time you were away
     pump: pumpL, // older saves: { tank } becomes the sack's contents, not placed; none: empty
     pail: pailFromSave(d.pail), // older saves: empty pail
