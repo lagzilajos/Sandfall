@@ -1,11 +1,12 @@
 import { test, expect } from 'vitest';
 import { cauldronStats } from '../src/game/cauldron.js';
+import { gunStats } from '../src/game/gun.js';
 import { BRANCHES, STATIONS, SHOP_TOOLS, newUpgrades, stationLevels, levelStation, maxLevel, statsFor, nextCost, buy, deposit, sanitizeUpgrades, levelCurrency, hasSack, poolKey, barrowLocked, branchLocked, machineStats, pileMax } from '../src/game/upgrades.js';
 import { PILE_MAX, PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER } from '../src/config.js';
 
 test('starting stats are the slow-start config values', () => {
   expect(statsFor(newUpgrades())).toEqual({ pileRate: PILE_RATE, carryMax: CARRY_MAX, carryLook: 'one', mugLook: 'mug', bootsLook: 'bare', glove: false, tool: null, handAmount: THROW_AMOUNT, handRadius: THROW_RADIUS,
-    toolAmount: 0, toolRadius: 0, toolCarry: 0, wadeDist: WADE_DIST, speedMult: 1, swimMult: 1, mugSips: MUG_SIPS, wall: null, wallRadius: 0, wallWater: 0, wallMaxDepth: 0, thirstMult: 1, suitLook: 'shirt', hutKey: false, pump: false, pumpStep: 0, cauldronOn: false, netLevel: 0, radarRange: 0, bagMax: 1, furnace: { size: 0, reserve: 0, speed: 0, money: 0 }, cauldronLevels: { size: 0, recipe: 0, can: 0, stir: 0 }, cauldron: cauldronStats(), machine: machineStats(newUpgrades()), pileMax: PILE_MAX });
+    toolAmount: 0, toolRadius: 0, toolCarry: 0, wadeDist: WADE_DIST, speedMult: 1, swimMult: 1, mugSips: MUG_SIPS, wall: null, wallRadius: 0, wallWater: 0, wallMaxDepth: 0, thirstMult: 1, suitLook: 'shirt', hutKey: false, pump: false, pumpStep: 0, cauldronOn: false, netLevel: 0, radarRange: 0, bagMax: 1, furnace: { size: 0, reserve: 0, speed: 0, money: 0 }, cauldronLevels: { size: 0, recipe: 0, can: 0, stir: 0 }, cauldron: cauldronStats(), gun: gunStats(), machine: machineStats(newUpgrades()), pileMax: PILE_MAX });
 });
 test('every branch gets better each level and costs go up', () => {
   for (const b of BRANCHES) {

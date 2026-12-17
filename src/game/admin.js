@@ -45,10 +45,10 @@ export function adminLayerLine(layers) {
 /** "3 +1000 coins · 4 +1000 sand · 5 dusk / morning" */
 export const adminGiftLine = () => ADMIN_GIFTS.map((g, i) => `${ADMIN_LAYERS.length + i + 1} ${g.name}`).join(' \u00b7 ');
 /** Where a number key goes (slot 0..8 = keys 1..9, -1 = none): in admin mode it toggles a layer (or, for the keys after the layers, gives a
- *  gift) and never reaches the hotbar; otherwise only keys 1..6 reach it. Returns { slot, toggled, gift } (the hotbar slot to use or -1, the
+ *  gift) and never reaches the hotbar; otherwise only keys 1..7 reach it. Returns { slot, toggled, gift } (the hotbar slot to use or -1, the
  *  layer id that was switched or null, the ADMIN_GIFTS entry to hand out or null). */
 export function routeNumberKey(adminOn, layers, slot) {
   if (slot < 0) return { slot: -1, toggled: null, gift: null };
   if (adminOn) return { slot: -1, toggled: toggleAdminLayer(layers, slot), gift: ADMIN_GIFTS[slot - ADMIN_LAYERS.length] || null };
-  return { slot: slot <= 5 ? slot : -1, toggled: null, gift: null };
+  return { slot: slot <= 6 ? slot : -1, toggled: null, gift: null };
 }

@@ -5,7 +5,7 @@
 //   each step bought in order on its own ladder and paid in coins AND sand (the workbench's bank, `up.bank`).
 //   the treasure net has 3 steps (Small net, Fishing net, Big net: how many finds the bag holds, TREASURE.net), each needing the one before.
 // What you own is kept in `up.shop` ({ tool: 0..4, pump: 0..5, net: 0..3, furnace: { size, speed, money, reserve } }, see upgrades.js); money is `wallet.money`.
-import { SHOP_PRICES, HANGAR_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL } from '../config.js';
+import { SHOP_PRICES, HANGAR_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL, GUN } from '../config.js';
 import { cauldronStats } from './cauldron.js';
 import { SHOP_TOOLS, BRANCHES } from './upgrades.js';
 import { sellOne, sellAll, bagCounts, bagValue } from './treasure.js';
@@ -23,6 +23,18 @@ PUMPS.forEach((p, i) => SHOP_ITEMS.push({ id: p.id, group: 'pump', step: i + 1, 
 TREASURE.net.forEach((n, i) => SHOP_ITEMS.push({ id: 'net' + (i + 1), group: 'net', step: i + 1, name: n.name, price: n.price, icon: 'net', stat: `carry ${n.capacity} finds` }));
 // the Hangar key (group 'key', one step, coins AND banked sand): `up.shop.hangarKey` = 1 once bought; main.js then puts the key in your pocket
 SHOP_ITEMS.push({ id: 'hangarKey', group: 'key', step: 1, name: 'Hangar key', price: HANGAR_KEY_PRICE.coins, sand: HANGAR_KEY_PRICE.sand, icon: 'hangarKey', stat: 'opens the hangar' });
+// the sand gun (group 'gun'; `ladder` is owned | mag | scope | acc | rate | burst): ids gun, mag1..3, scope1..2, acc1..2, rate1..3, burst1..2. The gun costs coins and needs nothing; every mod needs the gun and the step before it.
+const GUN_LADDERS = [
+  { ladder: 'mag', id: 'mag', name: 'Magazine', prices: GUN.magPrices, stat: (i) => `${GUN.mag[i]} balls` },
+  { ladder: 'scope', id: 'scope', name: 'Scope', prices: GUN.scopePrices, stat: (i) => `${GUN.scope[i]}x zoom` },
+  { ladder: 'acc', id: 'acc', name: 'Accuracy', prices: GUN.accPrices, stat: (i) => `spread ${GUN.acc[i]}\u00b0` },
+  { ladder: 'rate', id: 'rate', name: 'Fire rate', prices: GUN.ratePrices, stat: (i) => `a shot every ${GUN.rate[i]} s` },
+  { ladder: 'burst', id: 'burst', name: 'Burst', prices: GUN.burstPrices, stat: (i) => (i === 1 ? 'splash 2 m: hurts crabs round the hit' : `splash + ${GUN.balls[2]} balls a shot`) },
+];
+SHOP_ITEMS.push({ id: 'gun', group: 'gun', ladder: 'owned', step: 1, name: 'Sand gun', price: GUN.price, icon: 'gun', stat: 'shoots sand balls at crabs' });
+for (const l of GUN_LADDERS) l.prices.forEach((price, i) => SHOP_ITEMS.push({ id: l.id + (i + 1), group: 'gun', ladder: l.ladder, step: i + 1, name: l.name, price, icon: 'gun_' + l.ladder, stat: l.stat(i + 1) }));
+/** What a gun ladder gives at a level (0 = the gun as bought), as the text on a card. */
+export const gunText = (ladder, level) => GUN_LADDERS.find((l) => l.ladder === ladder).stat(level);
 // the furnace: ids size1..size5, speed1..speed5, money1..money5 (group 'furnace', `ladder` says which)
 const LADDER_NAME = { size: 'Pot size', speed: 'Fire speed', money: 'Coin rate', reserve: 'Water tank' };
 const LADDER_STAT = { reserve: (v) => (v ? `holds ${v}` : 'none'), size: (v) => `tank ${v}`, speed: (v) => `${v} ${v === 1 ? 'sip' : 'sips'} / s`, money: (v) => `${v} ${v === 1 ? 'coin' : 'coins'} a sip` };
@@ -58,7 +70,7 @@ export const shopItem = (id) => SHOP_ITEMS.find((i) => i.id === id) || null;
 
 /** How many steps of an item's ladder you own. */
 export function ownedSteps(up, item) {
-  if (item.group === 'furnace' || item.group === 'cauldron') return up.shop?.[item.group]?.[item.ladder] || 0;
+  if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'gun') return up.shop?.[item.group]?.[item.ladder] || 0;
   if (item.group === 'key') return up.shop?.hangarKey || 0;
   return up.shop?.[item.group] || 0;
 }
@@ -71,6 +83,7 @@ export const cauldronStands = (up) => (up.shop?.pump || 0) >= 3;
 export function unlocked(up, item) {
   if (item.group === 'key') return true; // always on the shelf
   if (item.group === 'tool') return item.step === 1 ? up.levels.tool >= LAST_BENCH_TOOL : (up.shop?.tool || 0) >= item.step - 1;
+  if (item.group === 'gun') return item.ladder === 'owned' || (!!up.shop?.gun?.owned && ownedSteps(up, item) >= item.step - 1); // the mods need the gun and each the step before it
   if (item.group === 'cauldron' && !cauldronStands(up)) return false; // the cauldron's upgrades exist only once it stands (the motor pump)
   if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'net') return ownedSteps(up, item) >= item.step - 1; // each step needs the one before on its own ladder
   return item.step === 1 ? up.levels.wall >= 1 : ownedSteps(up, item) >= item.step - 1 && up.levels.wall >= 1; // the first pump needs the sandbag wall, each next one the pump before it
@@ -98,7 +111,7 @@ export function buyItem(up, wallet, id) {
   if (st !== 'ready') return { ok: false, reason: st };
   wallet.money -= item.price;
   if (item.sand) up.bank = Math.max(0, up.bank - item.sand);
-  if (item.group === 'furnace' || item.group === 'cauldron') { if (!up.shop[item.group]) up.shop[item.group] = {}; up.shop[item.group][item.ladder] = item.step; } else if (item.group === 'key') up.shop.hangarKey = 1; else up.shop[item.group] = item.step;
+  if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'gun') { if (!up.shop[item.group]) up.shop[item.group] = {}; up.shop[item.group][item.ladder] = item.step; } else if (item.group === 'key') up.shop.hangarKey = 1; else up.shop[item.group] = item.step;
   return { ok: true };
 }
 

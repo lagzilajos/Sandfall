@@ -13,7 +13,11 @@ const ICONS = {
   pump: `<svg viewBox="0 0 32 32"><path d="M11 14v-3.5a5 5 0 0 1 10 0V14" fill="none" stroke="#e9e2d2" stroke-width="2"/><rect x="8.5" y="14" width="15" height="11" rx="2" fill="#e9e2d2"/><circle cx="16" cy="19" r="1.6" fill="#4a5a60"/></svg>`, // padlock until you own the hand pump
   tool: `<svg viewBox="0 0 32 32"><path d="M11 14v-3.5a5 5 0 0 1 10 0V14" fill="none" stroke="#e9e2d2" stroke-width="2"/><rect x="8.5" y="14" width="15" height="11" rx="2" fill="#e9e2d2"/><circle cx="16" cy="19" r="1.6" fill="#4a5a60"/></svg>`,
   can: `<svg viewBox="0 0 32 32"><path d="M11 14v-3.5a5 5 0 0 1 10 0V14" fill="none" stroke="#e9e2d2" stroke-width="2"/><rect x="8.5" y="14" width="15" height="11" rx="2" fill="#e9e2d2"/><circle cx="16" cy="19" r="1.6" fill="#4a5a60"/></svg>`,
+  gun: `<svg viewBox="0 0 32 32"><path d="M11 14v-3.5a5 5 0 0 1 10 0V14" fill="none" stroke="#e9e2d2" stroke-width="2"/><rect x="8.5" y="14" width="15" height="11" rx="2" fill="#e9e2d2"/><circle cx="16" cy="19" r="1.6" fill="#4a5a60"/></svg>`,
 };
+
+// slot 7, once you own the sand gun: a chunky sand-coloured blaster seen from the side, a glass hopper of sand on top, a fat barrel, a pump under it and a grip
+export const GUN_ICON = `<svg viewBox="0 0 32 32"><rect x="11" y="6" width="8" height="9" rx="2" fill="#e3f5fc" fill-opacity=".75" stroke="#4d8aa3" stroke-width="1.100"/><path d="M12 10.500h6v3.500a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z" fill="#e9cf8f"/><rect x="10" y="4.500" width="10" height="2.600" rx="1" fill="#8a6a35" stroke="#5a431f" stroke-width="1"/><rect x="3" y="14" width="26" height="8" rx="2.500" fill="#d9bb78" stroke="#8a6a35" stroke-width="1.300"/><rect x="25" y="12.500" width="5" height="11" rx="1.600" fill="#b8924a" stroke="#6b4f22" stroke-width="1.100"/><rect x="11" y="21" width="9" height="4" rx="1.500" fill="#a77c3a" stroke="#6b4f22" stroke-width="1.100"/><path d="M5 22l-1 7h6l1.500-7z" fill="#b8924a" stroke="#6b4f22" stroke-width="1.200" stroke-linejoin="round"/></svg>`;
 
 // bare hand (before the work glove) and the bigger things to drink from
 const HAND_BARE = `<svg viewBox="0 0 32 32"><path d="M9 29v-5c-2-2-4-5-4-8 0-1.6 2-1.8 3-.4l2 3V7.5a1.7 1.7 0 0 1 3.4 0V14V5.2a1.7 1.7 0 0 1 3.4 0V14V6a1.7 1.7 0 0 1 3.4 0v8.5V9a1.6 1.6 0 0 1 3.2 0v9c0 4-1.5 6-3 7.5V29z" fill="#e8b98f" stroke="#7a4f30" stroke-width="1.4" stroke-linejoin="round"/><path d="M8.6 26.5h12.2v2.8H8.6z" fill="#4a87b5"/></svg>`;
@@ -96,6 +100,8 @@ export function createHotbar() {
     #hotbar .slot.sel { border-color: #ffe08a; transform: translateY(-4px); background: rgba(30,45,50,.72); }
     #hotbar .slot.locked { opacity: .5; }
     #hotbar .slot.placed .icon { opacity: .35; filter: grayscale(.6); }
+    #hotbar .gcount { position: absolute; right: 5px; bottom: 3px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; display: none; }
+    #hotbar .gcount.empty { color: #ff9a8a; }
     #hotbar .key { position: absolute; left: 5px; top: 2px; font-size: 11px; color: rgba(255,255,255,.75); }
     #hotbar .count { position: absolute; right: 6px; bottom: 3px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; }
     /* one dot per sip, never touching the slot border: at most 4 to a row (6 and 8 sips wrap into two rows of 3 and 4) and centred */
@@ -117,12 +123,12 @@ export function createHotbar() {
     #hotbar .slot.hasfuel .fuelbar { display: block; }
     #hotbar.shake .slot.sel { animation: hb-shake .3s; }
     @keyframes hb-shake { 25% { transform: translate(-3px,-4px); } 75% { transform: translate(3px,-4px); } }
-  </style>` + SLOTS.map((s) => `<div class="slot ${s.id === 'tool' || s.id === 'wall' || s.id === 'pump' || s.id === 'can' ? 'locked' : ''}" data-id="${s.id}"><span class="key">${s.key}</span><span class="icon">${ICONS[s.id]}</span>${
-    s.id === 'hands' ? `<span class="count"></span><span class="sips salt handsips" style="display:none">${'<b></b>'.repeat(HAND_SEA)}</span>` : s.id === 'tool' ? '<span class="count"></span>' : s.id === 'pump' ? `<span class="sips salt pailsips" style="display:none">${'<b></b>'.repeat(SCOOP_SIPS)}</span><span class="pumpbar"><i></i></span><span class="fuelbar"><i></i></span>` : s.id === 'can' ? '<span class="fuelbar"><i></i></span><span class="canfuel"></span>' : s.id === 'mug' ? `<span class="sips mugsips">${'<b></b>'.repeat(MUG_SIPS)}</span>` : ''}</div>`).join('');
+  </style>` + SLOTS.map((s) => `<div class="slot ${s.id === 'tool' || s.id === 'wall' || s.id === 'pump' || s.id === 'can' || s.id === 'gun' ? 'locked' : ''}" data-id="${s.id}"><span class="key">${s.key}</span><span class="icon">${ICONS[s.id]}</span>${
+    s.id === 'gun' ? '<span class="gcount"></span>' : s.id === 'hands' ? `<span class="count"></span><span class="sips salt handsips" style="display:none">${'<b></b>'.repeat(HAND_SEA)}</span>` : s.id === 'tool' ? '<span class="count"></span>' : s.id === 'pump' ? `<span class="sips salt pailsips" style="display:none">${'<b></b>'.repeat(SCOOP_SIPS)}</span><span class="pumpbar"><i></i></span><span class="fuelbar"><i></i></span>` : s.id === 'can' ? '<span class="fuelbar"><i></i></span><span class="canfuel"></span>' : s.id === 'mug' ? `<span class="sips mugsips">${'<b></b>'.repeat(MUG_SIPS)}</span>` : ''}</div>`).join('');
   document.body.append(el);
   const slots = [...el.querySelectorAll('.slot')];
   const counts = [...el.querySelectorAll('.count')], sipBox = el.querySelector('.mugsips'), pailBox = el.querySelector('.pailsips'), handBox = el.querySelector('.handsips');
-  const toolSlot = el.querySelector('[data-id="tool"]'), wallSlot = el.querySelector('[data-id="wall"]'), pumpSlot = el.querySelector('[data-id="pump"]'), canSlot = el.querySelector('[data-id="can"]');
+  const toolSlot = el.querySelector('[data-id="tool"]'), wallSlot = el.querySelector('[data-id="wall"]'), pumpSlot = el.querySelector('[data-id="pump"]'), canSlot = el.querySelector('[data-id="can"]'), gunSlot = el.querySelector('[data-id="gun"]'), gunBadge = gunSlot.querySelector('.gcount');
   const handSlot = el.querySelector('[data-id="hands"] .icon'), mugSlot = el.querySelector('[data-id="mug"] .icon'), mugSlotEl = el.querySelector('[data-id="mug"]');
   // carry counter, left of the slots: what you carry sand in, and how full it is
   const carryBox = document.createElement('div');
@@ -132,7 +138,7 @@ export function createHotbar() {
   const treasBox = document.createElement('div');
   treasBox.className = 'treas'; treasBox.innerHTML = `<span class="icon">${TREASURE_ICONS.chest}</span><span class="n"></span>`;
   el.append(treasBox);
-  let canShown = null, toolShown = null, wallShown = null, pumpShown = null, gloveShown = null, mugShown = null, carryShown = null;
+  let gunShown = null, canShown = null, toolShown = null, wallShown = null, pumpShown = null, gloveShown = null, mugShown = null, carryShown = null;
   let sips = [...sipBox.querySelectorAll('b')];
   const pailDots = [...pailBox.querySelectorAll('b')], handDots = [...handBox.querySelectorAll('b')];
   /** Rows of dots: one row up to 5 sips, two rows beyond (never wider than 4 dots, so there is a clear margin to the slot border). */
@@ -146,7 +152,7 @@ export function createHotbar() {
   sipBox.style.setProperty('--cols', String(cols(MUG_SIPS)));
   let shakeTimer = 0;
   return {
-    update({ slot, carried, mugSips, wall = null, wallPlaced = false, pump = false, pumpKind = 'hand', pumpPlaced = false, sackSips = 0, sackMax = PUMP_TANK, fuel = -1, fuelMax = 10, can = 0, canMax = 10, motor = false, pailSips = 0, handSips = 0, sack = 0, sackOwned = false, toolLoad = 0, mugMax = MUG_SIPS, tool = null, toolOut = false, glove = true, mug = 'mug', carry = 'one', carryMax = 2, bag = 0, bagMax = 1 }) {
+    update({ slot, carried, mugSips, wall = null, wallPlaced = false, pump = false, pumpKind = 'hand', pumpPlaced = false, sackSips = 0, sackMax = PUMP_TANK, fuel = -1, fuelMax = 10, can = 0, canMax = 10, motor = false, pailSips = 0, handSips = 0, sack = 0, sackOwned = false, toolLoad = 0, mugMax = MUG_SIPS, tool = null, toolOut = false, glove = true, mug = 'mug', carry = 'one', carryMax = 2, bag = 0, bagMax = 1, gun = false, gunAmmo = 0, gunMag = 6 }) {
       treasBox.querySelector('.n').textContent = `${bag} / ${bagMax}`; treasBox.classList.toggle('full', bag >= bagMax);
       if (glove !== gloveShown) { gloveShown = glove; handSlot.innerHTML = glove ? ICONS.hands : HAND_BARE; }
       if (mug !== mugShown) { mugShown = mug; mugSlot.innerHTML = MUG_ICONS[mug] || ICONS.mug; }
@@ -196,6 +202,9 @@ export function createHotbar() {
         canSlot.querySelector('.fuelbar i').style.width = `${Math.max(0, Math.min(1, can / canMax)) * 100}%`;
         canSlot.querySelector('.canfuel').textContent = String(Math.round(can * 10) / 10);
       }
+      // slot 7: padlock until you own the sand gun, then the gun with its balls left in the magazine as the badge (8/10)
+      if (gun !== gunShown) { gunShown = gun; gunSlot.querySelector('.icon').innerHTML = gun ? GUN_ICON : ICONS.gun; gunSlot.classList.toggle('locked', !gun); gunBadge.style.display = gun ? 'block' : 'none'; }
+      if (gun) { gunBadge.textContent = `${gunAmmo}/${gunMag}`; gunBadge.classList.toggle('empty', gunAmmo < 1); }
       slots.forEach((s, i) => s.classList.toggle('sel', i === slot));
       const c = Math.floor(carried + 1e-6);
       // the sand count shows on whatever is holding the sand (the selected hands or tool slot)

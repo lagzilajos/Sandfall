@@ -233,6 +233,24 @@ to the morning at night.
 - *Dawn:* every crab walks back to the sea and despawns (a leaving crab that is stuck is removed after 70 s).
 - *Sand gun API:* `hitCrab(crabs, crab, dmg, push, from)` takes hp off, flashes the crab white (`crab.flash`), pushes it `push` m away from `from`, and at hp 0 the crab tips over and is
   removed after 0.6 s (returns true when it died); `nearestCrab(crabs, dir, range)` finds a target.
+**The sand gun (built; designer choices 2026-12-16).** Pure logic `game/gun.js` (numbers in `GUN`, `config.js`), balls drawn by `render/gunBalls.js`, the model in `render/hands.js`.
+- *Buy:* the shop counter's **Sand gun** row: the gun (400 coins, needs nothing), then five mods, each a ladder bought in order with coins and each needing the gun:
+  Magazine 6 → 10 → 16 → 24 balls (250 / 700 / 1800) · Scope none → 1.5x → 2.5x (300 / 900) · Accuracy spread 4° → 2° → 0.8° (250 / 800) · Fire rate 0.6 s → 0.4 s → 0.3 s → 0.25 s
+  between shots (300 / 900 / 2000; the brief listed three prices but only three values, so 0.3 s is the step added in between) · Burst none → splash (a hit also hurts crabs within 2 m for half damage) →
+  splash + 3 balls a shot in a 5° fan, each ball one ammo (800 / 2500). Saved as `up.shop.gun = { owned, mag, scope, acc, rate, burst }` (older saves: nothing owned; mods only count with the gun) and the
+  magazine's ammo as the top-level save key `gun: { ammo }` (capped to the magazine you own; the balls in flight are not saved).
+- *Slot 7* (key **7** and the wheel) unlocks with the gun; `held` reads `'gun'`; the badge on its hotbar cell shows `ammo/magazine` (red at 0).
+- *Ammo:* a ball is one sand. **R** reloads: the magazine fills from the sand you carry (the sack, then the tool / hands pool, whole sand only), then from the hourglass pile when you stand within
+  the scoop range of it (7.5 m). A click on an empty magazine shakes the hotbar and the hint reads `R — reload`.
+- *Shooting:* a click fires (holding the button auto-fires at the fire rate; `fireBlock` says `rate` while waiting). The ball leaves the muzzle (about 0.7 m ahead, a little right and below the eye)
+  along the view turned by a random spot inside the spread cone, at 32 m/s, falling with gravity 9.8 m/s² toward the planet's centre and living 3 s. It hits a crab when its path comes within
+  `0.55 x crab scale + 0.08` m of the crab's centre (tested in 0.4 m pieces, so a fast frame never skips a crab; a crab wading deep is still hit as if its centre were 0.25 x scale above the sea):
+  `hitCrab` 1 damage and a 1.5 m push away from you. It stops in the ground or sea with a small puff (sand grains falling on land, a splash on water; `throwFx`) and never changes the terrain.
+  Only on foot, never in the cab or crane seat and not while swimming (a click then just shakes the hotbar); fine by day too. At most 48 balls fly at once (a fixed pool, one InstancedMesh).
+- *Scope:* holding the **right mouse button** with the scope bought lerps the camera's field of view to the zoom (1.5x / 2.5x), slows the look speed by the zoom, lowers the gun and hides the crosshair circle.
+- *Looks:* a chunky sand-coloured blaster in both hands (a pistol grip in the right fist, a vertical fore-grip in the left), a fat barrel with bands and a muzzle ring, a glass hopper on top whose sand level
+  is ammo / magazine, a small scope on mounts once bought; every shot kicks it back and up, a reload rolls the hopper over toward you while the sand level rises. A small crosshair circle shows the spread
+  (its radius is the spread cone seen at the field of view).
 - *Looks:* a wide shell, two claws (the right one bigger), six stepping legs, eye stalks; colours by tier (orange-red, deep red, dark purple with bone spikes, near-black with glowing
   orange eyes); one shared InstancedMesh per part kind (~8 draw calls for all crabs); bubbles are translucent pale-blue spheres with a highlight that pop into droplets.
 

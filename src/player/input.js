@@ -13,6 +13,8 @@ export function createInput(canvas) {
   const keys = new Set();
   let lastMove = { dx: 0, dy: 0 };
   let fireHeld = false; // left mouse button is being held down (drinking keeps going while held)
+  let aimHeld = false; // right mouse button is being held down (the sand gun's scope)
+  let reload = false; // R was pressed (the sand gun's reload)
   let dx = 0, dy = 0, interact = false, deposit = false, throwing = false, admin = false, slot = -1, wheel = 0;
   const lockCbs = [], escCbs = [];
   const api = {
@@ -29,9 +31,9 @@ export function createInput(canvas) {
         sprint: k('ShiftLeft') || k('ShiftRight'),
         jump: k('Space'), cableUp: k('KeyR'), cableDown: k('KeyF'), wheel: -wheel, // (crane seat: R / F hold, the wheel scrolls the grab: positive = up)
         lookDX: dx * SENSITIVITY, lookDY: dy * SENSITIVITY,
-        interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, admin, slot, slotDelta: wheel,
+        interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, aimHeld, reload, admin, slot, slotDelta: wheel,
       };
-      dx = dy = 0; interact = deposit = throwing = admin = false; slot = -1; wheel = 0;
+      dx = dy = 0; interact = deposit = throwing = admin = reload = false; slot = -1; wheel = 0;
       return out;
     },
     onLockChange(cb) { lockCbs.push(cb); },
@@ -59,6 +61,7 @@ export function createInput(canvas) {
     if (e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyE' && !e.repeat) interact = true;
     if (e.code === 'KeyF' && !e.repeat) deposit = true;
+    if (e.code === 'KeyR' && !e.repeat) reload = true;
     if (!e.repeat && /^Digit[1-9]$/.test(e.code)) slot = Number(e.code[5]) - 1;
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -70,12 +73,13 @@ export function createInput(canvas) {
     dx += f.dx; dy += f.dy;
   });
   addEventListener('wheel', (e) => { if (api.locked || api.keysWithoutLock) wheel += Math.sign(e.deltaY); }, { passive: true });
-  addEventListener('mousedown', (e) => { if (api.locked && e.button === 0) { throwing = true; fireHeld = true; } });
-  addEventListener('mouseup', (e) => { if (e.button === 0) fireHeld = false; });
-  addEventListener('blur', () => { fireHeld = false; });
+  addEventListener('mousedown', (e) => { if (api.locked && e.button === 0) { throwing = true; fireHeld = true; } if (api.locked && e.button === 2) aimHeld = true; });
+  addEventListener('mouseup', (e) => { if (e.button === 0) fireHeld = false; if (e.button === 2) aimHeld = false; });
+  addEventListener('contextmenu', (e) => { if (api.locked) e.preventDefault(); });
+  addEventListener('blur', () => { fireHeld = false; aimHeld = false; });
   document.addEventListener('pointerlockchange', () => {
     api.locked = document.pointerLockElement === canvas;
-    if (!api.locked) { keys.clear(); fireHeld = false; }
+    if (!api.locked) { keys.clear(); fireHeld = false; aimHeld = false; }
     lockCbs.forEach((cb) => cb(api.locked));
   });
   return api;

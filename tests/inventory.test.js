@@ -3,9 +3,9 @@ import { newInventory, SLOTS, selectSlot, cycleSlot, held, actionBlock, unlocked
 
 const sandOf = (n) => ({ pile: 0, carried: n });
 
-test('starts with empty hands selected; five slots: hands, mug, tool, wall, pump', () => {
+test('starts with empty hands selected; seven slots: hands, mug, tool, wall, pump, can, gun', () => {
   const inv = newInventory();
-  expect(SLOTS.map((s) => s.id)).toEqual(['hands', 'mug', 'tool', 'wall', 'pump', 'can']);
+  expect(SLOTS.map((s) => s.id)).toEqual(['hands', 'mug', 'tool', 'wall', 'pump', 'can', 'gun']);
   expect(held(inv)).toBe('hands');
 });
 test('switching to the mug works with empty hands', () => {

@@ -2,6 +2,7 @@
 // bench (the "bank"); money from the steam loop replaces that later.
 import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE, PILE_MAX, MACHINE, RADAR } from '../config.js';
 import { cauldronStats } from './cauldron.js';
+import { newGunShop, sanitizeGunShop, gunStats } from './gun.js';
 
 /** Each branch: levels[0] is what you start with; costs[i] buys levels[i + 1]. */
 export const BRANCHES = [
@@ -199,7 +200,7 @@ export const maxLevel = (b) => { let m = b.levels.length - 1; while (m > 0 && b.
 export function newUpgrades() {
   // shop: what was bought with money. tool = shop tool steps owned (0..4, see SHOP_TOOLS); pump = the pump you own (0 none, 1 hand pump, 2 foot pump, 3 motor pump, 4 double motor pump, 5 giant pump);
   // net = treasure net steps owned (0..3, TREASURE.net in config.js: how many finds the bag holds); radar = LEGACY: the radar used to be sold in the shop; a save that owns it keeps its step here until the machine key is owned, then it moves to the hangar's `mradar` ladder; furnace = the evaporator ladders you own { size, speed, money, reserve }, the first three 0..5 and the reserve water tank 0..4 (FURNACE in config.js); cauldron = the four fuel cauldron ladders { size, recipe, can: 0..3, stir: 0..1 } (FUEL.upgrades)
-  return { bank: 0, levels: Object.fromEntries(BRANCHES.map((b) => [b.id, 0])), shop: { tool: 0, pump: 0, net: 0, radar: 0, furnace: { size: 0, speed: 0, money: 0, reserve: 0 }, cauldron: { size: 0, recipe: 0, can: 0, stir: 0 } } }; // (shop.hangarKey = 1 appears once the Hangar key is bought: shop group 'key')
+  return { bank: 0, levels: Object.fromEntries(BRANCHES.map((b) => [b.id, 0])), shop: { tool: 0, pump: 0, net: 0, radar: 0, furnace: { size: 0, speed: 0, money: 0, reserve: 0 }, cauldron: { size: 0, recipe: 0, can: 0, stir: 0 }, gun: newGunShop() } }; // (shop.hangarKey = 1 appears once the Hangar key is bought: shop group 'key')
 }
 
 /** The numbers the game uses, from the current levels. */
@@ -221,6 +222,7 @@ export function statsFor(up) {
   s.bagMax = s.netLevel > 0 ? TREASURE.net[s.netLevel - 1].capacity : TREASURE.bagStart; // how many treasure finds you can carry
   s.furnace = { size: up.shop?.furnace?.size || 0, speed: up.shop?.furnace?.speed || 0, money: up.shop?.furnace?.money || 0, reserve: up.shop?.furnace?.reserve || 0 };
   s.cauldronLevels = { size: 0, recipe: 0, can: 0, stir: 0, ...up.shop?.cauldron };
+  s.gun = gunStats(up.shop?.gun); // { owned, magMax, zoom, hasScope, spread, interval, splash, balls }: the sand gun
   s.cauldron = cauldronStats(up.shop?.cauldron); // { batch, recipe, canMax, auto, scale }: what the fuel cauldron does now
   s.machine = machineStats(up);
   s.pileMax = pileMax(up);
@@ -315,6 +317,7 @@ export function sanitizeUpgrades(d) {
       for (const k of ['size', 'speed', 'money']) if (Number.isInteger(d.shop.furnace[k])) up.shop.furnace[k] = Math.max(0, Math.min(FURNACE_MAX, d.shop.furnace[k]));
       if (Number.isInteger(d.shop.furnace.reserve)) up.shop.furnace.reserve = Math.max(0, Math.min(RESERVE_MAX, d.shop.furnace.reserve)); // the reserve water tank: 0..4 (older saves: none)
     }
+    up.shop.gun = sanitizeGunShop(d.shop.gun); // the sand gun and its mods (older saves: none)
     if (d.shop.cauldron && typeof d.shop.cauldron === 'object') { // (older saves: all zero)
       for (const k of Object.keys(up.shop.cauldron)) if (Number.isInteger(d.shop.cauldron[k])) up.shop.cauldron[k] = Math.max(0, Math.min(FUEL.upgrades[k].length, d.shop.cauldron[k]));
     }

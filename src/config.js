@@ -280,3 +280,24 @@ export const CRABS = {
   hurtFlash: 0.2, // s a crab shows white after hitCrab
   deadTime: 0.6, // s the beaten crab takes to tip over and vanish
 };
+
+/** The sand gun (spec §7.9; designer 2026-12-16): bought at the shop counter (slot 7), shoots sand balls at the night crabs. Every mod is a ladder bought in order with coins;
+ *  `mag` / `scope` / `acc` / `rate` / `burst` hold the value at each step (index 0 = the gun as bought), `*Prices` the price of step 1.. . */
+export const GUN = {
+  price: 400,
+  mag: [6, 10, 16, 24], magPrices: [250, 700, 1800], // balls the magazine holds
+  scope: [1, 1.5, 2.5], scopePrices: [300, 900], // zoom (hold the right mouse button); 1 = no scope
+  acc: [4, 2, 0.8], accPrices: [250, 800], // spread in degrees (a ball goes anywhere inside this cone)
+  rate: [0.6, 0.4, 0.3, 0.25], ratePrices: [300, 900, 2000], // seconds between shots (the brief gave three prices but three values: 0.3 is the step added in between)
+  burstPrices: [800, 2500], // step 1: splash; step 2: splash + 3 balls a shot
+  splashRadius: 2, splashFactor: 0.5, // m round the crab that was hit: other crabs there get this share of the damage
+  balls: [1, 1, 3], fan: 5, // balls per shot by burst step; degrees between the balls of a fan
+  speed: 32, gravity: 9.8, life: 3, // m/s, m/s², s
+  damage: 1, push: 1.5, // crab damage per ball; metres the crab is pushed away from you
+  ballRadius: 0.08, // m: the ball's own size in the hit test (added to the crab's)
+  maxBalls: 48, maxPuffs: 12, // pools
+  reach: 0.55, hitHeight: 0.3, minCentre: 0.25, // crab hit sphere: radius = (reach x scale + ballRadius), centre hitHeight x scale above its feet, but never lower than minCentre x scale above the sea surface (a crab wading deep is mostly under water but can still be shot)
+  kick: 0.18, reloadTime: 0.9, // s: recoil and reload animations
+  zoomLerp: 12, // how fast the view zooms in and out
+  sensZoom: true, // look speed shrinks with the zoom
+};

@@ -63,6 +63,9 @@ import { createStationsView } from './render/stations.js';
 import { PLANET } from './config.js';
 import { newCrabs, clearCrabs, tickCrabs, spawnCrab, hitCrab, nearestCrab } from './game/crabs.js';
 import { createCrabsView } from './render/crabs.js';
+import { newGun, clearBalls, capAmmo, reload as gunReload, fire as gunFire, tickBalls, zoomFor, crossRadius, liveBalls } from './game/gun.js';
+import { createGunBalls } from './render/gunBalls.js';
+import { GUN } from './config.js';
 import { newClock, tickClock, nightFactor, isNight, clockText, adminJump } from './game/daynight.js';
 import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
@@ -96,6 +99,8 @@ const hotbar = createHotbar();
 const hands = createHands();
 const legs = createLegs(scene);
 const inv = newInventory();
+const gun = newGun(); // the sand gun's magazine and the balls in flight (spec §7.9); the ammo is saved
+let zoomNow = 1, gunAiming = false, gunHintT = 0; // zoomNow: the scope's current zoom (1 = none); gunHintT: seconds the 'R — reload' hint stays after a click on an empty magazine
 // Refused actions just shake the hotbar (no text hints).
 function refuse() { hotbar.shake(); }
 /** E at a water station spot: build the barrel there (sand from the bank), or fill the mug from a built one. */
@@ -115,6 +120,7 @@ function checkWall(c, rot) {
   if (ringLocked(planet, c)) return { valid: false, reason: 'ring', wall: makeWall(c, rot, { radius: stats.wallRadius, kind: stats.wall }), deepest: NaN }; // (said first: it is the reason that matters out there)
   return checkPlacement(heightfield, c, rot, stats.wallRadius, stats.wallMaxDepth, stats.wall);
 }
+let gunCrossR = null; // the sand gun's crosshair circle for this frame (pixels, or null)
 let faintCharged = false, faintLoss = 0, faintTimer = 0, wallTimer = 0, ghostCheck = null;
 const adminOverlay = createAdminOverlay(scene, heightfield);
 const adminPanel = createAdminPanel();
@@ -152,6 +158,7 @@ function applyStats() {
   stats = statsFor(upgrades);
   heightfield.wadeDist = stats.wadeDist; player.speedMult = stats.speedMult ?? 1; player.swimMult = stats.swimMult ?? 1;
   inv.tool = stats.tool; hands.setTool(stats.tool);
+  inv.gun = stats.gun.owned; capAmmo(gun, stats.gun); // slot 7 opens with the sand gun; a smaller magazine never holds more
   inv.wall = stats.wall; inv.pump = !!stats.pump && !!stats.wall; inv.motor = !!stats.cauldronOn; // slot 6 (the fuel can) opens with the motor pump
   if (furnaceReady) { syncFurnace(); syncPump(); syncCauldronView(); ensureMachine(); syncMachine(); }
   hands.setCanLevel(stats.cauldronLevels?.can || 0);
@@ -161,6 +168,7 @@ function applyStats() {
   if (!inv.wall && inv.slot === 3) { inv.slot = 0; hands.setHeld('hands'); }
   if (!inv.pump && !inv.wall && inv.slot === 4) { inv.slot = 0; hands.setHeld('hands'); }
   if (!inv.motor && inv.slot === 5) { inv.slot = 0; hands.setHeld('hands'); }
+  if (!inv.gun && inv.slot === 6) { inv.slot = 0; hands.setHeld('hands'); }
   settlePools();
 }
 /** Keep the two sand pools legal: with the sack, sand loose in the hands (bought it mid-carry, older save) goes into the sack; each pool is capped. */
@@ -199,6 +207,7 @@ const stations = newStations(); // the water stations built so far (outlines in 
 const stationsView = createStationsView(scene, heightfield);
 const crabs = newCrabs(); // the night crabs (spec §7.9): never saved, a load starts with none
 const crabsView = createCrabsView(scene, heightfield);
+const gunBalls = createGunBalls(scene);
 const crabCtx = { hf: heightfield, clock, playerPos: null, surv: null, stations, inCab: false }; // (filled each frame: no allocation)
 for (const sp of STATION_SPOTS) OBSTACLES.push({ kind: 'circle', dir: sp.dir, radius: 0.6, top: -Infinity }); // solid once built
 const STATION_SOLID = [0, 0.6, 1.0, 1.45]; // by level, metres
@@ -454,7 +463,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations, clock };
+const game = { gun, heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations, clock };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -489,12 +498,13 @@ function applyLoaded(l) {
   shelf.sync(treasure.shelf);
   recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
   Object.assign(clock, l.clock); // (older saves: morning)
+  clearBalls(gun); gun.ammo = l.gun.ammo; // (the ammo is saved, the balls in flight are not)
   clearCrabs(crabs); crabsView.clear(); surv.regenPause = 0; // (crabs are not saved)
   stations.built = l.stations.built; stationsView.reset(); syncStationSolids();
   if (!gameStarted) catchUpStations(stations, l.stationsAt); // (they kept refilling while the page was closed)
   hutView.setUnlocked(hut.unlocked);
   hangarView.setUnlocked(hangar.unlocked);
-  applyStats(); // also sets the evaporator's level from the furnace steps you own, before it boils for the time you were away
+  applyStats(); // (caps the ammo to the magazine you own) also sets the evaporator's level from the furnace steps you own, before it boils for the time you were away
   machineView.setCovered(stats.machine.covered, true); // a loaded game shows the tarp or not at once (no sliding)
   // It kept boiling while the page was closed, but not while you sat in the menu of this same page (the game was frozen).
   if (!gameStarted) wallet.money += catchUp(evap, l.evapAt);
@@ -560,7 +570,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -577,6 +587,30 @@ function syncCamera(dt = 1) {
 }
 syncCamera();
 
+const _gMuz = new THREE.Vector3(), _gRight = new THREE.Vector3(), _gUp = new THREE.Vector3(), _gFrom = new THREE.Vector3(), _gPuff = new THREE.Vector3(), _gView = new THREE.Vector3(), _gLocalUp = new THREE.Vector3();
+const BASE_FOV = 70;
+/** The scope: ease the camera's field of view toward the zoom (hold the right mouse button with the scope on the gun in your hand). */
+function updateZoom(dt, aiming) {
+  const goal = aiming ? zoomFor(stats.gun, true) : 1;
+  zoomNow += (goal - zoomNow) * Math.min(1, dt * GUN.zoomLerp);
+  if (Math.abs(zoomNow - goal) < 0.002) zoomNow = goal;
+  const fov = 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) / zoomNow) * 180 / Math.PI;
+  if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+/** One frame with the sand gun in hand and on foot: R reloads, a click (or the held button) fires at the gun's rate. Returns the crosshair circle's radius in pixels (null: hidden). */
+function gunFrame(inp, swimming) {
+  const st = stats.gun;
+  if (inp.reload) {
+    const r = gunReload(gun, st, sand, player.pos, hasSack(stats) ? ['sack', 'carried'] : ['carried']);
+    if (r.ok) { hands.gunReload(); hud.toast(`Reloaded ${gun.ammo}/${st.magMax}`); save(); } else { hud.toast(r.reason === 'full' ? 'Magazine full' : 'No sand to reload with'); refuse(); }
+  }
+  if (inp.fireHeld && !swimming) {
+    const r = gunFire(gun, st, { inCab, swimming }, _gMuz.copy(camera.position).addScaledVector(_view, 0.7).addScaledVector(_gRight.set(1, 0, 0).applyQuaternion(camera.quaternion), 0.12).addScaledVector(_gUp.set(0, 1, 0).applyQuaternion(camera.quaternion), -0.1), _view, _gLocalUp.copy(player.pos).normalize());
+    if (r.ok) hands.gunShot();
+    else if (r.reason === 'empty' && inp.throw) { refuse(); gunHintT = 2.5; }
+  }
+  return gunAiming ? null : crossRadius(st, BASE_FOV, 1, innerHeight);
+}
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
@@ -636,7 +670,7 @@ function updatePumpView(dt, pumping) {
 }
 /** The hotbar from the current state: slots, counts, icons. Also runs while the shop or workbench is open, so what you buy shows at once. */
 function updateHotbar() {
-  hotbar.update({ slot: inv.slot, bag: treasure.bag.length, bagMax: stats.bagMax, carried: poolAmount(), sack: sand.sack || 0, sackOwned: hasSack(stats), toolLoad: sand.carried, mugSips: surv.mugSips, wall: heightfield.wall ? heightfield.wall.kind : stats.wall, wallPlaced: !!heightfield.wall, pump: inv.pump, pumpKind: pumpSpec(pump).look, pumpPlaced: inv.pumpPlaced, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, fuel: isMotor(pump) ? pump.fuel : -1, fuelMax: fuelMax(pump) || 10, motor: inv.motor, can: cauldron.can, canMax: stats.cauldron.canMax, pailSips: pail.sips, handSips: handSea.sips, mugMax: stats.mugSips, tool: stats.tool, toolOut: held(inv) === 'tool',
+  hotbar.update({ slot: inv.slot, bag: treasure.bag.length, bagMax: stats.bagMax, carried: poolAmount(), sack: sand.sack || 0, sackOwned: hasSack(stats), toolLoad: sand.carried, mugSips: surv.mugSips, wall: heightfield.wall ? heightfield.wall.kind : stats.wall, wallPlaced: !!heightfield.wall, pump: inv.pump, pumpKind: pumpSpec(pump).look, pumpPlaced: inv.pumpPlaced, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, fuel: isMotor(pump) ? pump.fuel : -1, fuelMax: fuelMax(pump) || 10, motor: inv.motor, can: cauldron.can, canMax: stats.cauldron.canMax, pailSips: pail.sips, handSips: handSea.sips, gun: inv.gun, gunAmmo: gun.ammo, gunMag: stats.gun.magMax, mugMax: stats.mugSips, tool: stats.tool, toolOut: held(inv) === 'tool',
     glove: stats.glove, mug: stats.mugLook, carry: stats.carryLook, carryMax: hasSack(stats) ? stats.carryMax : carryLimit(stats, held(inv)) });
 }
 let last = performance.now(), fpsAcc = 0, fpsN = 0;
@@ -709,8 +743,11 @@ function frame(now) {
     faintTimer += dt;
     if (faintTimer > 2) { respawn({ player, sand, surv, heightfield }); surv.mugSips = stats.mugSips; faintTimer = 0; faintCharged = false; hud.setFaint(false); eyeH = EYE_HEIGHT; save(); }
   } else if (inCab) {
+    gunAiming = false; updateZoom(dt, false);
     cabFrame(inp, dt);
   } else {
+    gunAiming = !!inp.aimHeld && held(inv) === 'gun' && stats.gun.hasScope && !player.swimming; updateZoom(dt, gunAiming);
+    if (zoomNow > 1.001) { inp.lookDX /= zoomNow; inp.lookDY /= zoomNow; } // (looking round slows with the zoom)
     player.speedMult = (stats.speedMult ?? 1) * (held(inv) === 'tool' && stats.carrySlow && !player.inWater ? stats.carrySlow : 1); // the wheelbarrow slows you on land while it is out
     stepPlayer(player, inp, dt, heightfield);
     if (hose.out && (player.swimming || !machine.placed || !(hoseLength(stats.machine) > 0))) dropHose(); // (into the sea the hose lets go and goes back on its reel)
@@ -974,10 +1011,13 @@ function frame(now) {
       marker.position.copy(target).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(target)) + 0.08);
       marker.quaternion.setFromUnitVectors(_Y, target);
     }
+    gunHintT = Math.max(0, gunHintT - dt);
+    gunCrossR = held(inv) === 'gun' ? gunFrame(inp, swimming) : null;
     const mugOut = held(inv) === 'mug';
     let hintText = '';
     if (hose.out) hintText = hoseShort > 0 || (!hoseWater && hoseAtEnd) ? 'Hose too short' : hoseNote ? hoseNote : hoseWater ? (hangHoseNow ? 'Hold click — suck water · E — hang up hose' : 'Hold click — suck water') : hangHoseNow ? 'E — hang up hose' : 'Aim at the sea · hold click — suck water';
     else if (hoseE && takeHoseNow) hintText = 'E — take hose';
+    if (!hintText && gunHintT > 0 && held(inv) === 'gun') hintText = 'R \u2014 reload';
     if (hintText) { /* the hose's hint wins */ }
     else if (stationNow) hintText = stationHint(stations, stationNow);
     else if (nearHopper && pailHeld && !pailPourBlock(evap, pail)) hintText = 'F — pour seawater in';
@@ -1008,8 +1048,9 @@ function frame(now) {
       else if (handHeld && !pumpBlock(pump, wall)) hintText = `Hold click — pump · ${hintText}`;
     }
     else if (wallPickupNow) hintText = 'E — pick up the wall';
+    else if (held(inv) === 'gun' && nearGlass && gun.ammo < stats.gun.magMax && sand.pile >= 1) hintText = 'R \u2014 reload from the pile';
     else if (nearGlass && holdsSand(held(inv)) && poolAmount() > 0) hintText = poolAmount() < carryLimit(stats, held(inv)) && sand.pile >= 1 ? 'E — scoop sand · F — put sand back' : 'F — put sand back';
-    else if (nearGlass && poolAmount() < carryLimit(stats, held(inv)) && !mugOut && sand.pile >= 1) hintText = 'E — scoop sand';
+    else if (nearGlass && poolAmount() < carryLimit(stats, held(inv)) && !mugOut && held(inv) !== 'gun' && sand.pile >= 1) hintText = 'E — scoop sand';
     else if (atPond && mugOut && (surv.mugSips < stats.mugSips || surv.water < WATER_MAX - 1)) hintText = 'E — fill your mug';
     else if (wallHeld && !wall && ghostCheck && ghostCheck.reason === 'ring') hintText = 'Ring locked';
     hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used });
@@ -1018,6 +1059,15 @@ function frame(now) {
   crabCtx.playerPos = player.pos; crabCtx.surv = surv; crabCtx.inCab = inCab;
   if (tickCrabs(crabs, crabCtx, dt).hit > 0) hud.crabHit(); // the night crabs walk, wash and shoot bubbles
   crabsView.update(dt, crabs);
+  if (!inCab && !surv.passedOut) hud.setGunCross(gunCrossR); else hud.setGunCross(null);
+  if (liveBalls(gun) > 0 || gun.cd > 0 || gun.kick > 0) { // the sand gun's balls fly, hit crabs and land (a puff each: sand grains on land, a splash on water)
+    const o = tickBalls(gun, stats.gun, heightfield, crabs, _gFrom.copy(player.pos).normalize(), dt);
+    for (let i = 0; i < o.puffs; i++) {
+      const p = gun.puffs[(gun.puffN - 1 - i + gun.puffs.length * 4) % gun.puffs.length];
+      if (p.water) throwFx.splash(_gPuff.copy(p.pos)); else throwFx.fall(_gPuff.copy(p.pos).addScaledVector(_gLocalUp.copy(p.pos).normalize(), 0.5), p.pos);
+    }
+  }
+  gunBalls.update(gun);
   if (!inCab) syncCamera(0); // pick up late changes (stomp dip) without advancing the eye smoothing/bob twice
   updateBenchLabel(benchNear);
   updateEvapLabel(evapNear);
@@ -1038,6 +1088,7 @@ function frame(now) {
   terrain.update(camera);
   legs.update(dt, { player, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, swimming: !!player.swimming || surv.passedOut || inCab });
   updatePumpView(dt, pumping);
+  hands.setGun(stats.gun.magMax > 0 ? gun.ammo / stats.gun.magMax : 0, stats.gun.hasScope, gunAiming);
   hands.setPumpStroke(pumpStroke.on, pumpStroke.lever); hands.setHoseSucking(hoseSucking);
   hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });
   if (machine.placed) { // the machine's picture: its pose is already set in the cab; the bed heap shows the load

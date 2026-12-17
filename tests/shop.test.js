@@ -9,11 +9,12 @@ import { spawnState } from '../src/player/controller.js';
 const item = (id) => SHOP_ITEMS.find((i) => i.id === id);
 const F0 = { size: 0, speed: 0, money: 0, reserve: 0 };
 const C0 = { size: 0, recipe: 0, can: 0, stir: 0 };
+const G0 = { owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0 };
 const fullBench = () => { const up = newUpgrades(); up.levels.tool = 4; return up; };
 
 test('prices: shovel 40, sand sack 90, bucket 180, big sack 400, hand pump 50', () => {
   expect(SHOP_PRICES).toEqual({ shovel: 40, sack: 90, bucket: 180, bigsack: 400, pump: 50 });
-  expect(SHOP_ITEMS.filter((i) => i.group !== 'furnace' && i.group !== 'cauldron' && i.group !== 'net' && i.group !== 'radar' && i.group !== 'key').map((i) => [i.id, i.price])).toEqual([['shovel', 40], ['sack', 90], ['bucket', 180], ['bigsack', 400], ['pump', 50], ['foot', 120], ['motor', 320], ['motor2', 750], ['giant', 1800]]);
+  expect(SHOP_ITEMS.filter((i) => i.group !== 'furnace' && i.group !== 'cauldron' && i.group !== 'net' && i.group !== 'radar' && i.group !== 'key' && i.group !== 'gun').map((i) => [i.id, i.price])).toEqual([['shovel', 40], ['sack', 90], ['bucket', 180], ['bigsack', 400], ['pump', 50], ['foot', 120], ['motor', 320], ['motor2', 750], ['giant', 1800]]);
 });
 
 test('the shovel needs the workbench tool ladder at its last step (toy shovel)', () => {
@@ -64,11 +65,11 @@ test('the hand pump needs the sandbag wall, then costs 50', () => {
 test('unknown item', () => { expect(buyItem(newUpgrades(), { money: 9 }, 'jetpack')).toEqual({ ok: false, reason: 'unknown' }); });
 
 test('sanitize: old saves have no shop; bad shop data is repaired', () => {
-  expect(sanitizeUpgrades({ bank: 3, levels: { tool: 2 } }).shop).toEqual({ tool: 0, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0 });
-  expect(sanitizeUpgrades({ bank: 0, levels: { tool: 4 }, shop: { tool: 2, pump: 1 } }).shop).toEqual({ tool: 2, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0 }); // pump needs the wall
-  expect(sanitizeUpgrades({ bank: 0, levels: { tool: 4, wall: 1 }, shop: { tool: 9, pump: 1 } }).shop).toEqual({ tool: 4, pump: 1, net: 0, radar: 0, furnace: F0, cauldron: C0 });
+  expect(sanitizeUpgrades({ bank: 3, levels: { tool: 2 } }).shop).toEqual({ tool: 0, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0, gun: G0 });
+  expect(sanitizeUpgrades({ bank: 0, levels: { tool: 4 }, shop: { tool: 2, pump: 1 } }).shop).toEqual({ tool: 2, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0, gun: G0 }); // pump needs the wall
+  expect(sanitizeUpgrades({ bank: 0, levels: { tool: 4, wall: 1 }, shop: { tool: 9, pump: 1 } }).shop).toEqual({ tool: 4, pump: 1, net: 0, radar: 0, furnace: F0, cauldron: C0, gun: G0 });
   expect(sanitizeUpgrades({ bank: 0, levels: { tool: 3 }, shop: { tool: 2 } }).shop.tool).toBe(0); // shop tools only on top of the toy shovel
-  expect(sanitizeUpgrades({ bank: 0, levels: { tool: 4 }, shop: { tool: 'x', pump: null } }).shop).toEqual({ tool: 0, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0 });
+  expect(sanitizeUpgrades({ bank: 0, levels: { tool: 4 }, shop: { tool: 'x', pump: null } }).shop).toEqual({ tool: 0, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0, gun: G0 });
   // the refund of the old workbench shovel/sack/bucket still only applies to old (level > 4) saves
   expect(sanitizeUpgrades({ bank: 0, levels: { tool: 6 } }).bank).toBe(45 + 80);
 });
@@ -78,10 +79,10 @@ test('purchases and the pump tank survive save and load', () => {
   const up = fullBench(); up.levels.wall = 1; up.shop = { tool: 2, pump: 1 };
   const str = serialize({ heightfield: hf, player, sand: { pile: 1, carried: 0 }, surv: { water: 50, mugSips: 3 }, upgrades: up, wallet: { money: 12 }, pump: { sack: 7.5, placed: null } });
   const l = deserialize(str, new Heightfield());
-  expect(l.upgrades.shop).toEqual({ tool: 2, pump: 1, net: 0, radar: 0, furnace: F0, cauldron: C0 }); expect(l.pump.sack).toBe(7.5); expect(l.money).toBe(12);
+  expect(l.upgrades.shop).toEqual({ tool: 2, pump: 1, net: 0, radar: 0, furnace: F0, cauldron: C0, gun: G0 }); expect(l.pump.sack).toBe(7.5); expect(l.money).toBe(12);
   const old = JSON.parse(str); delete old.pump; delete old.upgrades.shop;
   const o = deserialize(JSON.stringify(old), new Heightfield());
-  expect(o.pump.sack).toBe(0); expect(o.upgrades.shop).toEqual({ tool: 0, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0 });
+  expect(o.pump.sack).toBe(0); expect(o.upgrades.shop).toEqual({ tool: 0, pump: 0, net: 0, radar: 0, furnace: F0, cauldron: C0, gun: G0 });
 });
 
 test('furnace ladders: in order, coins AND banked sand, stats follow', () => {

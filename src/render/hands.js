@@ -13,6 +13,8 @@ const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs
 const CAN_SCALE = [1, 1.12, 1.25, 1.4]; // the held can grows with the Fuel can upgrade
 const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the wrist for the fuel can: palm down, back of the hand up
 const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's grip: lift it into view
+const GUN_HOLD = new THREE.Vector3(0, 0, 0), GUN_LEFT = new THREE.Vector3(0, 0, 0); // fine-tuning: the gun's grip in the right fist, the left fist on the fore-grip
+const GUN_POSE = { yaw: 0.5, pitch: 0.0, scale: 0.72 }; // how the blaster is turned and sized in the hands (hands.gunPose, to tune from a test script)
 const PUMP_YAW = Math.PI * 0.82, CAN_YAW = -0.22; // how the carried pump / fuel can are turned toward the camera
 const KEYHOLD = { rx: 0.2, ry: 0.5, rz: 0, bow: new THREE.Vector3(0, 0, 0.0), nudge: new THREE.Vector3(0.004, -0.006, 0.01) }; // key pose in the pinch (window.__keyhold to tune)
 const KEY_CENTRE = new THREE.Vector3(0, -0.005, -0.055); // the middle of the key's shaft (the model lies along -z from its bow)
@@ -590,6 +592,40 @@ function buildHoseNozzle() {
   return { group: g, body, pulse(t) { const k = 1 + 0.25 * Math.max(0, Math.sin(t)); ring.scale.set(k, 1, k); } };
 }
 
+/** The sand gun (slot 7): a chunky sand-coloured blaster. Origin = the middle of the pistol grip (where the right fist closes), the barrel points along -z, the hopper of sand on top, a vertical fore-grip under the barrel (the left fist).
+ *  Parts that touch overlap by a visible margin (no shared faces). `setFill(f)` = how much sand shows in the glass hopper (0..1), `setScope(on)` shows the scope on top. `foreGrip` = where the left fist goes (local). */
+function buildGun() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const lam = (c, extra = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...extra });
+  const BODY = lam('#dcc07f'), TRIM = lam('#8a6a35'), DARKM = lam('#37302a'), GRIP = lam('#b8924a'), SANDF = lam('#ecd392', { emissive: '#3a2a10' });
+  const GLASS = lam('#dff2fa', { transparent: true, opacity: 0.32, depthWrite: false }), LENS = lam('#6ab6dd', { emissive: '#12384e' });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); body.add(m); return m; };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (r, l, seg = 10) => new THREE.CylinderGeometry(r, r, l, seg);
+  add(box(0.03, 0.085, 0.032), GRIP, 0, -0.01, 0); // the pistol grip, in the right fist
+  add(box(0.05, 0.062, 0.15), BODY, 0, 0.047, -0.045); // the receiver
+  add(box(0.058, 0.07, 0.04), TRIM, 0, 0.047, 0.005); // a darker band round its back end (wider and taller than the receiver, so it clearly overlaps it)
+  add(cyl(0.026, 0.22), BODY, 0, 0.047, -0.195, Math.PI / 2); // the fat barrel
+  add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.15, Math.PI / 2); add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.235, Math.PI / 2); // two bands
+  add(cyl(0.033, 0.02), DARKM, 0, 0.047, -0.31, Math.PI / 2); // the muzzle ring
+  add(box(0.03, 0.075, 0.03), GRIP, 0, -0.005, -0.2); // the vertical fore-grip under the barrel, in the left fist
+  // the glass hopper on top: sand shows inside it up to the level of the ammo
+  add(cyl(0.03, 0.08, 12), GLASS, 0, 0.1, -0.045).renderOrder = 3;
+  const fill = add(cyl(0.024, 0.075, 12), SANDF, 0, 0.1, -0.045);
+  add(cyl(0.034, 0.016, 12), TRIM, 0, 0.142, -0.045); // its cap
+  // the scope (only once bought): a tube on two mounts over the barrel
+  const scope = new THREE.Group(); scope.visible = false; body.add(scope);
+  const sadd = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; scope.add(m); return m; };
+  sadd(cyl(0.016, 0.13), DARKM, 0, 0.095, -0.2, Math.PI / 2);
+  sadd(box(0.016, 0.03, 0.014), TRIM, 0, 0.082, -0.17); sadd(box(0.016, 0.03, 0.014), TRIM, 0, 0.082, -0.24);
+  sadd(cyl(0.019, 0.01), LENS, 0, 0.095, -0.268, Math.PI / 2); sadd(cyl(0.019, 0.012), DARKM, 0, 0.095, -0.133, Math.PI / 2);
+  const FILL_BOTTOM = 0.066, FILL_H = 0.07;
+  return {
+    group: g, body, foreGrip: new THREE.Vector3(0, -0.005, -0.2),
+    setFill(f) { const k = Math.max(0.001, Math.min(1, f)); fill.visible = f > 0.01; fill.scale.y = k; fill.position.y = FILL_BOTTOM + FILL_H * k / 2 + 0.004; },
+    setScope(on) { scope.visible = !!on; },
+  };
+}
+
 export function createHands() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 0.01, 5);
@@ -684,6 +720,8 @@ export function createHands() {
   let sackHeld = pumpsHeld.hand, pumpKind = 'hand', canLevel = 0;
   const canHeld = buildFuelCan(); canHeld.group.visible = false; scene.add(canHeld.group); // slot 6, once you own the motor pump
   const hoseHeld = buildHoseNozzle(); hoseHeld.group.visible = false; scene.add(hoseHeld.group); let hoseSuck = false, hoseClock = 0; // the water hose's end in your hand (E at the machine's reel); hoseSuck: the machine is sucking through it
+  const gunHeld = buildGun(); gunHeld.group.visible = false; scene.add(gunHeld.group); // slot 7, once you own the sand gun
+  let gunFill = 0, gunFillShown = 0, gunKick = 0, gunReloadT = 1, gunAim = 0, gunAimOn = false; // fill: ammo / magazine (0..1); kick: recoil 1 -> 0; reloadT: 0 -> 1; aim: the scope is up (the gun drops a little)
   let stroke = { on: false, lever: 0 }; // working the placed pump's handle: lever -1 (top) .. 1 (bottom)
   const wallPieces = { sandbag: buildSandbag(), stone: buildWallPiece('stone'), metal: buildWallPiece('metal'), giant: buildWallPiece('giant') }; // slot 4, before the wall is placed
   for (const k in wallPieces) { wallPieces[k].visible = false; scene.add(wallPieces[k]); }
@@ -729,7 +767,7 @@ export function createHands() {
   const applyPose = (target, k) => applyPoseTo(R, cur, target, k);
 
   return {
-    scene, camera,
+    scene, camera, gunPose: GUN_POSE, gunHold: GUN_HOLD, gunLeft: GUN_LEFT,
     /** What your upgrades look like: glove on or bare hands, carry ('one'|'both'|'pockets'|'pouch'|'sack'|'bigsack'),
      *  mug ('mug'|'bigMug'|'bottle'|'canteen'), suit ('shirt'|'light'|'desert': the cuff). */
     setLook({ glove = false, carry = 'one', mug: mugKind = 'mug', suit = 'shirt' }) {
@@ -776,6 +814,12 @@ export function createHands() {
     setPumpStroke(on, lever = 0) { stroke.on = on; stroke.lever = lever; },
     /** The machine is sucking seawater through the hose in your hand: the nozzle shivers and its hose pulses. */
     setHoseSucking(on) { hoseSuck = !!on; },
+    /** The sand gun's state each frame: how full its magazine is (0..1), whether the scope is on it, whether you look through it (right mouse). */
+    setGun(fill, scope, aiming = false) { gunFill = Math.max(0, Math.min(1, fill)); gunHeld.setScope(scope); gunAimOn = !!aiming && scope; },
+    /** A shot went off: the gun kicks back. */
+    gunShot() { gunKick = 1; },
+    /** R: the hopper tips and the magazine fills. */
+    gunReload() { gunReloadT = 0; },
     /** The Fuel can upgrade level 0..3: the can in the fist grows. */
     setCanLevel(n) { canLevel = Math.max(0, Math.min(3, n | 0)); },
     /** Which pump you carry in slot 5: 'hand' | 'foot' | 'motor' | 'motor2' (its look in the fist). */
@@ -802,6 +846,7 @@ export function createHands() {
       slurpT = Math.min(1, slurpT + dt / 0.4);
       scoopT = Math.min(1, scoopT + dt / 0.7);
       fillT = Math.min(1, fillT + dt / 0.95);
+      gunKick = Math.max(0, gunKick - dt / 0.22); gunReloadT = Math.min(1, gunReloadT + dt / 0.9); gunAim += ((gunAimOn ? 1 : 0) - gunAim) * Math.min(1, dt * 10);
       // 0 → 1 → 0 bell curve over an animation (holds at the bottom in the middle)
       const bell = (t, a = 0.35, b = 0.6) => (t < a ? ease(t / a) : t > b ? 1 - ease((t - b) / (1 - b)) : 1);
       bobT += dt * (moving ? (sprint ? 13 : 9) : 1.6);
@@ -822,7 +867,7 @@ export function createHands() {
       let target = POSES.relaxed;
       if (shown === 'mug') target = cup.kind === 'bottle' ? POSES.bottle : POSES.grip;
       else if (shown === 'tool') target = tool && tool.kind !== 'spoon' && tool.kind !== 'toyShovel' ? POSES.fistAcross : POSES.fist;
-      else if (shown === 'pump' || shown === 'can' || shown === 'hose' || shown === 'pail' || (shown === 'wall' && !wallPlaced)) target = POSES.grip;
+      else if (shown === 'pump' || shown === 'can' || shown === 'gun' || shown === 'hose' || shown === 'pail' || (shown === 'wall' && !wallPlaced)) target = POSES.grip;
       else if (shown === 'wall' || shown === 'hand') target = POSES.relaxed; // the wall stands in the water / the pump stands on it: empty hand
       if (shown === 'hand' && stroke.on) target = POSES.grip; // working the pump handle: the fist closes round it
       else if (carried > 0) target = POSES.pinch;
@@ -924,6 +969,12 @@ export function createHands() {
         // carrying the hand pump: the water sack hangs from the fist; a click-place gives it a little push
         x = 0.17; y = REST.y - drop + Math.abs(Math.sin(bobT)) * bobAmp - 0.02; z = -0.37; rx = 0.95; ry = -0.1; rz = -1.4;
         if (throwT < 1) { const k = Math.sin(throwT * Math.PI); y -= 0.04 * k; z -= 0.05 * k; }
+      }
+      let gunReloadK = 0;
+      if (shown === 'gun') {
+        // both fists on the blaster, held out low on the right; every shot kicks it back and up, a reload tips the hopper toward you
+        gunReloadK = gunReloadT < 1 ? bell(gunReloadT, 0.25, 0.7) : 0;
+        x = 0.2 - 0.06 * gunAim; y = REST.y - 0.03 - drop + Math.abs(Math.sin(bobT)) * bobAmp - 0.05 * gunAim - 0.02 * gunReloadK + 0.008 * gunKick; z = -0.4 + 0.035 * gunKick + 0.03 * gunReloadK; rx = 0.95 - 0.12 * gunKick; ry = -0.1; rz = -1.4;
       }
       if (shown === 'hose') {
         // the hose's nozzle in the fist, held out forward (the same wrist as the fuel can); sucking makes it shiver a little
@@ -1054,6 +1105,17 @@ export function createHands() {
         canHeld.group.scale.setScalar(CAN_SCALE[canLevel] || 1);
         canHeld.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
         canHeld.setFill(Math.min(1, canFill));
+      }
+      gunHeld.group.visible = shown === 'gun';
+      if (gunHeld.group.visible) {
+        rig.updateMatrixWorld(true);
+        fingers[1].mid.getWorldPosition(_tipA); fingers[1].tip.getWorldPosition(_tipB);
+        _tipA.add(_tipB).multiplyScalar(0.5);
+        gunHeld.group.position.copy(_tipA).add(GUN_HOLD);
+        gunHeld.group.rotation.set(GUN_POSE.pitch + 0.26 * gunKick - 0.1 * gunReloadK, GUN_POSE.yaw, -1.0 * gunReloadK, 'YXZ'); // (muzzle toward the screen centre; kicks up; the reload rolls the hopper over toward you)
+        gunHeld.group.scale.setScalar(GUN_POSE.scale);
+        gunFillShown += (gunFill - gunFillShown) * Math.min(1, dt * (gunReloadT < 1 ? 4 : 12));
+        gunHeld.setFill(gunFillShown);
       }
       const sandbag = wallPieces[wallKind] || wallPieces.sandbag;
       for (const k in wallPieces) wallPieces[k].visible = false;
@@ -1212,6 +1274,18 @@ export function createHands() {
         if (sack) bag.bag.position.z += 0.025, bag.bag.position.y -= 0.015; // a touch toward the camera so the gathered top shows above the fist
         bag.bag.rotation.set((sack ? 0.2 : 0.25) + Math.sin(bobT + 0.6) * bobAmp * 5, sack ? 0.35 : 0, Math.cos(bobT + 1) * bobAmp * 6);
         bag.setFill(Math.min(1, bagAmount / Math.max(1, bagMax)));
+      }
+      if (shown === 'gun' && gunHeld.group.visible) {
+        // the left fist closes round the fore-grip: the same wrist as the right (mirrored), then moved so its fingers sit on the post
+        leftRig.visible = true; heapL.visible = false; if (bag) bag.bag.visible = false;
+        leftRig.scale.setScalar(1); leftRig.rotation.order = 'XYZ'; leftRig.rotation.set(rx, -ry, -rz);
+        applyPoseTo(L, curL, POSES.grip, Math.min(1, dt * 14));
+        gunHeld.group.updateMatrixWorld(true);
+        _G.copy(gunHeld.foreGrip).applyMatrix4(gunHeld.group.matrixWorld); // where the post is
+        leftRig.position.set(0, 0, 0); leftRig.updateMatrixWorld(true);
+        L.fingers[1].mid.getWorldPosition(_tipA); L.fingers[1].tip.getWorldPosition(_tipB); _tipA.add(_tipB).multiplyScalar(0.5);
+        leftRig.position.copy(_G).sub(_tipA).add(GUN_LEFT);
+        armL.visible = true;
       }
       L.arm.quaternion.copy(_qIdent); // (a two-handed tool may turn the left forearm below)
       if (shown === 'tool' && tool && tool.two) {
