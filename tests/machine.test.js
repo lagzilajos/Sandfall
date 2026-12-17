@@ -255,12 +255,12 @@ test('entryKind (designer change 2026-12-17): the crane seat at the right side b
   expect(entryKind(spot, { ...m, placed: false }, ms, spot, [])).toBe(null);
   expect(forwardOf(at(1, 2.5), m)).toBeCloseTo(2.5, 2); expect(forwardOf(at(-3, -4), m)).toBeCloseTo(-4, 2);
 });
-test('the crane post stands directly behind the cab in front of the bed on the centre line, the seat beside it on the right, the spot at the ladder\'s foot on the right side outside the circle', () => {
+test('the crane post stands directly behind the cab in front of the bed on the centre line, the seat behind it a little to the right, the spot at the ladder\'s foot on the right side outside the circle', () => {
   const k = [1, 1.47, 2.13], s = [0.9, 1.25, 1.8];
   MACHINE.looks.forEach((l, i) => {
     expect(l.post.x).toBe(0); expect(l.post.z).toBeLessThan(l.cabRear); expect(l.post.z + 0.22 * s[i]).toBeLessThan(l.cabRear); // on the middle line, the column's foot clear of the cab's rear wall
     expect(l.post.z - 0.22 * s[i]).toBeGreaterThan(l.body.bed[1]); // and clear of the bed in front of it
-    expect(l.eyeSide).toBeLessThan(-0.3 * k[i]); expect(l.eyeBack).toBe(0); // the seat on the right, level with the column
+    expect(l.eyeSide).toBeLessThan(0); expect(l.eyeSide).toBeGreaterThan(-0.3 * Math.sqrt(k[i])); expect(l.eyeBack).toBeGreaterThan(0.22 * s[i]); // the seat behind the column (between it and the bed), a little to its right
     expect(l.spot.x).toBeLessThan(-l.radius); expect(l.spot.z).toBeLessThan(l.cabRear); expect(l.spot.z).toBeGreaterThan(l.body.bed[1] - 0.5); // outside the circle on the right, behind the cab's rear wall
     expect(l.extMin).toBeGreaterThanOrEqual(MACHINE.craneExtMin * l.craneS - 1e-9); // the shortest reach keeps the grab clear of the column and the seat beside it
   });
@@ -428,7 +428,7 @@ describe('the hand-operated grab: the arm swings round, picks sand out of the be
         const gx = -e * Math.sin(y), gz = l.post.z - e * Math.cos(y); // ring position vs the eye (post + eyeSide, - eyeBack)
         expect(Math.hypot(gx - l.eyeSide, gz - (l.post.z - l.eyeBack))).toBeGreaterThanOrEqual(D - 1e-6); // (or the turret's clearance is the larger limit)
       }
-      expect(extMinAt(Math.PI / 2, ms)).toBeGreaterThan(extMinAt(-Math.PI / 2, ms)); // the right side (the seat's side) needs more room than the left
+      expect(extMinAt(Math.PI / 2, ms)).toBeGreaterThanOrEqual(extMinAt(-Math.PI / 2, ms) - 1e-9); // the right side (the seat's side) needs at least as much room as the left (the turret's own clearance may be the limit on both)
     }
   });
   it('the ring never goes ahead of the cab\'s rear wall: a swing or a push that would end there is refused; a load puts a blocked saved arm straight back', () => {
@@ -450,7 +450,7 @@ describe('the hand-operated grab: the arm swings round, picks sand out of the be
       over(m, ms, 0, b.bed[0] + 0.02); expect(overBed(m, ms)).toBe(false); // over the rear wall
       over(m, ms, 0, b.bed[1] - 0.02); expect(overBed(m, ms)).toBe(false); // over the front wall
       over(m, ms, b.hw - 0.05 - b.tk - 0.05, mid); expect(overBed(m, ms)).toBe(false); // too close to a side wall for the open jaws
-      m.crane.yaw = 0; m.crane.ext = 3; expect(overBed(m, ms)).toBe(false); // straight back
+      m.crane.yaw = 0; m.crane.ext = 12; expect(overBed(m, ms)).toBe(false); // straight back, far out (the default 3 m already reaches over the giant's bed)
     }
   });
   it('the sand surface: the floor with an empty bed, rising with the fill to just under the rim, a gentle mound only near full', () => {

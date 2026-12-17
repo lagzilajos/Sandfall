@@ -1,6 +1,6 @@
 // Workbench upgrades (the skill tree). Pure rules, no DOM. For now upgrades are paid with sand delivered to the
 // bench (the "bank"); money from the steam loop replaces that later.
-import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE, PILE_MAX, MACHINE, RADAR } from '../config.js';
+import { PILE_RATE, CARRY_MAX, THROW_AMOUNT, THROW_RADIUS, WADE_DIST, MUG_SIPS, WALL_RADIUS, WALL_WATER, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, PUMP_STEPS_FOR_SALE, FUEL, HUT_KEY_PRICE, PILE_MAX, MACHINE, RADAR, lookAtStep } from '../config.js';
 import { cauldronStats } from './cauldron.js';
 import { newGunShop, sanitizeGunShop, gunStats } from './gun.js';
 
@@ -237,7 +237,7 @@ export function machineStats(up) {
   const sum = bed + grab + tank + reach + crane + engine + suck;
   const look = sum < MACHINE.lookAt[0] ? 0 : sum < MACHINE.lookAt[1] ? 1 : 2;
   const pipe = grab >= 3, g = pipe ? 0 : MACHINE.grab[grab], tracks = (lv.mtrack || 0) >= 1, speed = MACHINE.engine[engine], suckRate = MACHINE.suck[suck];
-  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, pipe, fuelMax: MACHINE.tank[tank], waterMax: MACHINE.water[water], hoseLen: MACHINE.hose[water], waterRate: MACHINE.wsuck[wsuck], ...MACHINE.looks[look], dropRadius: pipe ? MACHINE.pipeRadius : 3 + 2 * (g - 20) / 80,
+  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, pipe, fuelMax: MACHINE.tank[tank], waterMax: MACHINE.water[water], hoseLen: MACHINE.hose[water], waterRate: MACHINE.wsuck[wsuck], ...lookAtStep(MACHINE.looks[look], bed), bedStep: bed, dropRadius: pipe ? MACHINE.pipeRadius : 3 + 2 * (g - 20) / 80,
     reach: MACHINE.reach[reach], grabTime: MACHINE.crane[crane], pourRate: MACHINE.pourRate / MACHINE.crane[crane], speed, reverse: speed * MACHINE.reverse / MACHINE.speed, suckRate, fuelRate: suckRate * MACHINE.fuelRate / MACHINE.suckRate };
 }
 /** How high the hourglass pile can grow: PILE_MAX, or the machine's bed size once you own the machine and it is bigger. */

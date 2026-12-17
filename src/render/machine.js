@@ -4,7 +4,7 @@
 // All the static metal of a look is ONE merged vertex-coloured mesh, the glass is one more, so a look costs about 20 draw calls. Every mesh is built once;
 // setLook only toggles the visibility of the look and its gear; update() only turns existing meshes (no allocation per frame).
 import * as THREE from 'three';
-import { MACHINE, PLANET_RADIUS } from '../config.js';
+import { MACHINE, PLANET_RADIUS, lookAtStep } from '../config.js';
 import { boomRise, bedSand, bedSandLevel, bedSandMound, bedSandBump } from '../game/machine.js';
 import { Batch } from './batch.js';
 import { createSwirl } from './swirl.js';
@@ -60,23 +60,29 @@ function setBedSand(m, sd, f) {
 const _v = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _m = new THREE.Matrix4(), _qInv = new THREE.Quaternion();
 const _tgt = { x: 0, y: 0, z: 0 };
 
-// Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config
-export const LOOKS = [
-  { k: 1, hl: 1.4, hw: 0.95, fh: 0.3, deck: 1.27, wheels: { z: [1.0, -1.2], x: 0.88, r: 0.615, w: 0.4 }, tracks: { x: 1.1, h: 0.82, w: 0.55, z: 1.3 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.47 }, bed: { z0: -1.5, z1: -0.32, wall: 0.5 },
+// Per look: k = size factor, deck = height of the load deck, bed/cab = z ranges, hw = half width of the body, eye from the config. `rs`: how far the rear part (bed, rear axle / tracks, rear deck) sits back of the cab's and the column's
+// front part, to make room for the crane seat between the column and the bed (designer change 2026-12-17); the numbers below are for the first bed step, every further bed step grows the bed (and what is behind its front wall) by config `bedGrow`.
+const BASE = [
+  { k: 1, hl: 1.4, rs: 0.44, hw: 0.95, fh: 0.3, deck: 1.27, wheels: { z: [1.0, -1.64], x: 0.88, r: 0.615, w: 0.4 }, tracks: { x: 1.1, h: 0.82, w: 0.55, z: 1.52, zc: -0.22 }, cab: { z0: 0.3, z1: 1.35, hw: 0.85, y1: 3.47 }, bed: { z0: -1.94, z1: -0.76, wall: 0.5 },
     crane: {}, hose: { x: -1.0, y: 1.25, z: -0.1 }, rail: false },
-  { k: 1.47, hl: 2.05, hw: 1.3, fh: 0.4, deck: 1.86, wheels: { z: [1.5, -1.6], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.195, w: 0.8, z: 1.65 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.46 }, bed: { z0: -2.22, z1: -0.33, wall: 0.7 },
+  { k: 1.47, hl: 2.05, rs: 0.46, hw: 1.3, fh: 0.4, deck: 1.86, wheels: { z: [1.5, -2.06], x: 1.2, r: 0.9, w: 0.6 }, tracks: { x: 1.15, h: 1.195, w: 0.8, z: 1.88, zc: -0.23 }, cab: { z0: 0.55, z1: 1.9, hw: 1.15, y1: 4.46 }, bed: { z0: -2.68, z1: -0.79, wall: 0.7 },
     crane: {}, hose: { x: -1.4, y: 1.7, z: 0.0 }, rail: false },
-  { k: 2.13, hl: 3.0, hw: 2.0, fh: 0.5, deck: 2.36, wheels: { z: [2.0, -2.15], x: 1.72, r: 1.137, w: 0.85 }, tracks: { x: 1.65, h: 1.41, w: 1.1, z: 2.45 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.66, riser: 3.16 }, bed: { z0: -3.22, z1: -0.77, wall: 0.9 },
+  { k: 2.13, hl: 3.0, rs: 0.49, hw: 2.0, fh: 0.5, deck: 2.36, wheels: { z: [2.0, -2.64], x: 1.72, r: 1.137, w: 0.85 }, tracks: { x: 1.65, h: 1.41, w: 1.1, z: 2.695, zc: -0.245 }, cab: { z0: 0.9, z1: 2.8, hw: 1.55, y1: 5.66, riser: 3.16 }, bed: { z0: -3.71, z1: -1.26, wall: 0.9 },
     crane: {}, hose: { x: -2.1, y: 2.5, z: 0.1 }, rail: true },
 ];
 // Derived placements (no two parts may share a face or sit inside each other): the wheels / tracks stand clear OUTSIDE the body (bw = half width of the bed floor), the side hose's
-// socket sits on the bed's right wall (the cab-door side) a little above the deck. The running gear is in proportion to the body again: the tyres' radius is half the deck height (less the mudguards),
+// socket sits on the bed's left wall a little above the deck. The running gear is in proportion to the body again: the tyres' radius is half the deck height (less the mudguards),
 // the mudguards are arches of angled segments (+-50 degrees, `ext` metres each way along z) hugging the tyre tops and meeting the body's underside at the deck, and the tracks are as tall as the
 // body allows (their flange just under the tanks). The water tanks sit between the arches ({z0, z1}), so they show from the side.
-LOOKS.forEach((o, i) => {
-  o.cab.z0 = MACHINE.looks[i].cabRear; // (the cab's rear wall: game/machine.js entryKind reads it too)
-  o.crane.py = MACHINE.looks[i].cranePy; o.crane.s = MACHINE.looks[i].craneS;
-  o.crane.x = MACHINE.looks[i].post.x; o.crane.z = MACHINE.looks[i].post.z; o.spot = MACHINE.looks[i].spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
+/** Look `i` as it is built for bed step `step` 0..3: `grow` metres longer than step 0 (the bed's rear end, the rear axle / the tracks' rear end, the rear deck with the chest and the reel move back by it). */
+function deriveLook(i, step) {
+  const o = structuredClone(BASE[i]), cfg = MACHINE.looks[i], grow = (cfg.bedGrow ? cfg.bedGrow[step] : 0) * (o.bed.z1 - o.bed.z0);
+  o.step = step; o.grow = grow;
+  o.bed.z0 -= grow; o.wheels.z[1] -= grow; o.tracks.z += grow / 2; o.tracks.zc -= grow / 2; // (the tracks' rear end follows, the front end stays)
+  o.hr = o.hl + o.rs + grow; // the chassis frame's and the rear bumper's distance behind the middle
+  o.cab.z0 = cfg.cabRear; // (the cab's rear wall: game/machine.js entryKind reads it too)
+  o.crane.py = cfg.cranePy; o.crane.s = cfg.craneS;
+  o.crane.x = cfg.post.x; o.crane.z = cfg.post.z; o.spot = cfg.spot; // (the crane post and the ground spot below the seat live in config: game/machine.js reads them too)
   const bw = o.hw - 0.05, wh = o.wheels;
   wh.r = (o.deck - 0.04 * o.k) / 2; o.tracks.h = (o.deck - 0.43 * o.k) / 1.04; // tyre top + a 4 cm gap + a 5 cm arch = the deck + 0.05 k, the tracks' flange top 0.34 k under the deck
   wh.gap = 0.04 * o.k; wh.th = 0.05 * o.k; wh.step = 20 * Math.PI / 180; wh.segs = 2; // the arch: 2 * segs + 1 plates, each turned by `step` from the one before
@@ -84,17 +90,22 @@ LOOKS.forEach((o, i) => {
   o.tank = { z0: Math.max(o.bed.z0 + 0.05 * o.k, wh.z[1] + wh.ext + 0.06 * o.k), z1: Math.min(o.cab.z0 + 0.07 * o.k, wh.z[0] - wh.ext - 0.06 * o.k) }; // the water tanks: between the arches, under the bed and the pedestal deck (the front end stops 5 cm short of the pedestal's front)
   o.wheels.x = bw + 0.08 * o.k + o.wheels.w / 2; o.tracks.x = bw + 0.04 * o.k + o.tracks.w / 2;
   o.hose.x = bw + 0.39 * o.k; o.hose.y = o.deck + 0.3 * o.k; o.hose.z = o.bed.z0 + 0.62 * (o.bed.z1 - o.bed.z0); // the side hose's socket on the bed's LEFT wall (designer change 2026-12-17: the crane seat and its ledge are on the right, so the hose no longer hangs in the operator's view), behind the middle
-  // designer change 2026-12-17: the crane column stands directly behind the cab, in front of the bed (like a truck loader crane), on a short pedestal deck between the cab and the bed; the operator's seat sits on that deck
-  // to the column's right, facing back over the bed, and a ledge with a ladder on the machine's right side leads up to it. The rear deck behind the bed (as before, the body's tail) now carries the treasure chest and the hose reel.
+  // designer change 2026-12-17: the crane column stands directly behind the cab, in front of the bed (like a truck loader crane), on a pedestal deck between the cab and the bed; the operator's seat sits on that deck BEHIND the column
+  // (the column at the operator's back), at the bed's front end, facing back over the bed with nothing but the bed and the sky in the way, and a ledge with a ladder on the machine's right side leads up to it. The rear deck behind the bed carries the treasure chest and the hose reel.
   const k = o.k, s = o.crane.s, pTop = o.deck + 0.04 * k, cTop = pTop + 0.45 * k;
   o.ped = { z0: o.bed.z1 - 0.05 * k, z1: o.cab.z0 + 0.12 * k, hw: bw - 0.02 * k, yb: o.deck, yt: pTop }; // the pedestal deck: its rear end tucked 5 cm into the bed's front wall (0.1 k thick), its front into the cab's lower body
-  const zs = o.crane.z; // the seat is level with the column, to its right (-x): its cushion's edge clears the column's foot by a margin
-  o.seat = { px: -0.5 * k, zs, yt: pTop, cTop, eyeY: cTop + 0.75 * k };
+  const zs = o.crane.z - cfg.eyeBack; // the seat sits eyeBack behind the column, a little to its right (-x: the boom's path along the middle line passes beside the head; the column is then well behind the sideways views)
+  o.seat = { px: o.crane.x + cfg.eyeSide, zs, yt: pTop, cTop, eyeY: cTop + 0.75 * k, u: Math.sqrt(k) };
   o.ledge = { x0: -(bw - 0.1 * k), x1: -(bw + 0.45 * k), z0: Math.max(zs - 0.33 * k, wh.z[1]), z1: Math.min(zs + 0.3 * k, wh.z[0] - wh.ext - 0.05 * k), yb: o.deck + 0.035 * k, yt: o.deck + 0.085 * k }; // the ledge outside the body between the wheel arches; the ladder hangs from its outer edge
-  o.rear = { z0: MACHINE.looks[i].body.tail, z1: -o.hl + 0.3, hw: bw - 0.1 * k, yb: o.deck - 0.26 * k, yt: pTop }; // the rear deck behind the bed: a slab across the machine, its front end tucked under the bed floor, into the chassis frame and the bumper
+  o.rear = { z0: cfg.body.tail - grow, z1: -o.hl - o.rs - grow + 0.3, hw: bw - 0.1 * k, yb: o.deck - 0.26 * k, yt: pTop }; // the rear deck behind the bed: a slab across the machine, its front end tucked under the bed floor, into the chassis frame and the bumper
   o.chest = { x: -0.25 * k, z: o.rear.z0 + 0.36 * k, w: 0.7 * k, d: 0.44 * k, h: 0.3 * k, top: pTop + 0.44 * k }; // the treasure chest on the rear deck's right / middle
   o.reel = { x: 0.5 * k, z: o.rear.z0 + 0.3 * k, yc: pTop + 0.21 * k }; // the hose reel's axle (along x) at the rear left corner
-});
+  return o;
+}
+/** The three looks at the first bed step (the numbers the tests and the game's config are checked against) and every look at every bed step. */
+export const LOOKS = BASE.map((_, i) => deriveLook(i, 0));
+export const BED_STEPS = 4;
+export const LOOKS_STEPS = BASE.map((_, i) => Array.from({ length: BED_STEPS }, (__, st) => (st ? deriveLook(i, st) : LOOKS[i])));
 
 const _lampOn = new THREE.Color();
 export function createMachineView(scene, heightfield, tarpRig = null) {
@@ -117,9 +128,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const eye = MACHINE.looks[i].eye, c = o.cab, bd = o.bed, cr = o.crane, s = cr.s;
     // chassis frame and bumpers: the frame is narrower than the body (the running gear stands outside it), the bumpers meet its ends edge to edge
     const bw = o.hw - 0.05, tk = 0.1 * k, fl = 0.12 * k, chh = bw - 0.25 * k;
-    B.box(2 * chh, o.fh, 2 * (o.hl - 0.05), K.dark, 0, o.deck - o.fh / 2, 0);
+    B.box(2 * chh, o.fh, o.hl + o.hr - 0.1, K.dark, 0, o.deck - o.fh / 2, (o.hl - o.hr) / 2); // (the frame reaches back as far as the bed does)
     B.box(2 * bw, 0.28 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, o.hl + 0.05); // front bumper
-    B.box(2 * bw, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hl - 0.05); // rear bumper
+    B.box(2 * bw, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hr - 0.05); // rear bumper
     // a coil-over strut standing from y0 up to y1 at (x, z): seats top and bottom, a damper rod through the middle and a stack of tilted rings as the spring (low-poly coil)
     const coil = (b, x, y0, y1, z, R, tube, kk, color) => {
       const n = Math.max(2, Math.round((y1 - y0) / (0.085 * kk))), step = (y1 - y0) / n;
@@ -154,17 +165,17 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; gb.box(0.18 * k, wr * 0.22, wr * 0.22, K.steel, 0, Math.cos(a) * wr * 0.72, Math.sin(a) * wr * 0.72, a); }
       const geo = gb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) {
-        const x = sx * t.x, L = 2 * t.z, h = t.h;
-        T.box(t.w, h * 0.96, L - h, K.tyre, x, h * 0.5, 0); // the belt: a slab with rounded (octagonal) ends, the ends a little wider than the slab
-        for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w + 2 * m, 8, K.tyre, x, h * 0.5, ez * (L - h) / 2, 0, 0, Math.PI / 2);
-        for (let z = -(L - h) / 2 + 0.3 * h; z <= (L - h) / 2 - 0.3 * h + 1e-6; z += 0.5 * k) T.box(t.w + 4 * m, h * 0.06, 0.16 * k, K.dark, x, h * 1.01, z); // cleats sitting on the flat top
+        const x = sx * t.x, L = 2 * t.z, h = t.h, zc = t.zc; // (zc: the tracks' middle: they reach further back than forward)
+        T.box(t.w, h * 0.96, L - h, K.tyre, x, h * 0.5, zc); // the belt: a slab with rounded (octagonal) ends, the ends a little wider than the slab
+        for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w + 2 * m, 8, K.tyre, x, h * 0.5, zc + ez * (L - h) / 2, 0, 0, Math.PI / 2);
+        for (let z = -(L - h) / 2 + 0.3 * h; z <= (L - h) / 2 - 0.3 * h + 1e-6; z += 0.5 * k) T.box(t.w + 4 * m, h * 0.06, 0.16 * k, K.dark, x, h * 1.01, zc + z); // cleats sitting on the flat top
         const ci = bw, co = Math.abs(x) + t.w / 2 - 0.05; // track cover: from the body's side out over the belt, clear above the rounded ends
-        T.box(co - ci, 0.08 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.05 * k, 0); // the track frame's flange
-        for (const z of [-t.z + h * 0.5, 0, t.z - h * 0.5]) { const mm = new THREE.Mesh(geo, MAT); mm.position.set(x + sx * (t.w / 2 + 0.12 * k), h * 0.5, z); gears[1].g.add(mm); sp.push({ m: mm, r: wr }); }
+        T.box(co - ci, 0.08 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.05 * k, zc); // the track frame's flange
+        for (const z of [zc - t.z + h * 0.5, zc, zc + t.z - h * 0.5]) { const mm = new THREE.Mesh(geo, MAT); mm.position.set(x + sx * (t.w / 2 + 0.12 * k), h * 0.5, z); gears[1].g.add(mm); sp.push({ m: mm, r: wr }); }
       }
       // the suspension, on the inside: a cross beam through both belts at two points along them, and under the chassis frame (between the belts, hidden from the side) a coil-over from each beam up into the frame
       for (const ez of [-1, 1]) {
-        const z = ez * (t.z - t.h * 0.5) * 0.6, yb = t.h * 0.5;
+        const z = t.zc + ez * (t.z - t.h * 0.5) * 0.6, yb = t.h * 0.5;
         T.box(2 * t.x, 0.14 * k, 0.14 * k, K.dark, 0, yb, z);
         for (const sx of [-1, 1]) {
           coil(T, sx * coilX, yb + 0.05 * k, o.deck - o.fh + 0.03 * k, z, 0.1 * k, 0.026 * k, k, K.paint2);
@@ -189,8 +200,6 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     B.box(2 * c.hw, sill - cy0, cl, K.paint, 0, (sill + cy0) / 2, cz);
     for (const sx of [-1, 1]) for (const ez of [c.z0, c.z1]) B.box(p, roofBot - sill, p, K.paint, sx * (c.hw - p / 2), (sill + roofBot) / 2, ez + (ez === c.z0 ? p / 2 : -p / 2));
     B.box(2 * c.hw + 0.12 * k, roofT, cl + 0.16 * k, K.paint2, 0, roofTop - roofT / 2, cz); // roof
-    B.box(2 * (c.hw - p), 0.2 * k, 0.25 * k, K.dark, 0, sill + 0.1 * k, c.z1 - 0.2 * k); // dash (between the pillars)
-    const sk = Math.sqrt(k); B.box(0.36 * sk, 0.04 * sk, 0.36 * sk, K.grey, -0.2 * sk, sill + 0.28 * sk, c.z1 - 0.56 * sk, 0.5); // steering wheel
     G.box(2 * (c.hw - 0.2 * p), roofBot - sill + 0.04 * k, cl - p * 1.2, '#ffffff', 0, (sill + roofBot) / 2, cz); // glass box: inside the pillar frame (its faces sit inside the pillars' thickness), from the sill to the roof
     // front: grille, headlights, a beacon on the roof
     B.box(2 * c.hw - 0.3, 0.5 * k, 0.1, K.dark, 0, cy0 + 0.35 * k, c.z1 + 0.05); // grille (its back on the cab's front)
@@ -211,9 +220,10 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // the pedestal deck between the cab and the bed (carries the column and, to its right, the crane seat), the crane seat with its backrest to the cab (the operator faces back over the bed), the ledge outside the body with a ladder down to the ground
     { const t = o.seat, pd = o.ped, ld = o.ledge, pc = (pd.z0 + pd.z1) / 2;
       B.box(2 * pd.hw, pd.yt - pd.yb, pd.z1 - pd.z0, K.paint2, 0, (pd.yt + pd.yb) / 2, pc); // the pedestal deck (its top is 4 cm above the deck level; a 2 cm step in from the bed floor's sides)
-      B.cyl(0.07 * k, 0.07 * k, t.cTop - 0.1 * k - (t.yt - 0.03 * k) + 0.03 * k, 8, K.grey, t.px, ((t.cTop - 0.1 * k + 0.03 * k) + (t.yt - 0.03 * k)) / 2, t.zs); // the seat's post
-      B.box(0.5 * k, 0.1 * k, 0.46 * k, K.dark, t.px, t.cTop - 0.05 * k, t.zs); // cushion
-      B.box(0.46 * k, 0.6 * k, 0.08 * k, K.red, t.px, t.cTop - 0.05 * k + 0.3 * k, t.zs + 0.17 * k); // backrest (on the cab's side of the cushion, sunk into its edge: the operator faces backwards)
+      const su = t.u, pb = t.yt - 0.03 * k, pt = t.cTop - 0.1 * su + 0.03 * su; // (the seat itself is human-sized: su = sqrt k)
+      B.cyl(0.07 * su, 0.07 * su, pt - pb, 8, K.grey, t.px, (pt + pb) / 2, t.zs); // the seat's post
+      B.box(0.5 * su, 0.1 * su, 0.46 * su, K.dark, t.px, t.cTop - 0.05 * su, t.zs); // cushion
+      B.box(0.46 * su, 0.6 * su, 0.08 * su, K.red, t.px, t.cTop - 0.05 * su + 0.3 * su, t.zs + 0.17 * su); // backrest (on the column's side of the cushion, sunk into its edge: the operator faces backwards, the column at their back)
       // the ledge: a steel plate hanging out of the pedestal's side over the right water tank (a 5 mm gap above it), a low edge strip along its front and back, and a ladder from its outer edge down to the ground
       const lz = (ld.z0 + ld.z1) / 2, lw = ld.z1 - ld.z0, lx = (ld.x0 + ld.x1) / 2, lL = ld.x0 - ld.x1;
       B.box(lL, ld.yt - ld.yb, lw, K.steel, lx, (ld.yt + ld.yb) / 2, lz);
@@ -225,34 +235,59 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       const rd = o.rear;
       B.box(2 * rd.hw, rd.yt - rd.yb, rd.z1 - rd.z0, K.paint2, 0, (rd.yt + rd.yb) / 2, (rd.z0 + rd.z1) / 2);
     }
-    // crane column (stands on the pedestal deck behind the cab, in front of the bed; its foot is sunk into the deck, its top into the turret) and the hose socket (on the bed's right wall, above the wheel arches) with its bracket
+    // crane column (stands on the pedestal deck behind the cab, behind the operator's seat; its foot is sunk into the deck, its top into the turret) and the hose socket (on the bed's left wall, above the wheel arches) with its bracket
     const colY0 = o.ped.yt - 0.04 * k, colY1 = cr.py - 0.2 * s + 0.05 * s, colH = colY1 - colY0;
     B.cyl(0.2 * s, 0.22 * s, colH, 8, K.red2, cr.x, colY0 + colH / 2, cr.z);
     const ho = o.hose;
     B.cyl(0.12 * k, 0.12 * k, 0.3 * k, 8, K.grey, bw + 0.15 * k, ho.y, ho.z, 0, 0, Math.PI / 2);
     B.box(0.12 * k, 0.1 * k, 0.3 * k, K.grey, bw + 0.06 * k, ho.y - 0.12 * k - 0.05 * k, ho.z); // hose bracket under the socket
-    // the treasure radar: a small console on the cab floor at the driver's right (-x in this frame: the model faces +z), well ahead of the eye's side so it stays out of the forward view,
-    // its screen turned and tilted to face the eye. A base box stands in the floor, the panel leans out of its top (its lower edge sunk in), a hood over the screen, two buttons on the base.
-    // Hidden unless the radar is owned (setRadar). Sizes follow the cab (sk = sqrt of the look's scale, as the eye height does). Every part overlaps the one it sits on by a visible margin.
+    // the dashboard (designer change 2026-12-17): a low panel across the cab's front under the windscreen (its ends sunk into the front pillars, its foot into the cab's lower body) with a slight lip along the driver's edge, a steering wheel on a column
+    // in front of the driver (the eye sits on the middle line), two small round gauges on the left (fuel and water: their needles follow the tanks, setGauges) and, on the driver's right, the treasure radar's screen set into it, turned and tilted to face the
+    // eye. Nothing else stands in the radar's place. Sizes follow the cab's human scale (sk = sqrt of the look's scale, as the eye height does); every part overlaps what it sits on by a visible margin (no shared faces).
+    const sk = Math.sqrt(k), ex = 0, ez = cz - 0.1; // (the eye: cabWorld)
+    const dFront = c.z1 - 0.85 * p, dDepth = 0.4 * sk, dBack = dFront - dDepth, dH = 0.24 * sk, dTop = sill + dH, dHW = c.hw - 0.5 * p;
+    B.box(2 * dHW, dH + 0.03 * sk, dDepth, K.dark, 0, sill + (dH - 0.03 * sk) / 2, dFront - dDepth / 2); // the panel
+    B.box(2 * dHW - 0.1 * sk, 0.05 * sk, 0.07 * sk, K.grey, 0, dTop + 0.01 * sk, dBack + 0.015 * sk); // the lip: a raised, rounded-off strip along the driver's edge, 2 cm proud of the panel's back face
+    const needles = [];
+    { // the steering wheel: a ring with three spokes and a hub on a column that leans down and forward into the panel; the wheel faces the eye
+      const hy = dTop + 0.16 * sk, hz = dBack + 0.22 * sk, t = Math.atan2(eye - hy, hz - ez), r = 0.16 * sk, W = new Batch();
+      W.add(new THREE.TorusGeometry(r, 0.022 * sk, 6, 20), '#1d2124', 0, 0, 0);
+      W.cyl(0.045 * sk, 0.045 * sk, 0.06 * sk, 10, K.grey, 0, 0, 0, Math.PI / 2, 0, 0);
+      for (let j = 0; j < 3; j++) { const a = Math.PI / 2 + j * Math.PI * 2 / 3; W.box(r, 0.026 * sk, 0.02 * sk, K.grey, Math.cos(a) * r / 2, Math.sin(a) * r / 2, 0, 0, 0, a); } // (the spokes end inside the ring)
+      const Lc = 0.26 * sk; W.cyl(0.03 * sk, 0.03 * sk, Lc, 8, K.dark, 0, 0, -Lc / 2, Math.PI / 2, 0, 0); // the column, along the wheel's axis away from the driver
+      const wg = new THREE.Group(); wg.position.set(0, hy, hz); wg.rotation.x = t - Math.PI; wg.add(W.mesh(MAT)); root.add(wg); // (local +z points at the eye)
+    }
+    for (const [gx, col, tint] of [[0.3 * sk, K.red, K.paint2], [0.52 * sk, '#2a6fd6', '#4aa8ff']]) { // the gauges: a short drum on the panel's top, a cream face with ticks, a needle that sweeps from empty (left) to full (right)
+      const gz = dBack + 0.19 * sk, dx = ex - gx, dz = ez - gz, up = Math.max(0.2, Math.min(1.25, Math.atan2(eye - dTop, Math.hypot(dx, dz)))), g = sk;
+      const gg = new THREE.Group(); gg.position.set(gx, dTop, gz); gg.rotation.y = Math.atan2(dx, dz); root.add(gg);
+      const gt = new THREE.Group(); gt.rotation.x = -up; gg.add(gt);
+      const GB = new Batch();
+      GB.cyl(0.085 * g, 0.085 * g, 0.05 * g, 14, K.dark, 0, 0, 0, Math.PI / 2, 0, 0); // the drum (half of it sunk into the panel)
+      GB.add(new THREE.TorusGeometry(0.078 * g, 0.012 * g, 5, 20), tint, 0, 0, 0.022 * g); // the coloured rim
+      GB.add(new THREE.CircleGeometry(0.07 * g, 20), '#efe8d0', 0, 0, 0.029 * g); // the face (4 mm over the drum's front)
+      for (let j = 0; j < 5; j++) { const a = -1.1 + j * 0.55; GB.box(0.01 * g, 0.022 * g, 0.004 * g, K.dark, Math.sin(a) * 0.052 * g, Math.cos(a) * 0.052 * g, 0.031 * g, 0, 0, -a); }
+      gt.add(GB.mesh(MAT));
+      const needle = new THREE.Group(); needle.position.z = 0.036 * g; gt.add(needle);
+      needle.add(new Batch().box(0.012 * g, 0.06 * g, 0.006 * g, col, 0, 0.026 * g, 0).cyl(0.014 * g, 0.014 * g, 0.008 * g, 8, K.dark, 0, 0, 0, Math.PI / 2, 0, 0).mesh(MAT));
+      needle.rotation.z = 1.1; needles.push(needle);
+    }
+    // the treasure radar's unit (hidden unless the radar is owned: setRadar): a square panel standing in the dashboard's top on the driver's right, its lower edge sunk into the panel, leaning back towards the eye (the screen's normal points at it),
+    // a hood over the screen and a dark ring round it; nothing passes through it and it stays low (its top is a quarter of a metre under the eye's line), clear of the forward view.
     const radarG = new THREE.Group(); radarG.visible = false; root.add(radarG);
-    { const rk = 0.6 * sk, ex = 0, ez = cz - 0.1, rx = -(c.hw - 0.3 * sk), rz = ez + 0.22 * sk, dx = ex - rx, dz = ez - rz, bh = 0.22 * rk, ry = sill + bh - 0.02;
-      const cg = new THREE.Group(); cg.position.set(rx, ry, rz); cg.rotation.y = Math.atan2(dx, dz); radarG.add(cg);
-      const RB = new Batch();
-      RB.box(0.44 * rk, bh + 0.04, 0.26 * rk, K.grey, 0, -(bh + 0.04) / 2 + 0.02, 0); // the base (its foot sunk 2 cm into the floor, top 2 cm above the pivot)
-      for (const bx of [-0.1 * rk, 0.1 * rk]) RB.cyl(0.026 * rk, 0.026 * rk, 0.05 * rk, 8, bx < 0 ? K.red : K.paint, bx, 0.03 * rk, 0.085 * rk); // two push buttons on the base's top, half sunk
+    { const rk = 0.72 * sk, rx = -0.46 * sk, rz = dFront - 0.12 * sk, dx = ex - rx, dz = ez - rz;
+      const cg = new THREE.Group(); cg.position.set(rx, dTop, rz); cg.rotation.y = Math.atan2(dx, dz); radarG.add(cg);
       const tilt = new THREE.Group(); cg.add(tilt);
-      const pw = 0.46 * rk, ph = 0.46 * rk, pd = 0.12 * rk, sr = 0.165 * rk, sink = 0.04 * rk;
-      const up = Math.atan2(eye - ry, Math.hypot(dx, dz)); // how far above the horizontal the eye lies, seen from the console
-      tilt.rotation.x = -Math.min(0.8, Math.max(0.2, up * 0.85));
+      const up = Math.atan2(eye - dTop, Math.hypot(dx, dz)); // how far above the horizontal the eye lies, seen from the unit
+      tilt.rotation.x = -Math.min(1.0, Math.max(0.3, up));
+      const pw = 0.5 * rk, ph = 0.5 * rk, pd = 0.14 * rk, sr = 0.185 * rk, sink = 0.05 * rk;
       const PB = new Batch();
-      PB.box(pw, ph, pd, '#3b4a52', 0, ph / 2 - sink, 0); // the panel (lower edge sunk into the base)
+      PB.box(pw, ph, pd, '#3b4a52', 0, ph / 2 - sink, 0); // the panel (lower edge sunk into the dashboard)
       PB.box(pw + 0.05 * rk, 0.045 * rk, pd + 0.09 * rk, K.paint2, 0, ph - sink + 0.002 * rk, 0.03 * rk); // hood: wider and deeper than the panel, over its top edge
       tilt.add(PB.mesh(radarBody));
       const cy = ph / 2 - sink - 0.01 * rk, bz = pd / 2;
       const bezel = new THREE.Mesh(new THREE.TorusGeometry(sr + 0.01 * rk, 0.016 * rk, 6, 32), radarRim); // a dark ring, half sunk in the panel's face, round the screen's edge
       bezel.position.set(0, cy, bz); tilt.add(bezel);
       const scr = new THREE.Mesh(new THREE.CircleGeometry(sr, 40), radarScreen.material); scr.position.set(0, cy, bz + 0.012 * rk); tilt.add(scr);
-      cg.add(RB.mesh(radarBody));
     }
     // the water tank (the hangar's Water tank column; hidden unless owned): two long saddle tanks under the bed, one along each side of the chassis frame, as long as the bed (5 cm short at each end) and standing clear above the wheels and the
     // tracks (the whole body sits 0.45 k above where it used to, on a smaller running gear). Each box is 5 cm wider than the bed floor (a ledge, never a shared face), sunk 6 cm into the frame on its inner side and 3 cm into the bed floor above, its bottom lower than
@@ -320,7 +355,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm); root.add(L.mesh(LAMP));
 
     // the sand heap on the bed
-    const sand = bedSand(MACHINE.looks[i]), heap = makeBedSand(sand, o.deck + fl * 0.5); heap.visible = false; root.add(heap); // (the body's bottom sits inside the floor slab, its sides a small margin inside the walls: nothing shows under or through the bed)
+    const sand = bedSand(lookAtStep(MACHINE.looks[i], o.step)), heap = makeBedSand(sand, o.deck + fl * 0.5); heap.visible = false; root.add(heap); // (the body's bottom sits inside the floor slab, its sides a small margin inside the walls: nothing shows under or through the bed)
 
     // the crane: turret (yaws) -> boom (pitches, two telescoping bars) -> tip (hangs level) with a cable and two jaws
     const yaw = new THREE.Group(); yaw.position.set(cr.x, cr.py, cr.z); root.add(yaw);
@@ -362,13 +397,14 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { root, radarG, tankG, tailG, reel, gaugeFills, tankFillH, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
+    return { o, root, radarG, needles, tankG, tailG, reel, gaugeFills, tankFillH, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: ho.z - bd.z0 - 0.05 * k, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot, chestLid, chestFinds, chestPt: { x: o.chest.x, y: o.rear.yt + o.chest.h, z: o.chest.z }, chestTop: o.chest.top };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
   const tarp = tarpRig || { setCovered() {}, tick() {}, shown: () => false, solid: () => false };
-  const looks = LOOKS.map(build);
-  let look = 0, tracks = false; looks[0].root.visible = true;
+  const looks = LOOKS_STEPS.flatMap((steps, i) => steps.map((o) => build(o, i))); // every look at every bed step (index look * BED_STEPS + step); only the one in view is visible
+  let look = 0, tracks = false, bedStep = 0; looks[0].root.visible = true;
+  const cur = () => looks[look * BED_STEPS + bedStep];
 
   // persistent animation state (no allocation in update)
   let chestWant = 0, chestNow = 0, swing = 0, open = OPEN_REST, loadNow = 0, floorNow = 0, hoseT = 0, hYaw = Math.PI, hPitch = 0, hLen = 1, spin = 0;
@@ -401,7 +437,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // The tip: from over the bed (folded, while the tarp is on) to over the ring (polar coordinates round the post). At the ring it sits `boomRise(ext, lift)` above the turret, straight above the ring,
     // so the boom's pitch comes from the lift and the cable just gets longer or shorter; the jaws hang `drop` above the ground over the ring, but never below what is under them (the sand, the bed's rim, the
     // deck: `floorNow`, metres above the machine's ground). The boom reaches the tip, its two bars telescoping.
-    const cr = LOOKS[look].crane, py = cr.py, cx = cr.x, cz = cr.z, s = L.s, bp = L.bedPt, arc = Math.sin(Math.PI * swing) * L.bump;
+    const cr = L.o.crane, py = cr.py, cx = cr.x, cz = cr.z, s = L.s, bp = L.bedPt, arc = Math.sin(Math.PI * swing) * L.bump;
     const bdx = bp.x - cx, bdz = bp.z - cz, tdx = tgtLocal.x - cx, tdz = tgtLocal.z - cz;
     const ba = Math.atan2(bdx, bdz), ta = Math.atan2(tdx, tdz), bd = Math.hypot(bdx, bdz), td = Math.hypot(tdx, tdz);
     const yaw = ba + angDiff(ba, ta) * swing, d = lerp(bd, td, swing);
@@ -429,10 +465,16 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
 
   const view = {
     group,
-    /** Show look `i` (0..2) on wheels, or on crawler tracks when `t` is true. */
-    setLook(i, t = false) {
-      look = Math.max(0, Math.min(2, i | 0)); tracks = !!t;
-      looks.forEach((L, j) => { L.root.visible = j === look; L.gears[0].g.visible = !tracks; L.gears[1].g.visible = tracks; L.spinners = L.gears[tracks ? 1 : 0].spinners; });
+    /** Show look `i` (0..2) at bed upgrade step `step` (0..3: the bed is longer with each), on wheels, or on crawler tracks when `t` is true. */
+    setLook(i, t = false, step = 0) {
+      look = Math.max(0, Math.min(2, i | 0)); tracks = !!t; bedStep = Math.max(0, Math.min(BED_STEPS - 1, step | 0));
+      const shown = look * BED_STEPS + bedStep;
+      looks.forEach((L, j) => { L.root.visible = j === shown; L.gears[0].g.visible = !tracks; L.gears[1].g.visible = tracks; L.spinners = L.gears[tracks ? 1 : 0].spinners; });
+    },
+    /** The cab's two round gauges: the fuel needle (left) and the water needle (right) at `fuel` / `water` 0..1 of their tanks. Safe to call every frame. */
+    setGauges(fuel, water) {
+      const a = (f) => 1.1 - 2.2 * clamp01(Number.isFinite(f) ? f : 0);
+      for (const L of looks) { L.needles[0].rotation.z = a(fuel); L.needles[1].rotation.z = a(water); }
     },
     /** Cover the machine with its tarp (true: the curtains hang), or take it off (false): from covered the curtains roll up into the frame in 1.5 s, or at once with `instant`. Safe to call every frame. */
     setCovered(on, instant = false) { tarp.setCovered(on, instant); },
@@ -447,11 +489,11 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The treasure chest: how many finds it holds (the heap inside shows when > 0) and whether its prompt is up (`open`: the lid swings open, eased in update()). Safe to call every frame. */
     setChest(count, open) { chestWant = open ? 1 : 0; for (const L of looks) L.chestFinds.visible = count > 0; },
     /** The chest's middle (on the rear deck, at the hinge's height) in world space, for the on-foot range test (writes to and returns `out`; the look in view). */
-    chestWorld(out) { const L = looks[look]; return out.set(L.chestPt.x, L.chestPt.y, L.chestPt.z).applyQuaternion(group.quaternion).add(group.position); },
+    chestWorld(out) { const L = cur(); return out.set(L.chestPt.x, L.chestPt.y, L.chestPt.z).applyQuaternion(group.quaternion).add(group.position); },
     /** How far the chest's lid is open right now (0 shut .. 1 wide; for tests). */
     chestOpen() { return chestNow; },
     /** Where the hose leaves the reel's coil, in world space (writes to and returns `out`; the look in view). */
-    reelWorld(out) { const L = looks[look]; return out.set(L.reel.x, L.reel.y, L.reel.z).applyQuaternion(group.quaternion).add(group.position); },
+    reelWorld(out) { const L = cur(); return out.set(L.reel.x, L.reel.y, L.reel.z).applyQuaternion(group.quaternion).add(group.position); },
     /** Show the water tank under the bed (`owned`) with its gauge at `frac` 0..1 of its size. Safe to call every frame. */
     setWater(owned, frac = 0) {
       const f = clamp01(frac);
@@ -480,7 +522,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     },
     update(dt, { bedFill = 0, grab = null, hose = null, driving = 0, crane = null, pipe = false, pour = null } = {}) {
       if (!(dt > 0)) dt = 0;
-      const L = looks[look]; L.pipeOn = !!pipe;
+      const L = cur(); L.pipeOn = !!pipe;
       view.tickTarp(dt);
       chestNow += (chestWant - chestNow) * Math.min(1, dt * 7); if (Math.abs(chestWant - chestNow) < 1e-3) chestNow = chestWant; L.chestLid.rotation.x = 1.75 * ease(chestNow); // (the lid swings up about its front hinge)
       // sand heap
@@ -500,7 +542,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
         floorNow = Number.isFinite(crane.floor) ? Math.max(0, crane.floor) : 0;
         loadWant = Number.isFinite(crane.load) ? clamp01(crane.load) : 0;
         if (crane.at) toLocal(crane.at, tgtLocal);
-        else { const po = LOOKS[look].crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
+        else { const po = L.o.crane; tgtLocal.set(po.x - crane.ext * Math.sin(crane.yaw), 0, po.z - crane.ext * Math.cos(crane.yaw)); }
       }
       if (grab && ringed) {
         const an = jawAnim(grab.kind, grab.t); open = an.open; loadNow = (grab.frac || 0) * an.load;
@@ -518,7 +560,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       if (hose) {
         toLocal(hose.at, hoseLocal);
         hoseWorldUp.copy(hose.at).normalize(); _tgt.x = hoseLocal.x; _tgt.y = hoseLocal.y; _tgt.z = hoseLocal.z;
-        const ho = LOOKS[look].hose, dx = _tgt.x - ho.x, dz = _tgt.z - ho.z, d = Math.hypot(dx, dz), dy = _tgt.y + 0.25 - ho.y;
+        const ho = L.o.hose, dx = _tgt.x - ho.x, dz = _tgt.z - ho.z, d = Math.hypot(dx, dz), dy = _tgt.y + 0.25 - ho.y;
         hYaw = Math.atan2(dx, dz); hPitch = Math.atan2(dy, Math.max(d, 1e-3)); hLen = Math.max(0.5, Math.hypot(d, dy));
         if (hose.kind === 'pour') { /* pouring out into the evaporator: no suction swirl */ } else (hose.kind === 'oil' ? oilSwirl : sandSwirl).setAt(hose.at, hoseWorldUp);
       }
@@ -531,20 +573,20 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       sandSwirl.update(dt, !!hose && hose.kind === 'sand'); oilSwirl.update(dt, !!hose && hose.kind === 'oil');
     },
     /** The cab eye position in world coordinates (for the camera). */
-    cabWorld(out) { const L = looks[look]; return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
+    cabWorld(out) { const L = cur(); return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
     /** Where the jaws' tips are in world coordinates right now (as of the last update): the sand falls from here. */
-    jawsWorld(out) { const L = looks[look]; if (L.pipeOn) { L.spoutG.updateWorldMatrix(true, false); L.spoutG.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.spoutDrop); } L.hook.updateWorldMatrix(true, false); L.hook.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.hang); },
+    jawsWorld(out) { const L = cur(); if (L.pipeOn) { L.spoutG.updateWorldMatrix(true, false); L.spoutG.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.spoutDrop); } L.hook.updateWorldMatrix(true, false); L.hook.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.hang); },
     /** The seated eye point of the crane seat in world coordinates (behind and above the crane, looking back along the boom). */
-    seatWorld(out) { const L = looks[look]; return out.set(L.seat.px, L.seat.eyeY, L.seat.zs).applyQuaternion(group.quaternion).add(group.position); },
+    seatWorld(out) { const L = cur(); return out.set(L.seat.px, L.seat.eyeY, L.seat.zs).applyQuaternion(group.quaternion).add(group.position); },
     /** The ground spot behind the machine where you stand to climb into the crane seat, in world coordinates. */
-    seatSpotWorld(out) { const L = looks[look]; return out.set(L.spot.x, 0, L.spot.z).applyQuaternion(group.quaternion).add(group.position); },
+    seatSpotWorld(out) { const L = cur(); return out.set(L.spot.x, 0, L.spot.z).applyQuaternion(group.quaternion).add(group.position); },
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
-    doorWorld(out) { const L = looks[look]; return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
+    doorWorld(out) { const L = cur(); return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
       scene.remove(group); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); LAMP.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };
-  view.setLook(0, false);
+  view.setLook(0, false, 0);
   return view;
 }

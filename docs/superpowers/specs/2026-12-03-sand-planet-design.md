@@ -241,7 +241,7 @@ to the morning at night.
 - *Buy:* the shop counter's **Sand gun** row: the gun (200 coins, designer change 2026-12-17: was 400; needs nothing), then five mods, each a ladder bought in order with coins and each needing the gun:
   Magazine 6 → 10 → 16 → 24 balls (250 / 700 / 1800) · Scope none → 1.5x → 2.5x (300 / 900) · Accuracy spread 4° → 2° → 0.8° (250 / 800) · Fire rate 0.6 s → 0.4 s → 0.3 s → 0.25 s
   between shots (300 / 900 / 2000; the brief listed three prices but only three values, so 0.3 s is the step added in between) · Burst none → splash (a hit also hurts crabs within 2 m for half damage) →
-  splash + 3 balls a shot in a 5° fan, each ball one ammo (800 / 2500). Saved as `up.shop.gun = { owned, mag, scope, acc, rate, burst, power }` (older saves: nothing owned; mods only count with the gun) and the
+  splash + 3 balls a shot in a 5° fan, the whole burst using one ammo (designer 2026-12-17; was one a ball) (800 / 2500). Saved as `up.shop.gun = { owned, mag, scope, acc, rate, burst, power }` (older saves: nothing owned; mods only count with the gun) and the
   Designer change 2026-12-17: a sixth ladder **Power** (400 / 1200 / 3000): damage per ball 1/2/3/4 and speed 32/45/60/80 m/s (gravity unchanged, so a faster ball flies flatter); the splash does half the ball's damage (rounded down, at least 1); saved as `power` (old saves 0). The **scope view**: at full zoom with right mouse held a full-screen rifle-scope overlay (black outside a circle of 78 % of the screen height, knurled adjustment ring, duplex reticle with a small centre circle, vignette; faded in 0.12 s) replaces the first-person gun and hands, and the shot leaves from the eye so it goes exactly through the reticle centre.
   magazine's ammo as the top-level save key `gun: { ammo }` (capped to the magazine you own; the balls in flight are not saved).
 - *Slot 7* (key **7** and the wheel) unlocks with the gun; `held` reads `'gun'`; the badge on its hotbar cell shows `ammo/magazine` (red at 0).
@@ -253,8 +253,10 @@ to the morning at night.
   `hitCrab` 1 damage and a 1.5 m push away from you. It stops in the ground or sea with a small puff (sand grains falling on land, a splash on water; `throwFx`) and never changes the terrain.
   Only on foot, never in the cab or crane seat and not while swimming (a click then just shakes the hotbar); fine by day too. At most 48 balls fly at once (a fixed pool, one InstancedMesh).
 - *Scope:* holding the **right mouse button** with the scope bought lerps the camera's field of view to the zoom (1.5x / 2.5x), slows the look speed by the zoom, lowers the gun and hides the crosshair circle.
-- *Looks:* a chunky sand-coloured blaster in both hands (a pistol grip in the right fist, a vertical fore-grip in the left), a fat barrel with bands and a muzzle ring, a glass hopper on top whose sand level
-  is ammo / magazine, a small scope on mounts once bought; every shot kicks it back and up, a reload rolls the hopper over toward you while the sand level rises. A small crosshair circle shows the spread
+- *Looks:* (designer 2026-12-17) a sand / khaki modern rifle (AR style) in both hands: pistol grip in the right fist, the left palm under a ribbed octagonal handguard, a flat top rail, an ejection
+  port on the right, a long thin barrel with an A-frame front sight and a flash hider, a collapsible stock on a buffer tube, a few brass accents; a curved box magazine of clear plastic under the
+  receiver whose sand level is ammo / magazine; once bought, a tube scope with bell ends on two rings on the rail (the iron sights go). Every shot kicks it back and up; a reload tips it so the
+  underside faces you while the magazine drops out of its well and the sand level rises. A small crosshair circle shows the spread
   (its radius is the spread cone seen at the field of view).
 - *Looks:* a wide shell, two claws (the right one bigger), six stepping legs, eye stalks; colours by tier (orange-red, deep red, dark purple with bone spikes, near-black with glowing
   orange eyes); one shared InstancedMesh per part kind (~8 draw calls for all crabs); bubbles are translucent pale-blue spheres with a highlight that pop into droplets.

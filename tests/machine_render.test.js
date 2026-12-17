@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { jawAnim, tarpPose, TARP_SECONDS, boomRise, LOOKS } from '../src/render/machine.js';
+import { jawAnim, tarpPose, TARP_SECONDS, boomRise, LOOKS, LOOKS_STEPS } from '../src/render/machine.js';
 import { createTarp, curtainGeometry } from '../src/render/tarp.js';
 import { MACHINE } from '../src/config.js';
-import { extMinAt, jawFloorAt } from '../src/game/machine.js';
+import { extMinAt, jawFloorAt, lookAtStep, bedSand, bedSurface } from '../src/game/machine.js';
+import { machineStats } from '../src/game/upgrades.js';
 import { TARPFRAME, HANGAR } from '../src/world/landmarks.js';
 
 describe('jawAnim', () => {
@@ -102,7 +103,7 @@ describe('the machine\'s height', () => {
 
 describe('the tarp frame', () => {
   it('clears the small look all round by 0.3 m and the giant look from above (below the vault)', () => {
-    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 + 2.65).toBeLessThanOrEqual(-0.3); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3);
+    expect(TARPFRAME.x - 1.7).toBeGreaterThanOrEqual(0.3); expect(TARPFRAME.z0 - MACHINE.looks[0].body.tail).toBeLessThanOrEqual(-0.3 + 1e-9); expect(TARPFRAME.z1 - 1.62).toBeGreaterThanOrEqual(0.3); // (the covered machine is always the small look at the first bed step: its tail is the rearmost point)
     expect(TARPFRAME.bottom).toBeGreaterThanOrEqual(Math.max(...LOOKS.map((o, i) => Math.max(o.cab.y1 + 0.03 + 0.12 * o.k, MACHINE.looks[i].cranePy + 0.21 * MACHINE.looks[i].craneS))) + 0.5); expect(TARPFRAME.bottom + TARPFRAME.beam).toBeLessThan(HANGAR.wallH + 2.4);
   });
 });
@@ -134,16 +135,17 @@ describe('the crane pedestal, the seat, the ledge and ladder (designer change 20
       expect(o.cab.z0).toBe(MACHINE.looks[LOOKS.indexOf(o)].cabRear);
     });
   });
-  it('the seat is level with the column on its right, facing back over the bed with nothing of the column in the way, its cushion and backrest on the pedestal and clear of the cab', () => {
+  it('the seat sits BEHIND the column (between it and the bed), a little to its right, facing back over the bed: cushion and backrest on the pedestal, clear of the column and of the bed, the column well behind the sideways views', () => {
     LOOKS.forEach((o) => {
-      const k = o.k, rc = 0.22 * o.crane.s, t = o.seat, p = o.ped;
-      expect(t.zs).toBeCloseTo(o.crane.z, 9); expect(t.px).toBeLessThan(o.crane.x); // to its right
-      expect(t.px + 0.25 * k).toBeLessThan(o.crane.x - rc - 0.03); // the cushion's inner edge clears the column's foot by a margin
-      expect(t.px - 0.25 * k).toBeGreaterThan(-p.hw); // and the outer one stays on the deck
-      expect(t.zs - 0.23 * k).toBeGreaterThan(p.z0); expect(t.zs + 0.21 * k).toBeLessThan(o.cab.z0); // the cushion on the deck; the backrest (the operator's back) stops short of the cab's rear wall
-      expect(t.zs - 0.23 * k).toBeGreaterThan(o.bed.z1 + 0.05); // the cushion stays behind... no: in front of the bed's rim
-      // looking back (-z) the column lies exactly to the side (90 degrees) or ahead: never in the backward half-plane, so it cannot hide the bed
-      expect(o.crane.z).toBeGreaterThanOrEqual(t.zs - 1e-9);
+      const rc = 0.22 * o.crane.s, t = o.seat, p = o.ped, u = t.u;
+      expect(t.zs).toBeLessThan(o.crane.z - rc); // behind the column's back (the column is at the operator's back)
+      expect(t.zs + 0.21 * u).toBeLessThan(o.crane.z - rc - 0.03); // the backrest's front face clears the column's foot by a margin
+      expect(t.px).toBeLessThan(o.crane.x); expect(t.px).toBeGreaterThan(-0.3 * u); // a hand's breadth to the right of the middle line (the boom's path along it passes over, a metre above the head), not far
+      expect(t.px - 0.25 * u).toBeGreaterThan(-p.hw); // the cushion's outer edge stays on the deck
+      expect(t.zs - 0.23 * u).toBeGreaterThan(p.z0); expect(t.zs + 0.21 * u).toBeLessThan(o.cab.z0); // the cushion on the deck; the backrest stops short of the cab's rear wall
+      expect(t.zs - 0.23 * u).toBeGreaterThan(o.bed.z1 + 0.05 + 0.03); // the cushion's rear edge is in front of the bed's rim (which reaches 5 cm past the bed's end) by a margin
+      // the column lies behind the operator: even its nearest edge is more than 48 degrees off both sideways views (the camera sees about +-51 degrees across), so looking left, right or back it is never in the picture
+      const dz = o.crane.z - t.zs, dx = Math.abs(o.crane.x - t.px), deg = 180 / Math.PI; expect(dz).toBeGreaterThan(0); expect(Math.atan2(dz, dx) * deg - Math.asin(rc / Math.hypot(dx, dz)) * deg).toBeGreaterThan(48);
       expect(t.eyeY).toBeLessThan(o.crane.py - 0.2 * o.crane.s - 0.5); expect(t.eyeY).toBeGreaterThan(o.deck + 0.9); // a seated head under the turret's underside by half a metre, above the deck
     });
   });
@@ -152,7 +154,7 @@ describe('the crane pedestal, the seat, the ledge and ladder (designer change 20
       const t = o.seat, ms = { ...MACHINE.looks[i], look: i };
       for (let y = -Math.PI; y <= Math.PI + 1e-9; y += 0.05) {
         const ext = extMinAt(y, ms), gx = o.crane.x - ext * Math.sin(y), gz = o.crane.z - ext * Math.cos(y);
-        expect(Math.hypot(gx - t.px, gz - t.zs)).toBeGreaterThan(0.8 * o.k - 1e-9); // (never nearer than ~0.8 k to the operator's head)
+        expect(Math.hypot(gx - t.px, gz - t.zs)).toBeGreaterThan(0.85 * t.u - 1e-9); // (never nearer than ~0.85 u to the operator's head)
         expect(ext).toBeGreaterThanOrEqual(MACHINE.craneExtMin * o.crane.s - 1e-9);
       }
     });
@@ -212,5 +214,66 @@ describe('the rear deck: the treasure chest and the hose reel', () => {
       expect(jawFloorAt(MACHINE.looks[i], 0.5, o.reel.x, o.reel.z)).toBeGreaterThan(o.rear.yt + 0.4 * o.k);
       void b;
     });
+  });
+});
+
+describe('the bed gets longer with each bed upgrade (designer change 2026-12-17)', () => {
+  it('every bed step is longer than the one before, growing towards the back (the front wall stays), by the config share of the first length', () => {
+    LOOKS_STEPS.forEach((steps, i) => {
+      const cfg = MACHINE.looks[i], len0 = steps[0].bed.z1 - steps[0].bed.z0;
+      expect(steps.length).toBe(4); expect(cfg.bedGrow[0]).toBe(0);
+      steps.forEach((o, st) => {
+        expect(o.bed.z1 - o.bed.z0).toBeCloseTo(len0 * (1 + cfg.bedGrow[st]), 9); expect(o.bed.z1).toBeCloseTo(steps[0].bed.z1, 9);
+        if (st) expect(o.bed.z1 - o.bed.z0).toBeGreaterThan(steps[st - 1].bed.z1 - steps[st - 1].bed.z0 + 0.05); // a visible step each time
+      });
+    });
+    expect(MACHINE.looks[0].bedGrow).toEqual([0, 0.15, 0.3, 0.45]); expect(MACHINE.looks[1].bedGrow).toEqual([0, 0.15, 0.3, 0.45]); // (the small and medium looks: +15 / 30 / 45 %)
+    expect(LOOKS_STEPS[1][3].bed.z1 - LOOKS_STEPS[1][3].bed.z0).toBeGreaterThan(1.4 * (LOOKS_STEPS[1][0].bed.z1 - LOOKS_STEPS[1][0].bed.z0));
+  });
+  it('what is behind the bed\'s front wall follows it back: the rear wheels / tracks, the frame, the rear deck with the chest and the reel, the water tanks and the hose socket; the front stays', () => {
+    LOOKS_STEPS.forEach((steps) => steps.forEach((o, st) => {
+      const o0 = steps[0], g = o.grow;
+      expect(g).toBeCloseTo(o.bed.z0 === o0.bed.z0 ? 0 : o0.bed.z0 - o.bed.z0, 9);
+      expect(o.wheels.z[0]).toBe(o0.wheels.z[0]); expect(o.wheels.z[1]).toBeCloseTo(o0.wheels.z[1] - g, 9); // the front axle stays, the rear one moves with the tail
+      expect(o.tracks.zc + o.tracks.z).toBeCloseTo(o0.tracks.zc + o0.tracks.z, 9); expect(o.tracks.zc - o.tracks.z).toBeCloseTo(o0.tracks.zc - o0.tracks.z - g, 9); // the tracks' front end stays, their rear end moves
+      expect(o.hr).toBeCloseTo(o0.hr + g, 9); expect(o.rear.z0).toBeCloseTo(o0.rear.z0 - g, 9); expect(o.rear.z1).toBeCloseTo(o0.rear.z1 - g, 9);
+      expect(o.chest.z).toBeCloseTo(o0.chest.z - g, 9); expect(o.reel.z).toBeCloseTo(o0.reel.z - g, 9);
+      expect(o.tank.z1).toBeCloseTo(o0.tank.z1, 9); expect(o.tank.z0).toBeCloseTo(o0.tank.z0 - g, 9); // the tanks grow with the bed (they run under it, between the arches)
+      expect(o.hose.z).toBeLessThanOrEqual(o0.hose.z + 1e-9);
+      // nothing overlaps: the rear wheel's arch stays behind the ledge and the seat's end of the machine, the rear deck's front end stays under the bed floor, the chest clears the bed's rear rim
+      expect(o.wheels.z[1] + o.wheels.ext).toBeLessThan(o.ledge.z0); expect(o.rear.z1).toBeGreaterThan(o.bed.z0 + 0.1); expect(o.rear.z1).toBeLessThan(o.bed.z0 + 0.6 * o.k);
+      expect(o.chest.z + o.chest.d / 2).toBeLessThan(o.bed.z0 - 0.05 - 0.15 * o.k);
+      expect(o.bed.z1).toBeLessThan(o.seat.zs - 0.23 * o.seat.u - 0.05); // the seat stays in front of the bed's front wall at every step
+      void st;
+    }));
+  });
+  it('the game and the model agree at every step: lookAtStep\'s bed, tail, chest / reel boxes and wheel reach are the model\'s; the sand in the bed fills the model\'s bed inside', () => {
+    const near = (a, c) => expect(a).toBeCloseTo(c, 2);
+    LOOKS_STEPS.forEach((steps, i) => steps.forEach((o, st) => {
+      const lk = lookAtStep(MACHINE.looks[i], st), b = lk.body, sd = bedSand(lk), mid = (b.bed[0] + b.bed[1]) / 2;
+      near(b.bed[0], o.bed.z0); near(b.bed[1], o.bed.z1); near(b.tail, o.rear.z0);
+      near(b.gear[1], Math.max(...o.wheels.z.map(Math.abs)) + o.wheels.ext);
+      near(b.boxes[0][1], o.chest.z); near(b.boxes[1][1], o.reel.z + 0.08 * o.k);
+      near(sd.z0, o.bed.z0 + 0.1 * o.k + 0.02 * o.k); near(sd.z1, o.bed.z1 - 0.1 * o.k - 0.02 * o.k); // the heap's ends (a margin inside the end walls: render/machine.js builds it from bedSand)
+      near(jawFloorAt(lk, 0.5, 0, mid), bedSurface(lk, 0.5, 0, mid)); expect(jawFloorAt(lk, 0.5, 0, b.bed[0])).toBeGreaterThan(b.deck + b.bed[2]); // over the grown bed: sand; over its rear wall: higher
+      expect(jawFloorAt(lk, 0.5, o.chest.x, o.chest.z)).toBeGreaterThan(o.chest.top); // the chest moved with the bed
+    }));
+    expect(lookAtStep(MACHINE.looks[0], 0)).toBe(MACHINE.looks[0]); // (step 0 is the config's own numbers)
+    expect(lookAtStep(MACHINE.looks[0], 3).body.bed[0]).toBeLessThan(MACHINE.looks[0].body.bed[0]); expect(MACHINE.looks[0].body.bed[0]).toBeCloseTo(LOOKS[0].bed.z0, 9); // (config is never changed)
+  });
+  it('the machine\'s stats carry the grown body for the bed step bought', () => {
+    const lv = (mbed) => machineStats({ levels: { machine: 1, mbed } });
+    for (let st = 0; st < 4; st++) { const ms = lv(st); expect(ms.bedStep).toBe(st); expect(ms.body.bed[0]).toBeCloseTo(lookAtStep(MACHINE.looks[0], st).body.bed[0], 9); expect(ms.bedMax).toBe(MACHINE.bed[st]); }
+    expect(lv(3).body.bed[0]).toBeLessThan(lv(0).body.bed[0]); expect(lv(0).body.bed[0]).toBeCloseTo(MACHINE.looks[0].body.bed[0], 9);
+  });
+  it('every look at the longest bed still fits in the hangar (behind the back wall by a margin, the covered small look under the tarp frame) and keeps its height', () => {
+    const wall = HANGAR.hd - HANGAR.t;
+    LOOKS_STEPS.forEach((steps) => steps.forEach((o) => {
+      expect(o.rear.z0).toBeGreaterThan(-wall + 0.1); // the machine stands at the hangar's middle facing the door: its tail stays inside the back wall
+      expect(o.hl + 0.15).toBeLessThan(wall); // and its nose inside the door line
+      expect(o.hw + o.wheels.w + 0.2).toBeLessThan(HANGAR.doorHalf); // through the door
+    }));
+    const small0 = LOOKS_STEPS[0][0]; expect(TARPFRAME.z0).toBeLessThanOrEqual(small0.rear.z0 - 0.3 + 1e-9); // the covered machine (small look, first step) clears the frame's rear beam by 0.3 m
+    expect(MACHINE.looks[2].bedGrow[3]).toBeLessThan(MACHINE.looks[0].bedGrow[3]); // (the giant's growth is capped: its tail would reach the back wall)
   });
 });

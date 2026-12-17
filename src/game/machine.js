@@ -1,6 +1,6 @@
 // The big machine's pure rules (hangar, phase 3): state, save, sucking sand and fuel, fuel burn, the crane grab. No rendering, no input.
 import * as THREE from 'three';
-import { MACHINE, PLANET_RADIUS as R } from '../config.js';
+import { MACHINE, PLANET_RADIUS as R, lookAtStep } from '../config.js';
 import { throwSand, canBuildAt } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
 import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
@@ -70,7 +70,8 @@ export function clampCraneDrop(m, ms) {
 /** Turn an angle into -PI..PI (the arm swings round without a stop). Pure. */
 export const wrapYaw = (y) => { const t = Math.PI * 2; y -= t * Math.round(y / t); return y; };
 const clampLift = (l) => Math.max(0, Math.min(1, l));
-const lookOf = (ms) => MACHINE.looks[ms.look | 0] || MACHINE.looks[0];
+const lookOf = (ms) => (ms.body && ms.post ? ms : MACHINE.looks[ms.look | 0] || MACHINE.looks[0]); // (machineStats spreads the look in, with its bed grown to the step bought)
+export { lookAtStep }; // (the pure bed-growth rule lives in config.js, next to the numbers: machineStats uses it too)
 /** The shortest arm at `yaw`: the grab stays a set distance from the operator's eye. The eye sits `eyeBack` behind the post and `eyeSide` to its side (designer change 2026-12-17: on the right, beside the column), and the look's `extMin` is the shortest
  *  reach straight back, so the clearance is D = hypot(eyeSide, extMin - eyeBack); swung round the arm may come closer to the post where that keeps the same distance from the eye, but never below `craneExtMin` x the crane's size (the turret and column). Pure. */
 export function extMinAt(yaw, ms) {
