@@ -238,7 +238,7 @@ to the morning at night.
 - *Sand gun API:* `hitCrab(crabs, crab, dmg, push, from)` takes hp off, flashes the crab white (`crab.flash`), pushes it `push` m away from `from`, and at hp 0 the crab tips over and is
   removed after 0.6 s (returns true when it died); `nearestCrab(crabs, dir, range)` finds a target.
 **The sand gun (built; designer choices 2026-12-16).** Pure logic `game/gun.js` (numbers in `GUN`, `config.js`), balls drawn by `render/gunBalls.js`, the model in `render/hands.js`.
-- *Buy:* the shop counter's **Sand gun** row: the gun (400 coins, needs nothing), then five mods, each a ladder bought in order with coins and each needing the gun:
+- *Buy:* the shop counter's **Sand gun** row: the gun (200 coins, designer change 2026-12-17: was 400; needs nothing), then five mods, each a ladder bought in order with coins and each needing the gun:
   Magazine 6 → 10 → 16 → 24 balls (250 / 700 / 1800) · Scope none → 1.5x → 2.5x (300 / 900) · Accuracy spread 4° → 2° → 0.8° (250 / 800) · Fire rate 0.6 s → 0.4 s → 0.3 s → 0.25 s
   between shots (300 / 900 / 2000; the brief listed three prices but only three values, so 0.3 s is the step added in between) · Burst none → splash (a hit also hurts crabs within 2 m for half damage) →
   splash + 3 balls a shot in a 5° fan, each ball one ammo (800 / 2500). Saved as `up.shop.gun = { owned, mag, scope, acc, rate, burst }` (older saves: nothing owned; mods only count with the gun) and the

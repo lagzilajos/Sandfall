@@ -292,7 +292,7 @@ export const PUNCH = { range: 1.8, cone: 45, dmg: 1, push: 2.5, cooldown: 0.5 };
 /** The sand gun (spec §7.9; designer 2026-12-16): bought at the shop counter (slot 7), shoots sand balls at the night crabs. Every mod is a ladder bought in order with coins;
  *  `mag` / `scope` / `acc` / `rate` / `burst` hold the value at each step (index 0 = the gun as bought), `*Prices` the price of step 1.. . */
 export const GUN = {
-  price: 400,
+  price: 200, // designer change 2026-12-17: half the first price (was 400)
   mag: [6, 10, 16, 24], magPrices: [250, 700, 1800], // balls the magazine holds
   scope: [1, 1.5, 2.5], scopePrices: [300, 900], // zoom (hold the right mouse button); 1 = no scope
   acc: [4, 2, 0.8], accPrices: [250, 800], // spread in degrees (a ball goes anywhere inside this cone)

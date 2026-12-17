@@ -25,7 +25,7 @@ const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * 180 / M
 
 test('prices and order of the gun and every mod ladder', () => {
   const g = GUN_SHOP_ITEMS.filter((i) => i.group === 'gun');
-  expect(g.map((i) => [i.id, i.price])).toEqual([['gun', 400], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500]]);
+  expect(g.map((i) => [i.id, i.price])).toEqual([['gun', 200], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500]]);
   expect(GUN.mag).toEqual([6, 10, 16, 24]); expect(GUN.scope).toEqual([1, 1.5, 2.5]); expect(GUN.acc).toEqual([4, 2, 0.8]); expect(GUN.rate).toEqual([0.6, 0.4, 0.3, 0.25]);
 });
 
@@ -33,14 +33,14 @@ test('the gun needs nothing; each mod needs the gun and the step before it; coin
   const up = newUpgrades(), w = { money: 100000 };
   expect(itemState(up, w.money, item('gun'))).toBe('ready');
   expect(buyItem(up, w, 'mag1').reason).toBe('locked'); expect(buyItem(up, w, 'burst1').reason).toBe('locked');
-  expect(buyItem(up, w, 'gun')).toEqual({ ok: true }); expect(w.money).toBe(99600); expect(buyItem(up, w, 'gun').reason).toBe('owned');
+  expect(buyItem(up, w, 'gun')).toEqual({ ok: true }); expect(w.money).toBe(99800); expect(buyItem(up, w, 'gun').reason).toBe('owned');
   expect(buyItem(up, w, 'mag2').reason).toBe('locked'); expect(buyItem(up, w, 'rate3').reason).toBe('locked'); expect(buyItem(up, w, 'burst2').reason).toBe('locked');
   for (const id of ['mag1', 'mag2', 'mag3', 'scope1', 'scope2', 'acc1', 'acc2', 'rate1', 'rate2', 'rate3', 'burst1', 'burst2']) expect(buyItem(up, w, id).ok).toBe(true);
   expect(up.shop.gun).toEqual({ owned: 1, mag: 3, scope: 2, acc: 2, rate: 3, burst: 2 });
-  expect(w.money).toBe(100000 - 400 - 250 - 700 - 1800 - 300 - 900 - 250 - 800 - 300 - 900 - 2000 - 800 - 2500);
+  expect(w.money).toBe(100000 - 200 - 250 - 700 - 1800 - 300 - 900 - 250 - 800 - 300 - 900 - 2000 - 800 - 2500);
   expect(buyItem(up, { money: 0 }, 'mag1').reason).toBe('owned');
 });
-test('a poor player cannot buy the gun', () => { const up = newUpgrades(), w = { money: 399 }; expect(buyItem(up, w, 'gun').reason).toBe('poor'); expect(w.money).toBe(399); });
+test('a poor player cannot buy the gun', () => { const up = newUpgrades(), w = { money: 199 }; expect(buyItem(up, w, 'gun').reason).toBe('poor'); expect(w.money).toBe(199); });
 
 test('the stats follow the steps: magazine, zoom, spread, rate, splash, balls', () => {
   expect(statsFor(newUpgrades()).gun.owned).toBe(false);

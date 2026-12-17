@@ -159,7 +159,7 @@ test('the sand gun row lives in the gun shop, not at the shop counter (same pric
   expect(SHOP_ITEMS.some((i) => i.group === 'gun')).toBe(false);
   expect(GUN_SHOP_ITEMS.length).toBe(1 + 3 + 2 + 2 + 3 + 2);
   expect(GUN_SHOP_ITEMS.every((i) => i.group === 'gun')).toBe(true);
-  expect(GUN_SHOP_ITEMS.map((i) => [i.id, i.price])).toEqual([['gun', 400], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500]]);
+  expect(GUN_SHOP_ITEMS.map((i) => [i.id, i.price])).toEqual([['gun', 200], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500]]);
   expect(shopItem('mag2')).toBe(GUN_SHOP_ITEMS.find((i) => i.id === 'mag2')); // buyItem still finds it
   const up = { shop: { gun: { owned: 1, mag: 2, scope: 0, acc: 0, rate: 0, burst: 0 } } }; // an old save
   expect(itemState(up, 0, shopItem('gun'))).toBe('owned'); expect(itemState(up, 0, shopItem('mag2'))).toBe('owned'); expect(itemState(up, 9999, shopItem('mag3'))).toBe('ready');
