@@ -998,7 +998,7 @@ function frame(now) {
       if (pourCan(machine, cauldron, stats.machine).ok) { hands.throwFlick(); save(); } else refuse();
     }
     const ctx = survivalContext(player.pos, heightfield);
-    ctx.swimming = swimming; ctx.inWater = player.inWater; ctx.thirstMult = stats.thirstMult ?? 1;
+    ctx.swimming = swimming; ctx.inWater = player.inWater; ctx.thirstMult = (stats.thirstMult ?? 1) * (1 - nightFactor(clock)); // no thirst at night (designer change 2026-12-17): the drain fades out with the dusk and back in at dawn
     tickSurvival(surv, ctx, dt);
 
     _view.set(0, 0, -1).applyQuaternion(camera.quaternion);

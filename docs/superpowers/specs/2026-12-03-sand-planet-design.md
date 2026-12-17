@@ -202,6 +202,8 @@ takes over.
   They refill offline (max 12 h, save timestamp like the evaporator). Save key `stations`. Code: `game/stations.js`, `render/stations.js`.
 
 ### 7.9 Day / night and monsters
+**Designer change 2026-12-17 — no thirst at night:** the thirst drain is multiplied by `1 - nightFactor(clock)` (in `main.js`, on top of the suit's `thirstMult`), so it fades out over the dusk blend, is zero all night and fades back in at dawn.
+
 
 > **Designer change 2026-12-17:** the sand gun is sold at the **gun shop**, a 4 x 3 m wooden kiosk beside the hut (`GUNSHOP_SPOT` [23 m, 1.08 rad], front toward the hourglass, solid walls and counter, E within 1.4 m of its counter, open from the start); the shop counter no longer sells it. Slot 1 with empty hands **punches** crabs (`PUNCH`: 1.8 m, 45°, 1 damage, 2.5 m push, 0.5 s). The gun is held like a rifle at the shoulder.
 >
