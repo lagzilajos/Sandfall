@@ -65,7 +65,7 @@ import { createStationsView } from './render/stations.js';
 import { PLANET } from './config.js';
 import { newCrabs, clearCrabs, tickCrabs, spawnCrab, hitCrab, nearestCrab } from './game/crabs.js';
 import { createCrabsView } from './render/crabs.js';
-import { newPunch, tickPunch, punch } from './game/punch.js';
+import { newPunch, tickPunch, punch, punchTarget } from './game/punch.js';
 import { newGun, clearBalls, capAmmo, reload as gunReload, fire as gunFire, tickBalls, zoomFor, crossRadius, liveBalls } from './game/gun.js';
 import { createGunBalls } from './render/gunBalls.js';
 import { GUN } from './config.js';
@@ -423,7 +423,7 @@ function updateEvapLabel(show) {
     evaporator.labelAnchor(_evapPt).project(camera);
     if (_evapPt.z > -1 && _evapPt.z < 1) { sx = (_evapPt.x * 0.5 + 0.5) * window.innerWidth; sy = (-_evapPt.y * 0.5 + 0.5) * window.innerHeight; }
   }
-  evapLabel.update(show, evap.tank, evapStats(evap).tank, sx, sy);
+  evapLabel.update(false, evap.tank, evapStats(evap).tank, sx, sy); // hidden (designer 2026-12-17: the floating tank label over the evaporator is gone; the pot's own gauge shows the level)
 }
 /** The tank boils all the time, at the workbench too (but not while paused: the frame loop skips it). */
 function tickBoiling(dt) { wallet.money += tickEvaporator(evap, dt); evaporator.update(dt, isBoiling(evap)); const st = evapStats(evap); evaporator.setFill(evap.tank / st.tank, st.reserve ? evap.reserve / st.reserve : 0); }
@@ -1011,6 +1011,8 @@ function frame(now) {
     if (inp.throw && swimming) refuse();
     else if (inp.throw && handSea.sips > 0) { // spill the water: a small splash just ahead
       spillHandSea(handSea); hands.throwFlick(); throwFx.splash(camera.position.clone().addScaledVector(_view, 1.6));
+    } else if (inp.throw && held(inv) === 'hands' && poolAmount() > 0 && punchTarget(crabs, player.pos, _view)) { // sand in your hands and a crab in reach: punch it (the sand stays in your hands; designer 2026-12-17)
+      if (punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab }).ok) hands.punch();
     } else if (inp.throw && holdsSand(held(inv))) {
       if (held(inv) === 'hands' && poolAmount() <= 0) { // bare, empty hands: a punch (a miss still plays the jab; nothing else happens)
         if (punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab }).ok) hands.punch();

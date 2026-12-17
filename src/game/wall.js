@@ -7,7 +7,7 @@
 // The heightfield asks `onBand` / `inside` / `level` (see Heightfield.setWall) so the wall top is walkable ground and
 // the drained part of the seabed is dry. groundHeight is hot, so every test starts with one dot-product reject.
 import { cellToDir } from '../world/cubeSphere.js';
-import { PLANET_RADIUS as R, GRID_N, WALL_RADIUS, WALL_WATER, WALL_DEPTH_REF, WALL_TOP, WALL_THICKNESS, WALL_AHEAD, WALL_TOUCH, WALL_DRY_MARGIN, WALL_DRY_SHARE, LADDER_REACH, LADDER_WIDTH, LADDER_OFFSET, LADDER_FACE_COS } from '../config.js';
+import { PLANET_RADIUS as R, GRID_N, WALL_RADIUS, WALL_WATER, WALL_DEPTH_REF, WALL_MIN_WATER, WALL_TOP, WALL_THICKNESS, WALL_AHEAD, WALL_TOUCH, WALL_DRY_MARGIN, WALL_DRY_SHARE, LADDER_REACH, LADDER_WIDTH, LADDER_OFFSET, LADDER_FACE_COS } from '../config.js';
 
 export { WALL_TOP };
 /** The kinds of wall, weakest to strongest. */
@@ -188,7 +188,9 @@ export function checkPlacement(hf, dir, rot, radius = WALL_RADIUS, maxDepth = In
 
 /** Sips of seawater a wall holds: `base` (the wall's WALL_WATER) up to WALL_DEPTH_REF of mean depth inside, more in proportion when
  *  deeper, so a wall out in deep water needs a lot more pumping (design §7.20). */
-export function waterFor(base, depth) { return Math.round(base * Math.max(1, (Number.isFinite(depth) ? depth : 0) / WALL_DEPTH_REF)); }
+// designer change 2026-12-17: the water is in proportion to the mean depth all the way down (a shallow or half-dry wall holds less and drains
+// in fewer pumps), never less than WALL_MIN_WATER sips; a depth that is not a number counts as WALL_DEPTH_REF (the old base amount).
+export function waterFor(base, depth) { const d = Number.isFinite(depth) ? Math.max(0, depth) : WALL_DEPTH_REF; return Math.max(WALL_MIN_WATER, Math.round(base * d / WALL_DEPTH_REF)); }
 
 /** The lowest ground (m above sea level) inside the wall as it is now: the heightfield's ground height over the interior samples (the band
  *  under the bags is not sampled). The sample points are cached on the wall (it never moves). */
