@@ -310,6 +310,7 @@ export function sanitizeUpgrades(d) {
     const t = d.shop.tool;
     if (Number.isInteger(t) && up.levels.tool === BRANCHES.find((b) => b.id === 'tool').levels.length - 1) up.shop.tool = Math.max(0, Math.min(SHOP_TOOLS.length, t));
     if (Number.isInteger(d.shop.pump) && d.shop.pump >= 1 && up.levels.wall >= 1) up.shop.pump = Math.min(PUMP_STEPS_FOR_SALE, d.shop.pump); // (old saves: 1 = the hand pump)
+    if (Number.isInteger(d.shop.gunKey) && d.shop.gunKey >= 1) up.shop.gunKey = 1; // the Gun shop key: 0..1 (older saves: none)
     if (Number.isInteger(d.shop.hangarKey) && d.shop.hangarKey >= 1) up.shop.hangarKey = 1; // the Hangar key: 0..1 (older saves: none)
     if (Number.isInteger(d.shop.net)) up.shop.net = Math.max(0, Math.min(TREASURE.net.length, d.shop.net)); // (older saves: no net)
     if (Number.isInteger(d.shop.radar)) up.shop.radar = Math.max(0, Math.min(RADAR.ranges.length, d.shop.radar)); // the old shop radar: 0..4, carried over to the hangar's radar below once the machine key is owned

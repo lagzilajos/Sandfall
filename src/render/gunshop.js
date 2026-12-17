@@ -5,6 +5,11 @@ import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
 import { GUNSHOP, GUNSHOP_DIR, GUNSHOP_SPIN } from '../world/landmarks.js';
 import { Batch, C } from './batch.js';
+import { keyGeometry, KEY_MAT } from './keyModel.js';
+
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+const clamp01 = (u) => Math.max(0, Math.min(1, u));
 
 const SPH = new THREE.SphereGeometry(1, 10, 8);
 const sphere = (S, r, color, x, y, z, sx = 1, sy = 1, sz = 1) => S.add(SPH, color, x, y, z, 0, 0, 0, new THREE.Vector3(r * sx, r * sy, r * sz));
@@ -91,13 +96,113 @@ export function createGunShop(scene, heightfield) {
   for (const [dy, dz] of [[0.12, 0.2], [-0.15, -0.12]]) sphere(S, 0.04, C.sand, W + 0.17, TY + dy, TZ + dz);
 
   g.add(S.mesh(MAT));
+
+  // ---------- the roll-down shutter across the open front, with a chain and a padlock (until the Gun shop key opens it) ----------
+  // It stands clearly in front of the header (2.5 cm gap) between two guide rails that overlap the corner posts; the roller box above it holds it when rolled up.
+  const FADE = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); // chains and the padlock (they fade out)
+  const keyMat = KEY_MAT.clone();
+  const SZ0 = D + 0.085, SLAT_T = 0.05, RX = W - 0.075, SH_TOP = 2.4; // slat plane centre z, slat thickness, rail centre x, top of the lowered shutter
+  { const B = new Batch();
+    for (const sx of [-1, 1]) B.box(0.13, 2.44, 0.15, C.dark, sx * RX, 1.22, D + 0.025); // guide rails (z 1.45..1.60): overlap the posts by 8 cm
+    B.box(2 * (W - 0.2), 0.24, 0.16, C.dark, 0, 2.58, D + 0.06); // the roller box above the slats (its back overlaps the header by 3 cm)
+    g.add(B.mesh(MAT)); }
+  const shutter = new THREE.Group(); shutter.position.set(0, SH_TOP, 0); g.add(shutter); // pivot at the top: it rolls up by squashing toward it
+  { const B = new Batch(), n = 12, h = SH_TOP / n;
+    for (let i = 0; i < n; i++) B.box(2 * (W - 0.1), h, SLAT_T, i % 2 ? C.wood1 : C.wood2, 0, -h * (i + 0.5), SZ0);
+    shutter.add(B.mesh(MAT)); }
+  const chainRoot = new THREE.Group(); g.add(chainRoot);
+  const linkGeo = new THREE.TorusGeometry(0.03, 0.012, 4, 6);
+  const KZ = SZ0 + SLAT_T / 2 + 0.055, px = RX;
+  function chain(x0, y0, x1, y1, sag) {
+    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.round(len / 0.066), B = new Batch(), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const at = (u) => [x0 + (x1 - x0) * u - mx, y0 + (y1 - y0) * u - sag * (1 - (2 * u - 1) ** 2) - my];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, [x, y] = at(u), [xa, ya] = at(Math.max(0, u - 0.02)), [xb, yb] = at(Math.min(1, u + 0.02)), th = Math.atan2(yb - ya, xb - xa);
+      _q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), th);
+      if (i % 2) _q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+      _e.setFromQuaternion(_q);
+      B.add(linkGeo, C.iron, x, y, 0, _e.x, _e.y, _e.z, new THREE.Vector3(1.5, 1, 1));
+    }
+    const grp = new THREE.Group(); grp.add(B.mesh(FADE)); grp.position.set(mx, my, KZ); chainRoot.add(grp);
+    return grp;
+  }
+  const chains = [chain(-px, 0.4, px, 2.0, 0.03), chain(px, 0.4, -px, 2.0, 0.03), chain(-px, 1.2, px, 1.2, 0.1)];
+  const anchors = (() => { const B = new Batch(); for (const sx of [-1, 1]) for (const y of [0.4, 1.2, 2.0]) B.box(0.1, 0.1, 0.06, C.iron, sx * px, y, KZ - 0.045); // plates bolted on the rails' fronts (1.5 cm into them), the chains hang from their fronts
+    const m = B.mesh(MAT); g.add(m); return m; })();
+  const lock = new THREE.Group(); lock.position.set(0, 1.2, KZ + 0.03); chainRoot.add(lock);
+  { const B = new Batch(); B.box(0.17, 0.2, 0.08, C.brass, 0, 0, 0); B.box(0.19, 0.05, 0.09, C.goldDark, 0, -0.09, 0); B.box(0.02, 0.05, 0.012, C.iron, 0, -0.02, 0.043); B.add(new THREE.SphereGeometry(0.014, 6, 4), C.iron, 0, 0.01, 0.043);
+    lock.add(B.mesh(FADE)); }
+  const shackle = new THREE.Group(); shackle.position.set(-0.052, 0.1, 0); lock.add(shackle);
+  { const B = new Batch(); B.add(new THREE.TorusGeometry(0.052, 0.013, 5, 8, Math.PI), C.iron, 0.052, 0, 0); B.cyl(0.013, 0.013, 0.05, 5, C.iron, 0.104, -0.025, 0); B.cyl(0.013, 0.013, 0.05, 5, C.iron, 0, -0.025, 0);
+    shackle.add(B.mesh(FADE)); }
+  const key = new THREE.Mesh(keyGeometry(), keyMat); key.visible = false; lock.add(key);
+  const KEYHOLE = new THREE.Vector3(0, -0.02, 0.043 + 0.1);
+
   const GLOW = new THREE.MeshLambertMaterial({ color: '#ffd27a', emissive: '#ffb45c', emissiveIntensity: 0.1 });
   const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 8), GLOW); lamp.position.set(0, LY, LZ); g.add(lamp);
 
   placeOnPlanet(g, GUNSHOP_DIR, heightfield.groundHeight(GUNSHOP_DIR), GUNSHOP_SPIN);
   scene.add(g);
+  g.updateMatrixWorld(true);
+
+  // ---------- state and the unlock animation (the hut's: key in, turn, shackle pops, chains and lock fall, then the shutter rolls up) ----------
+  let phase = 'locked', t = 0, rise = 0;
+  const keyStart = new THREE.Vector3(), keyTilt = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
+  const T_KEY = 0.9, T_TURN = 0.5, T_POP = 0.4, T_FALL = T_KEY + T_TURN + T_POP, T_DOOR = T_FALL + 0.55, T_END = T_DOOR + 1.4;
+  const fall = chains.map((c, i) => ({ c, y0: c.position.y, x0: c.position.x, tilt: [0.5, 0.35, 0.8][i], spin: [0.4, -0.5, 0.15][i], delay: [0, 0.07, 0.14][i] }));
+  const lockY0 = lock.position.y;
+  const setRise = (r) => { rise = r; shutter.scale.y = Math.max(0.02, 1 - r); shutter.visible = r < 0.985; };
+  function resetLocked() {
+    phase = 'locked'; t = 0; setRise(0);
+    chainRoot.visible = true; anchors.visible = true; key.visible = false; FADE.opacity = 1; FADE.transparent = false; keyMat.opacity = 1; keyMat.transparent = false;
+    for (const f of fall) { f.c.position.set(f.x0, f.y0, KZ); f.c.rotation.set(0, 0, 0); }
+    lock.position.set(0, lockY0, KZ + 0.03); lock.rotation.set(0, 0, 0); shackle.position.set(-0.052, 0.1, 0); shackle.rotation.set(0, 0, 0); key.parent !== lock && lock.add(key);
+  }
+  function setOpen() { phase = 'open'; setRise(1); chainRoot.visible = false; anchors.visible = false; key.visible = false; }
+  resetLocked();
+  function applyAnim() {
+    if (t < T_KEY) {
+      const u = ease(t / T_KEY); key.visible = true;
+      key.position.lerpVectors(keyStart, KEYHOLE, u); key.position.y += 0.05 * Math.sin(u * Math.PI);
+      key.quaternion.slerpQuaternions(keyTilt, _qa.identity(), u);
+    } else {
+      key.position.copy(KEYHOLE); key.quaternion.setFromAxisAngle(_z, ease((t - T_KEY) / T_TURN) * (Math.PI / 2));
+    }
+    const pop = ease((t - T_KEY - T_TURN) / T_POP);
+    shackle.position.y = 0.1 + 0.045 * pop; shackle.rotation.y = -2.0 * pop;
+    const tau = t - T_FALL;
+    if (tau > 0) {
+      FADE.transparent = true; keyMat.transparent = true;
+      const op = 1 - clamp01((tau - 0.5) / 0.7); FADE.opacity = op; keyMat.opacity = op;
+      const drop = (tt, y0) => Math.min(y0 - 0.1, 0.5 * 9 * tt * tt);
+      lock.position.y = lockY0 - drop(tau, lockY0); lock.rotation.x = Math.min(1.1, 1.4 * tau * tau); lock.rotation.z = 0.5 * Math.min(tau, 0.6);
+      for (const f of fall) {
+        const tt = Math.max(0, tau - f.delay);
+        f.c.position.y = f.y0 - drop(tt, f.y0); f.c.rotation.x = f.tilt * Math.min(1, tt * 2.2); f.c.rotation.z = f.spin * Math.min(1, tt * 1.5);
+      }
+      if (op <= 0) { chainRoot.visible = false; anchors.visible = false; key.visible = false; }
+    }
+    if (t > T_DOOR) setRise(ease((t - T_DOOR) / (T_END - T_DOOR)));
+  }
   return {
     group: g,
+    get phase() { return phase; },
+    /** Show the kiosk as open (instant: a loaded save) or locked again (a different save loaded). */
+    setUnlocked(on) { if (on) { if (phase === 'locked') setOpen(); } else if (phase !== 'locked') resetLocked(); },
+    /** E at the shutter with the key: `from` is a world point near your hand where the key starts. */
+    startUnlock(from) {
+      if (phase !== 'locked') return;
+      phase = 'anim'; t = 0; g.updateMatrixWorld(true);
+      keyStart.copy(lock.worldToLocal(from.clone()));
+      keyTilt.setFromEuler(_e.set(0.5, -0.9, 0.4));
+      key.visible = true; key.position.copy(keyStart); key.quaternion.copy(keyTilt);
+    },
+    update(dt) {
+      if (phase !== 'anim') return;
+      t += dt;
+      if (t >= T_END) { setOpen(); return; }
+      applyAnim();
+    },
     /** Night: the lantern glows (nf = 0 day .. 1 night). */
     setNight(nf) { GLOW.emissiveIntensity = 0.1 + 1.0 * nf; },
   };

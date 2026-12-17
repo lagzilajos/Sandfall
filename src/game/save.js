@@ -12,6 +12,7 @@ import { pailToSave, pailFromSave } from './pail.js';
 import { treasureToSave, treasureFromSave } from './treasure.js';
 import { hutToSave, hutFromSave } from './hut.js';
 import { hangarToSave, hangarFromSave } from './hangar.js';
+import { gunLockToSave, gunLockFromSave } from './gunlock.js';
 import { machineToSave, machineFromSave } from './machine.js';
 import { planetToSave, planetFromSave } from './planet.js';
 import { stationsToSave, stationsFromSave } from './stations.js';
@@ -21,7 +22,7 @@ import { gunToSave, gunFromSave, gunStats } from './gun.js';
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 
-export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, machine, planet, stations, clock, gun }) {
+export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock, gun }) {
   const cells = [];
   for (const i of heightfield.changedCells()) {
     const h = heightfield.height(i);
@@ -44,6 +45,7 @@ export function serialize({ heightfield, player, sand, surv, upgrades, evap, wal
     treasure: treasure ? treasureToSave(treasure) : null,
     hut: hut ? hutToSave(hut) : null,
     hangar: hangar ? hangarToSave(hangar) : null,
+    gunshop: gunLock ? gunLockToSave(gunLock) : null,
     machine: machine ? machineToSave(machine) : null,
     planet: planet ? planetToSave(planet) : null,
     stations: stations ? stationsToSave(stations) : null,
@@ -116,6 +118,7 @@ export function deserialize(str, heightfield) {
     treasure,
     hut: hutL,
     hangar: hangarFromSave(d.hangar), // older saves: locked, no key
+    gunLock: gunLockFromSave(d.gunshop, up), // older saves: locked, no key (open when the save already owns the sand gun)
     machine: machineFromSave(d.machine, machineStats(up)), // older saves: no machine (unplaced)
     planet: planetFromSave(d.planet), // older saves: 1 ring open; main.js then works it out from the land (updatePlanet)
     clock: clockFromSave(d.clock), // older saves: morning

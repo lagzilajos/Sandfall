@@ -204,6 +204,8 @@ takes over.
 ### 7.9 Day / night and monsters
 
 > **Designer change 2026-12-17:** the sand gun is sold at the **gun shop**, a 4 x 3 m wooden kiosk beside the hut (`GUNSHOP_SPOT` [23 m, 1.08 rad], front toward the hourglass, solid walls and counter, E within 1.4 m of its counter, open from the start); the shop counter no longer sells it. Slot 1 with empty hands **punches** crabs (`PUNCH`: 1.8 m, 45°, 1 damage, 2.5 m push, 0.5 s). The gun is held like a rifle at the shoulder.
+>
+> **Designer change 2026-12-17:** the gun shop is **locked** (`game/gunlock.js`, same lock as the hut and hangar: `{ key, unlocked }`, saved as `gunshop`): a wooden roll-down shutter with a chain and padlock closes its front; the **Gun shop key** (`GUN_KEY_PRICE` 600 coins, shop group `key`, `up.shop.gunKey`) is sold at the shop counter; E at the shutter within 2.5 m unlocks it with the hut's key/chain animation, then the shutter rolls up; until then the counter's *E — gun shop* does not show. Old saves: locked with no key, except a save that already owns the sand gun starts unlocked. No collision change.
 **Day / night cycle (built; designer choices 2026-12-16).** One cycle is **10 min of day + 3 min of night** (`DAYNIGHT` in `config.js`: `day 600, night 180, fade 25` seconds).
 Dusk is the first 25 s of the night and dawn the last 25 s (smoothstep blends); a new game starts in the morning (clock 0). Pure logic in `game/daynight.js`: the clock
 is `{ t }` (seconds into the 780 s cycle), `isNight(clock)` is true from the start of dusk to the end of dawn, `nightFactor(clock)` is 0 by day .. 1 in the deep night

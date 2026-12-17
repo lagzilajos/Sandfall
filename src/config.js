@@ -92,6 +92,7 @@ export const GUNSHOP_RANGE = 1.4; // metres from the spot in front of the gun sh
 export const SHOP_RANGE = 1.45; // metres from the spot in front of the shop counter (inside the hut) where E opens the shop; you must be inside the hut
 export const WALLBENCH_RANGE = 1.1; // metres from the spot in front of the wall bench (inside the hut) where E opens its menu
 export const CLOSET_RANGE = 0.95; // metres from the spot in front of the closet (inside the hut) where E opens its menu
+export const GUN_KEY_PRICE = { coins: 600 }; // the Gun shop key, sold at the shop counter: coins only (opens the gun shop's padlocked shutter, then it is used up)
 export const HANGAR_KEY_PRICE = { coins: 2500, sand: 500 }; // the Hangar key, sold in the shop: coins AND banked sand (opens the hangar's padlock, then it is used up)
 export const HUT_KEY_PRICE = 60; // sand from the workbench's bank: the Hut key opens the shop hut's chained door
 export const HANGAR_DOOR_RANGE = 2.5; // metres from the spot just outside the hangar's wide door where the locked door prompt works
