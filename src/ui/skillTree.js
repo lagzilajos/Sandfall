@@ -135,9 +135,15 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
       const now = locked ? 'Locked' : cost === null ? '&#10003; Fully upgraded' : owned === idx.length ? '&#10003; All bought here' : b.levels[lvl + 1].soon ? 'Coming soon' : `Level ${owned + 1} of ${idx.length}`;
       return `<div class="col">${b.id === 'machine' ? ICONS.key : ICONS[b.id]}<h3>${b.title}</h3><div class="now">${now}</div><div class="nodes">${nodes}</div></div>`;
     }).join('');
-    const offer = station === 'bench' && keyOffer();
+    const truck = station === 'hangar' && truckKeyOffer();
+    const offer = (station === 'bench' && keyOffer()) || truck;
     keyRow.style.display = offer ? 'grid' : 'none';
-    if (offer) {
+    if (truck) { // the Truck key: a key row under the hangar's columns (coins; owned = the row goes away)
+      const kc = nextCost(up, 'machine'), poor = (wallet?.money || 0) + 1e-9 < kc;
+      keyRow.className = `keyrow ${poor ? 'poor' : ''}`;
+      keyRow.innerHTML = `${ICONS.key}<div><b>Truck key</b><small>unlocks the truck</small></div><div class="cost${poor ? ' missing' : ''}">${COIN}${kc}</div><button class="buy" ${poor ? 'disabled' : ''}>${poor ? `need ${kc}` : 'Buy'}</button>`;
+      keyRow.querySelector('button').onclick = () => onBuy('machine');
+    } else if (offer) {
       const kc = nextCost(up, 'key'), poor = up.bank + 1e-9 < kc;
       keyRow.className = `keyrow ${poor ? 'poor' : ''}`;
       keyRow.innerHTML = `${ICONS.key}<div><b>Hut key</b><small>opens the shop hut</small></div><div class="cost${poor ? ' missing' : ''}">${GRAIN}${kc}</div><button class="buy" ${poor ? 'disabled' : ''}>${poor ? `need ${kc}` : 'Buy'}</button>`;
@@ -146,8 +152,9 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     cols.querySelectorAll('button.node').forEach((btn) => { btn.onclick = () => onBuy(btn.dataset.b); });
     lastShape = shape();
   }
+  const truckKeyOffer = () => (up?.levels?.machine || 0) < 1;
   // what render() depends on apart from the numbers: the levels, the station and whether the key row shows
-  const shape = () => `${station}|${BRANCHES.map((b) => up.levels[b.id] + (branchLocked(up, b.id) ? 'L' : '')).join(',')}|${station === 'bench' && keyOffer()}`;
+  const shape = () => `${station}|${BRANCHES.map((b) => up.levels[b.id] + (branchLocked(up, b.id) ? 'L' : '')).join(',')}|${station === 'bench' && keyOffer()}|${station === 'hangar' && truckKeyOffer()}`;
   let lastShape = '';
   const haveFor = (id, n) => (levelCurrency(id, n) === 'coins' ? wallet?.money || 0 : up.bank);
   function say(text) {
@@ -178,7 +185,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
         btn.classList.toggle('poor', poor); btn.querySelector('.cost')?.classList.toggle('missing', poor);
       });
       if (keyRow.style.display !== 'none') {
-        const kc = nextCost(up, 'key'), poor = up.bank + 1e-9 < kc, buy = keyRow.querySelector('button');
+        const truck = station === 'hangar', kc = nextCost(up, truck ? 'machine' : 'key'), poor = (truck ? wallet?.money || 0 : up.bank) + 1e-9 < kc, buy = keyRow.querySelector('button');
         keyRow.classList.toggle('poor', poor); keyRow.querySelector('.cost')?.classList.toggle('missing', poor);
         buy.disabled = poor; buy.textContent = poor ? `need ${kc}` : 'Buy';
       }

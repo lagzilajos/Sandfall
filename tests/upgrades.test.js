@@ -180,7 +180,7 @@ test('which columns belong to which station', () => {
   expect(STATIONS.wallbench.columns).toEqual(['wall']);
   expect(STATIONS.closet.columns).toEqual(['boots', 'suit']);
   const all = Object.values(STATIONS).flatMap((st) => st.columns);
-  for (const b of BRANCHES) if (b.id !== 'key') expect(all).toContain(b.id); // every branch is sold somewhere (the key has its own buy row)
+  for (const b of BRANCHES) if (b.id !== 'key' && b.id !== 'machine') expect(all).toContain(b.id); // every branch is sold somewhere (the key has its own buy row)
 });
 test('the wall is split: the sandbag wall at the workbench, the later walls at the wall bench', () => {
   expect(stationLevels('wall', 'bench')).toEqual([0, 1]);
@@ -285,7 +285,7 @@ test('the wheelbarrow: hangar, 1500 coins, only after the Big sack, carries and 
   expect(buy(up, 'barrow', 'hangar', wallet)).toEqual({ ok: false, reason: 'max' });
 });
 test('the wheelbarrow is sold at the hangar menu, for coins, and can be too dear', () => {
-  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack']);
+  expect(STATIONS.hangar.columns).toEqual(['barrow', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack']);
   expect(levelCurrency('barrow', 1)).toBe('coins'); expect(stationLevels('barrow', 'hangar')).toEqual([0, 1]);
   expect(nextCost(newUpgrades(), 'barrow')).toBe(1500);
   const up = newUpgrades(); up.levels.tool = BRANCHES.find((b) => b.id === 'tool').levels.length - 1; up.shop.tool = 4;

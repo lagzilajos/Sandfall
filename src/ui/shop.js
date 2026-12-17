@@ -133,7 +133,7 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll, onSellChes
     const st = itemState(up, wallet.money, item), body = `${`<svg class="ic" viewBox="0 0 32 32">${ICONS[item.icon].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`}<b>${item.name}</b><span class="st">${stat(item)}</span>`;
     if (st === 'owned') return `<div class="card owned">${body}<span class="price">${TICK}</span></div>`;
     if (st === 'soon') return `<div class="card locked soon">${body}<span class="price">soon</span>${LOCK}</div>`;
-    if (st === 'locked') return `<div class="card locked">${item.needs ? body.replace(stat(item), item.needs) : body}${priceRow(item)}${LOCK}</div>`;
+    if (st === 'locked') return `<div class="card locked">${body}${priceRow(item)}${LOCK}</div>`;
     return `<button class="card ${st === 'poor' ? 'poor' : ''} ${bought === item.id ? 'bought' : ''}" data-id="${item.id}">${body}${priceRow(item, priceParts(up, wallet.money, item))}</button>`;
   };
   // the card for a step you already have (the workbench's last tool, the mug): context at the bottom of the ladder

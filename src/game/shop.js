@@ -5,9 +5,9 @@
 //   each step bought in order on its own ladder and paid in coins AND sand (the workbench's bank, `up.bank`).
 //   the treasure net has 3 steps (Small net, Fishing net, Big net: how many finds the bag holds, TREASURE.net), each needing the one before.
 // What you own is kept in `up.shop` ({ tool: 0..4, pump: 0..5, net: 0..3, furnace: { size, speed, money, reserve } }, see upgrades.js); money is `wallet.money`.
-import { SHOP_PRICES, MACHINE, HANGAR_KEY_PRICE, GUN_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL, GUN } from '../config.js';
+import { SHOP_PRICES, HANGAR_KEY_PRICE, GUN_KEY_PRICE, FURNACE, FURNACE_MAX, RESERVE_MAX, TREASURE, PUMPS, FUEL, GUN } from '../config.js';
 import { cauldronStats } from './cauldron.js';
-import { SHOP_TOOLS, BRANCHES, buy } from './upgrades.js';
+import { SHOP_TOOLS, BRANCHES } from './upgrades.js';
 import { sellOne, sellAll, bagCounts, bagValue } from './treasure.js';
 
 const LAST_BENCH_TOOL = BRANCHES.find((b) => b.id === 'tool').levels.length - 1;
@@ -25,8 +25,6 @@ TREASURE.net.forEach((n, i) => SHOP_ITEMS.push({ id: 'net' + (i + 1), group: 'ne
 SHOP_ITEMS.push({ id: 'hangarKey', group: 'key', step: 1, name: 'Hangar key', price: HANGAR_KEY_PRICE.coins, sand: HANGAR_KEY_PRICE.sand, icon: 'hangarKey', stat: 'opens the hangar', flag: 'hangarKey' });
 // the Gun shop key (group 'key', coins only): `up.shop.gunKey` = 1 once bought; main.js then puts the key in your pocket
 SHOP_ITEMS.push({ id: 'gunKey', group: 'key', step: 1, name: 'Gun shop key', price: GUN_KEY_PRICE.coins, icon: 'hangarKey', stat: 'opens the gun shop', flag: 'gunKey' });
-// the Truck key (designer change 2026-12-17: also sold here, coins, needs the Hangar key first): it is the SAME key as the hangar bench's `machine` step (`up.levels.machine`), bought through the same `buy` path
-SHOP_ITEMS.push({ id: 'machineKey', group: 'key', step: 1, name: 'Truck key', price: MACHINE.price, icon: 'hangarKey', stat: 'unlocks the truck', needs: 'needs the Hangar key', flag: 'machineKey' });
 // the sand gun (group 'gun'; `ladder` is owned | mag | scope | acc | rate | power): ids gun, mag1..3, scope1..2, acc1..3, rate1..3, power1..3. The gun costs coins and needs nothing; every mod needs the gun and the step before it.
 const GUN_LADDERS = [
   { ladder: 'mag', id: 'mag', name: 'Magazine', prices: GUN.magPrices, stat: (i) => `${GUN.mag[i]} balls` },
@@ -77,7 +75,6 @@ export const shopItem = (id) => SHOP_ITEMS.find((i) => i.id === id) || GUN_SHOP_
 /** How many steps of an item's ladder you own. */
 export function ownedSteps(up, item) {
   if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'gun') return up.shop?.[item.group]?.[item.ladder] || 0;
-  if (item.id === 'machineKey') return up.levels?.machine || 0; // bought here or at the hangar bench: the same state
   if (item.group === 'key') return up.shop?.[item.flag] || 0;
   return up.shop?.[item.group] || 0;
 }
@@ -88,7 +85,6 @@ export const cauldronStands = (up) => (up.shop?.pump || 0) >= 3;
 
 /** Can this be bought yet? true when the step before it is owned. */
 export function unlocked(up, item) {
-  if (item.id === 'machineKey') return !!up.shop?.hangarKey; // the truck key needs the Hangar key first
   if (item.group === 'key') return true; // always on the shelf
   if (item.group === 'tool') return item.step === 1 ? up.levels.tool >= LAST_BENCH_TOOL : (up.shop?.tool || 0) >= item.step - 1;
   if (item.group === 'gun') return item.ladder === 'owned' || (!!up.shop?.gun?.owned && ownedSteps(up, item) >= item.step - 1); // the mods need the gun and each the step before it
@@ -117,7 +113,6 @@ export function buyItem(up, wallet, id) {
   if (!item) return { ok: false, reason: 'unknown' };
   const st = itemState(up, wallet.money, item);
   if (st !== 'ready') return { ok: false, reason: st };
-  if (item.id === 'machineKey') { const r = buy(up, 'machine', 'hangar', wallet); return r.ok ? { ok: true } : { ok: false, reason: r.reason === 'max' ? 'owned' : r.reason }; } // exactly the hangar bench's purchase (pays, levels.machine = 1, carries the shop radar over)
   wallet.money -= item.price;
   if (item.sand) up.bank = Math.max(0, up.bank - item.sand);
   if (item.group === 'furnace' || item.group === 'cauldron' || item.group === 'gun') { if (!up.shop[item.group]) up.shop[item.group] = {}; up.shop[item.group][item.ladder] = item.step; } else if (item.group === 'key') up.shop[item.flag] = 1; else up.shop[item.group] = item.step;

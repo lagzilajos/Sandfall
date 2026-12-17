@@ -80,4 +80,4 @@ The game saves automatically every 30 seconds, when you pause, and when you clos
 - The hose reel is at the rear left corner of the deck; take or hang the hose from behind. Chest, reel, cab door and seat each have their own spot; the nearest wins.
 - The hose only sucks water inside a placed wall (`Only inside a wall` when aimed at the sea).
 
-- **Truck key also in the shop's Keys row (designer change 2026-12-17):** a Truck key card (same price as at the hangar bench, `MACHINE.price`, coins) sits next to the Hangar key and the Gun shop key; it needs the Hangar key first (greyed, "needs the Hangar key"), buys exactly what the hangar bench's Machine key buys (`levels.machine = 1`, shop radar carried over, tarp rolls up) and shows owned in both places.
+- **Truck key (designer change 2026-12-17):** the Truck key is sold only at the hangar bench, as a key row at the bottom of the hangar menu (key icon, price in coins, Buy; the row disappears once owned), no longer a column and not in the shop. It sets `levels.machine = 1` as before.

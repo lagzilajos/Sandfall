@@ -421,4 +421,4 @@ Crane column directly behind the cab on a pedestal deck (in front of the bed), s
 - **Dashboard:** the cab's dash is a low panel across the front (its ends sunk into the front pillars) with a lip along the driver's edge, a steering wheel on a column facing the eye, two round gauges (fuel, water: needles follow `machine.fuel / fuelMax` and `machine.water / waterMax`, `setGauges`) on the left and, on the driver's right, the radar unit (a panel leaning to the eye with a hood, a ring and the round screen) set into the panel; nothing passes through it and the forward view stays clear.
 
 
-- **Designer change 2026-12-17 (truck key in the shop):** the machine key is also sold as the **Truck key** in the shop counter's Keys row (same price, needs the Hangar key first; same purchase as the hangar bench, shows owned in both).
+- **Designer change 2026-12-17 (truck key row):** the Truck key is a key row at the bottom of the hangar menu (not a column; `STATIONS.hangar.columns` has no `machine`), bought through the same `machine` step; it is not sold in the shop.

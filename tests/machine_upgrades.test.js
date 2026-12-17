@@ -27,8 +27,8 @@ test('the ladders are locked until the machine is bought; the machine key costs 
   expect(buy(up, 'mbed', 'hangar', w)).toEqual({ ok: true }); expect(w.money).toBe(13000); expect(up.levels.mbed).toBe(1);
   expect(buy(up, 'mbed', 'bench', w)).toEqual({ ok: false, reason: 'station' });
 });
-test('the hangar menu has eight columns, all paid in coins', () => {
-  expect(STATIONS.hangar.columns).toEqual(['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack']);
+test('the hangar menu has seven columns (the Truck key is a key row below them, not a column), all paid in coins', () => {
+  expect(STATIONS.hangar.columns).toEqual(['barrow', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack']); expect(STATIONS.hangar.columns).not.toContain('machine');
   for (const id of ['machine', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack']) { const b = BRANCHES.find((x) => x.id === id); expect(b.station).toBe('hangar'); expect(b.costs.length).toBe(b.levels.length - 1); }
   expect(BRANCHES.find((x) => x.id === 'mbed').costs).toEqual(MACHINE.costs.bed);
 });

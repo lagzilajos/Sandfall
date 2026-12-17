@@ -182,7 +182,7 @@ export const STATIONS = {
   bench: { title: 'Workbench', columns: ['crack', 'tool', 'mug', 'wall'] }, // the Hut key is a small buy row at the bottom of this menu (skillTree.js), not a column
   wallbench: { title: 'Wall bench', columns: ['wall'] },
   closet: { title: 'Closet', columns: ['boots', 'suit'] },
-  hangar: { title: 'Hangar', columns: ['barrow', 'machine', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack'] },
+  hangar: { title: 'Hangar', columns: ['barrow', 'mbed', 'mgrab', 'mtank', 'mwater', 'mradar', 'mtrack'] },
   cranebench: { title: 'Crane bench', columns: ['mreach', 'mspeed', 'mengine', 'msuck', 'mwsuck'] }, // the bench with the crane arm and the engine, inside the hangar
 };
 /** Which station sells level `i` of branch `b`: the level's own `station`, else the branch's, else the workbench. */
