@@ -9,6 +9,7 @@ const WOOD = new THREE.MeshLambertMaterial({ color: '#9a6a3c' });
 const DARK = new THREE.MeshLambertMaterial({ color: '#6b4524' });
 const BOARD = new THREE.MeshLambertMaterial({ color: '#efe0b8', emissive: '#8c7b52' });
 const PLAQUE = new THREE.MeshLambertMaterial({ color: '#f2c14e' });
+const _bb = new THREE.Box3();
 
 // the eight spots (x along the shelf, tier): the tall things (idol, anchor, chest) on the lower shelf, the small ones above, the crown on top
 const W = 2.5, TOP = 1.46, TIERS = [0.22, 0.92, TOP + 0.06]; // the third 'tier' is the top of the unit
@@ -27,17 +28,26 @@ export function createShelf(hut) {
   for (const s of [-1, 1]) box(0.08, TOP, D, DARK, s * (W / 2), TOP / 2, 0); // sides
   box(W + 0.16, 0.08, D + 0.06, DARK, 0, TOP + 0.02, 0); // top cap
   box(W, TOP - 0.1, 0.03, BOARD, 0, (TOP + 0.1) / 2, -D / 2 + 0.02); // backboard
-  for (const y of TIERS) box(W, 0.05, D, WOOD, 0, y - 0.025, 0); // the two shelves
+  for (const y of TIERS.slice(0, 2)) box(W, 0.05, D, WOOD, 0, y - 0.025, 0); // the two shelves (the top 'tier' is the cap itself: a board there lay in the cap's top face and flickered)
   box(W, 0.12, D, DARK, 0, 0.06, 0); // plinth
   for (const s of [-1, 1]) box(0.06, 0.05, 0.06, DARK, s * (W / 2), TOP + 0.09, 0);
   const spots = {};
   for (const id of KIND_IDS) {
     const [x, tier] = SHELF_SPOTS[id], y = TIERS[tier];
     const model = buildModel(id), ghost = buildSilhouette(id);
-    for (const m of [model, ghost]) { m.position.set(x, y, 0.02); m.rotation.y = -0.25; g.add(m); }
+    for (const m of [model, ghost]) { m.rotation.y = -0.25; m.position.set(x, 0, 0); g.add(m); }
+    // seat each find clearly on its board and inside the shelf (designer bug report 2026-12-17: the top flickered): its lowest point floats 5 mm
+    // above the board, and it is centred between the backboard and the front edge (scaled down if it is deeper than that room), so no face of a
+    // find lies in the board's plane or pokes through the backboard
+    _bb.setFromObject(ghost);
+    const room = (D / 2 - 0.015) - (-D / 2 + 0.05), deep = _bb.max.z - _bb.min.z, k = deep > room ? room / deep : 1;
+    for (const m of [model, ghost]) m.scale.setScalar(k);
+    _bb.setFromObject(ghost);
+    const dy = y + 0.005 - _bb.min.y, dz = ((D / 2 - 0.015) + (-D / 2 + 0.05)) / 2 - (_bb.max.z + _bb.min.z) / 2;
+    for (const m of [model, ghost]) { m.position.y += dy; m.position.z += dz; }
     model.visible = false;
-    if (tier === 2) box(0.2, 0.03, 0.012, PLAQUE, x, TOP + 0.02, D / 2 + 0.036); // the crown's brass plate on the front of the top cap
-    else box(0.2, 0.012, 0.02, PLAQUE, x, y - 0.045, D / 2 - 0.0); // a little brass plate on the shelf edge
+    if (tier === 2) box(0.2, 0.03, 0.012, PLAQUE, x, TOP + 0.02, (D + 0.06) / 2 + 0.01); // the crown's brass plate, 4 mm proud of the top cap's front face
+    else box(0.2, 0.012, 0.02, PLAQUE, x, y - 0.025, D / 2); // a little brass plate set into the shelf edge (its front 1 cm proud, its top and bottom inside the board)
     spots[id] = { model, ghost };
   }
   const at = HUT_INSIDE.shelf; // against the left wall, front facing into the room, a bit smaller than it was outside to fit
