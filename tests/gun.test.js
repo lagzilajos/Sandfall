@@ -5,7 +5,7 @@ import { Heightfield } from '../src/world/heightfield.js';
 import { dirFromPole } from '../src/world/landmarks.js';
 import { newCrabs, spawnCrab } from '../src/game/crabs.js';
 import { newUpgrades, statsFor, sanitizeUpgrades } from '../src/game/upgrades.js';
-import { SHOP_ITEMS, buyItem, itemState } from '../src/game/shop.js';
+import { SHOP_ITEMS, GUN_SHOP_ITEMS, buyItem, itemState } from '../src/game/shop.js';
 import { newInventory, selectSlot, held, unlocked, SLOTS } from '../src/game/inventory.js';
 import { newSurvival } from '../src/game/survival.js';
 import { spawnState } from '../src/player/controller.js';
@@ -16,7 +16,7 @@ import {
 
 const lvl = (o = {}) => ({ ...newGunShop(), owned: 1, ...o });
 const stOf = (o) => gunStats(lvl(o));
-const item = (id) => SHOP_ITEMS.find((i) => i.id === id);
+const item = (id) => GUN_SHOP_ITEMS.find((i) => i.id === id);
 const lcg = (seed = 3) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 const FAR = dirFromPole(500, 1).multiplyScalar(R); // far from the hourglass
 const NEAR = dirFromPole(2, 0.3).multiplyScalar(R); // at the hourglass
@@ -24,7 +24,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * 180 / Math.PI;
 
 test('prices and order of the gun and every mod ladder', () => {
-  const g = SHOP_ITEMS.filter((i) => i.group === 'gun');
+  const g = GUN_SHOP_ITEMS.filter((i) => i.group === 'gun');
   expect(g.map((i) => [i.id, i.price])).toEqual([['gun', 400], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500]]);
   expect(GUN.mag).toEqual([6, 10, 16, 24]); expect(GUN.scope).toEqual([1, 1.5, 2.5]); expect(GUN.acc).toEqual([4, 2, 0.8]); expect(GUN.rate).toEqual([0.6, 0.4, 0.3, 0.25]);
 });

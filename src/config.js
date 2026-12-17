@@ -86,6 +86,7 @@ export const MONEY_PER_SIP = 1; // coins for each boiled sip
 export const EVAP_RANGE = 2.8; // metres from the evaporator's centre where F pours
 export const EVAP_OFFLINE_MAX = 12 * 3600; // seconds of boiling that still counts while the game was closed
 // Shop and hand pump (money loop, slice C)
+export const GUNSHOP_RANGE = 1.4; // metres from the spot in front of the gun shop's counter where E opens the gun shop
 export const SHOP_RANGE = 1.45; // metres from the spot in front of the shop counter (inside the hut) where E opens the shop; you must be inside the hut
 export const WALLBENCH_RANGE = 1.1; // metres from the spot in front of the wall bench (inside the hut) where E opens its menu
 export const CLOSET_RANGE = 0.95; // metres from the spot in front of the closet (inside the hut) where E opens its menu
@@ -280,6 +281,10 @@ export const CRABS = {
   hurtFlash: 0.2, // s a crab shows white after hitCrab
   deadTime: 0.6, // s the beaten crab takes to tip over and vanish
 };
+
+/** Punching crabs (designer 2026-12-17): with slot 1 (bare hands, no sand in them) a click with a crab close in front of you hits it. `range`: m from you to the crab's edge; `cone`: degrees
+ *  either side of where you look; `dmg` hit points; `push` m the crab is shoved away; `cooldown` s between punches. Works with or without the gun, on land or wading; not swimming, not in the cab. */
+export const PUNCH = { range: 1.8, cone: 45, dmg: 1, push: 2.5, cooldown: 0.5 };
 
 /** The sand gun (spec §7.9; designer 2026-12-16): bought at the shop counter (slot 7), shoots sand balls at the night crabs. Every mod is a ladder bought in order with coins;
  *  `mag` / `scope` / `acc` / `rate` / `burst` hold the value at each step (index 0 = the gun as bought), `*Prices` the price of step 1.. . */

@@ -32,8 +32,9 @@ import { createEvapLabel } from './ui/evapLabel.js';
 import { newEvaporator, tickEvaporator, isBoiling, catchUp, evapStats } from './game/evaporator.js';
 import { createSkillTree } from './ui/skillTree.js';
 import { newUpgrades, statsFor, buy, deposit, carryLimit, hasSack, poolKey } from './game/upgrades.js';
-import { HOURGLASS_DIR, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAULDRON_DIR, EVAP_TANK_DIR, HUT_DOOR_DIR, HUT, hutLocal, insideHut, HANGAR, HANGAR_DOOR_DIR, HANGAR_MENU_DIR, CRANEBENCH_DIR, hangarLocal, hangarPoint, insideHangar, groundDistance } from './world/landmarks.js';
+import { HOURGLASS_DIR, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, WALLBENCH_DIR, CLOSET_DIR, CAULDRON_DIR, EVAP_TANK_DIR, HUT_DOOR_DIR, HUT, hutLocal, insideHut, HANGAR, HANGAR_DOOR_DIR, HANGAR_MENU_DIR, CRANEBENCH_DIR, GUNSHOP_STAND_DIR, hangarLocal, hangarPoint, insideHangar, groundDistance } from './world/landmarks.js';
 import { createHut } from './render/hut.js';
+import { createGunShop } from './render/gunshop.js';
 import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createHoseLine } from './render/hoseLine.js';
@@ -63,6 +64,7 @@ import { createStationsView } from './render/stations.js';
 import { PLANET } from './config.js';
 import { newCrabs, clearCrabs, tickCrabs, spawnCrab, hitCrab, nearestCrab } from './game/crabs.js';
 import { createCrabsView } from './render/crabs.js';
+import { newPunch, tickPunch, punch } from './game/punch.js';
 import { newGun, clearBalls, capAmmo, reload as gunReload, fire as gunFire, tickBalls, zoomFor, crossRadius, liveBalls } from './game/gun.js';
 import { createGunBalls } from './render/gunBalls.js';
 import { GUN } from './config.js';
@@ -71,7 +73,7 @@ import { createWallView } from './render/wall.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
 import { SHELF_DIR } from './world/landmarks.js';
-import { TREASURE, WALL_PICKUP_RANGE, WALL_DRY_CHECK, EVAP_RANGE, HOPPER_RANGE, SHOP_RANGE, WALLBENCH_RANGE, CLOSET_RANGE, HUT_DOOR_RANGE, HANGAR_DOOR_RANGE, HANGAR_MENU_RANGE, CRANEBENCH_RANGE, SCOOP_SIPS, PUMP_PLACE_REACH, FUEL } from './config.js';
+import { TREASURE, WALL_PICKUP_RANGE, WALL_DRY_CHECK, EVAP_RANGE, HOPPER_RANGE, SHOP_RANGE, WALLBENCH_RANGE, CLOSET_RANGE, HUT_DOOR_RANGE, HANGAR_DOOR_RANGE, HANGAR_MENU_RANGE, CRANEBENCH_RANGE, GUNSHOP_RANGE, SCOOP_SIPS, PUMP_PLACE_REACH, FUEL } from './config.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -220,8 +222,10 @@ const cauldron = newCauldron(); // the fuel cauldron's pot and your fuel can (de
 const hut = newHut(); // the shop hut's lock: whether you carry its key and whether its door is open for good
 const machine = newMachine(); // the big machine's state (bought in the hangar)
 const hangar = newHangar(); // the hangar's lock : whether you carry its key and whether it is open for good
+const punchState = newPunch(); // the punch's cooldown
 const hutView = createHut(scene, heightfield);
 const hangarView = createHangar(scene, heightfield);
+const gunshopView = createGunShop(scene, heightfield);
 const machineView = createMachineView(scene, heightfield, hangarView.tarp);
 const machineBar = createMachineBar(); // bed / grab / fuel, shown instead of the hotbar while you sit in the cab
 // --- the big machine in the world: standing in the hangar, getting in and out, driving from the cab ---
@@ -451,8 +455,8 @@ const shopScreen = createShopScreen({
   onSellAll() { if (sellEverything(treasure, wallet).ok) save(); shopScreen.refresh(); },
   onClose: () => closeShop(),
 });
-function openShop() {
-  shopOpen = true; input.menuOpen = true; shopScreen.show(upgrades, wallet, treasure);
+function openShop(kind = 'shop') {
+  shopOpen = true; input.menuOpen = true; shopScreen.show(upgrades, wallet, treasure, kind); // kind 'gun': the gun shop kiosk's menu
   if (document.pointerLockElement) document.exitPointerLock(); // free the cursor to click the cards
 }
 function closeShop() {
@@ -570,7 +574,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -627,7 +631,7 @@ const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
   scenery.update(clock, camera.position);
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
-  if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); }
+  if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); }
   renderer.info.reset();
   renderer.render(scene, camera);
   if (!withHands) return;
@@ -712,7 +716,7 @@ function frame(now) {
   { const blocked = hutView.doorBlocked(); if (blocked !== hutDoorBlocked) { hutDoorBlocked = blocked; setObstacleEnabled(HUT_DOOR_ID, blocked); } }
   { const blocked = hangarView.doorBlocked(); if (blocked !== hangarDoorBlocked) { hangarDoorBlocked = blocked; setObstacleEnabled(HANGAR_DOOR_ID, blocked); } }
   { const solid = machineView.tarpSolid(); if (solid !== tarpBlocked) { tarpBlocked = solid; setObstacleEnabled(TARP_ID, solid); } } // the hanging tarp curtains are a wall
-  tickBoiling(dt);
+  tickBoiling(dt); tickPunch(punchState, dt);
   tickCauldron(dt); tickPump(dt); tickWallDry(dt); // a motor pump runs by itself (also while the shop or the workbench is open); a paused game never gets here
   if (benchOpen || shopOpen) {
     updateBenchLabel(false); updateEvapLabel(false);
@@ -786,6 +790,7 @@ function frame(now) {
     evapNear = nearEvap || nearHopper || nearTank;
     const nearShop = inHut && groundDistance(player.pos, SHOP_DIR) <= SHOP_RANGE; // the counter is inside the hut
     const nearWallBench = inHut && groundDistance(player.pos, WALLBENCH_DIR) <= WALLBENCH_RANGE; // so are the wall bench, the closet and the trophy shelf (their circles never overlap)
+    const nearGunShop = !swimming && !inHut && groundDistance(player.pos, GUNSHOP_STAND_DIR) <= GUNSHOP_RANGE; // in front of the gun shop's counter
     const nearCloset = inHut && groundDistance(player.pos, CLOSET_DIR) <= CLOSET_RANGE;
     const nearCauldron = !swimming && !!stats.cauldronOn && groundDistance(player.pos, CAULDRON_DIR) <= FUEL.range;
     // hold click next to a complete cauldron: stir (whatever is in your hand; the click does nothing else meanwhile)
@@ -892,6 +897,7 @@ function frame(now) {
       else if (nearHangarMenu) openBench('hangar');
       else if (nearBench) openBench();
       else if (nearShop) openShop();
+      else if (nearGunShop) openShop('gun');
       else if (nearWallBench) openBench('wallbench');
       else if (nearCloset) openBench('closet');
       else if (nearCauldron) { if ((pumpHeld && isMotor(pump) ? fuelPumpFromCauldron(cauldron, pump, fuelMax(pump)) : takeFuel(cauldron, stats.cauldron)).ok) { hands.scoopWater(); save(); } else refuse(); }
@@ -994,7 +1000,9 @@ function frame(now) {
     else if (inp.throw && handSea.sips > 0) { // spill the water: a small splash just ahead
       spillHandSea(handSea); hands.throwFlick(); throwFx.splash(camera.position.clone().addScaledVector(_view, 1.6));
     } else if (inp.throw && holdsSand(held(inv))) {
-      if (poolAmount() > 0 && !canBuild) refuse(); // too deep: sand stays in your hand (the ring is red)
+      if (held(inv) === 'hands' && poolAmount() <= 0) { // bare, empty hands: a punch (a miss still plays the jab; nothing else happens)
+        if (punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab }).ok) hands.punch();
+      } else if (poolAmount() > 0 && !canBuild) refuse(); // too deep: sand stays in your hand (the ring is red)
       else if (poolAmount() > 0) {
         const land = target.clone().multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(target)));
         const { used } = throwSand(sand, target, heightfield, ...throwPower(), wall, poolNow());
@@ -1037,6 +1045,7 @@ function frame(now) {
     else if (nearMachineDoor) hintText = 'E — get in';
     else if (nearHangarMenu) hintText = 'E — open the hangar';
     else if (nearShop && !nearBench) hintText = 'E — open the shop';
+    else if (nearGunShop) hintText = 'E — gun shop';
     else if (nearWallBench) hintText = 'E — wall bench';
     else if (nearCloset) hintText = 'E — closet';
     else if (nearBench) hintText = poolAmount() > 0 ? 'F — put your sand in the workbench · E — open it' : 'E — open the workbench';

@@ -1,7 +1,7 @@
 // The shop screen (design §7.18), styled like the workbench skill tree: wooden board, one column per ladder, cards with
 // drawn icons, a coin price and a Buy button. A card is greyed with a padlock when the step before it (or the wall) is missing,
 // shows "Owned" once bought. No instructions: the cards say it all.
-import { SHOP_ITEMS, itemState, priceParts, cauldronStands, furnaceText, cauldronText, gunText, bagCounts, bagValue } from '../game/shop.js';
+import { SHOP_ITEMS, GUN_SHOP_ITEMS, itemState, priceParts, cauldronStands, furnaceText, cauldronText, gunText, bagCounts, bagValue } from '../game/shop.js';
 import { kindOf } from '../game/treasure.js';
 import { TREASURE_ICONS } from './treasureIcons.js';
 import { BRANCHES } from '../game/upgrades.js';
@@ -114,17 +114,18 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
   </style>
   <div class="board">
     <div class="awning"></div>
-    <header><h2>Shop</h2><div class="purse">${COIN}<span class="n">0</span><span class="sandp">${SAND}<span class="sn">0</span></span></div></header>
+    <header><h2 class="ttl">Shop</h2><div class="purse">${COIN}<span class="n">0</span><span class="sandp">${SAND}<span class="sn">0</span></span></div></header>
     <div class="cols"></div>
     <footer><button class="close">Close (E)</button></footer>
   </div>`;
   document.body.append(el);
   const cols = el.querySelector('.cols'), purse = el.querySelector('.purse .n'), sandN = el.querySelector('.purse .sn');
   el.querySelector('.close').onclick = () => onClose();
-  let up = null, wallet = null, bought = null, treasure = null, lastKey = '', lastShape = '';
+  let up = null, wallet = null, bought = null, treasure = null, lastKey = '', lastShape = '', mode = 'shop'; // mode: 'shop' (the counter in the hut) or 'gun' (the gun shop kiosk)
+  const ttl = el.querySelector('.ttl'), awning = el.querySelector('.awning'), allItems = [...SHOP_ITEMS, ...GUN_SHOP_ITEMS];
   const bagKey = () => (treasure ? treasure.bag.join(',') : '');
   // what the markup depends on apart from the money: which cards are owned / locked / soon / a button (and whether the cauldron shows)
-  const shape = () => `${cauldronStands(up)}|${SHOP_ITEMS.map((i) => { const st = itemState(up, wallet.money, i); return st === 'poor' || st === 'ready' ? 'b' : st[0]; }).join('')}`;
+  const shape = () => `${cauldronStands(up)}|${allItems.map((i) => { const st = itemState(up, wallet.money, i); return st === 'poor' || st === 'ready' ? 'b' : st[0]; }).join('')}`;
   const setPurse = () => { purse.textContent = String(Math.floor(wallet.money + 1e-6)); sandN.textContent = String(Math.floor((up.bank || 0) + 1e-6)); };
 
   const card = (item) => {
@@ -139,11 +140,12 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
   function render() {
     setPurse();
     const last = BRANCHES.find((b) => b.id === 'tool').levels.at(-1);
+    const GUNCOL = `<div class="col wide"><h3>Sand gun</h3><div class="gunrow"><div class="nodes">${GUN_SHOP_ITEMS.filter((i) => i.group === 'gun' && i.ladder === 'owned').map(card).join('')}</div><div class="ladders five">${['mag', 'scope', 'acc', 'rate', 'burst'].map((l) => `<div><h4>${{ mag: 'Magazine', scope: 'Scope', acc: 'Accuracy', rate: 'Fire rate', burst: 'Burst' }[l]}</h4><div class="nodes">${base('Start', l, ICONS['gun_' + l], l === 'scope' ? 'no scope' : l === 'burst' ? 'one ball a shot' : gunText(l, 0))}${GUN_SHOP_ITEMS.filter((i) => i.group === 'gun' && i.ladder === l).map(card).join('')}</div></div>`).join('')}</div></div></div>`;
+    if (mode === 'gun') { cols.innerHTML = GUNCOL.replace('<h3>Sand gun</h3>', ''); cols.querySelectorAll('button.card').forEach((b) => { b.onclick = () => onBuy(b.dataset.id); }); bought = null; lastKey = bagKey(); lastShape = shape(); return; }
     cols.innerHTML = `<div class="col"><h3>Sand tools</h3><div class="nodes">${base(last.name, 'toy', ICONS.toyShovel, 'from the workbench')}${SHOP_ITEMS.filter((i) => i.group === 'tool').map(card).join('')}</div></div>
       <div class="col"><h3>Pump</h3><div class="nodes">${base('Mug', 'mug', MUG_ICON, 'your start')}${SHOP_ITEMS.filter((i) => i.group === 'pump').map(card).join('')}</div></div>
       <div class="col"><h3>Net</h3><div class="nodes">${base('Bare hands', 'net', HANDS_ICON, `carry ${TREASURE.bagStart} find`)}${SHOP_ITEMS.filter((i) => i.group === 'net').map(card).join('')}</div></div>
       <div class="col wide"><h3>Furnace</h3><div class="ladders four">${['size', 'speed', 'money', 'reserve'].map((l) => `<div><h4>${{ size: 'Pot size', speed: 'Fire speed', money: 'Coins per sip', reserve: 'Water tank' }[l]}</h4><div class="nodes">${base(l === 'reserve' ? 'No tank' : 'Start', l, ICONS[l], furnaceText(l, 0))}${SHOP_ITEMS.filter((i) => i.group === 'furnace' && i.ladder === l).map(card).join('')}</div></div>`).join('')}</div></div>
-      <div class="col wide"><h3>Sand gun</h3><div class="gunrow"><div class="nodes">${SHOP_ITEMS.filter((i) => i.group === 'gun' && i.ladder === 'owned').map(card).join('')}</div><div class="ladders five">${['mag', 'scope', 'acc', 'rate', 'burst'].map((l) => `<div><h4>${{ mag: 'Magazine', scope: 'Scope', acc: 'Accuracy', rate: 'Fire rate', burst: 'Burst' }[l]}</h4><div class="nodes">${base('Start', l, ICONS['gun_' + l], l === 'scope' ? 'no scope' : l === 'burst' ? 'one ball a shot' : gunText(l, 0))}${SHOP_ITEMS.filter((i) => i.group === 'gun' && i.ladder === l).map(card).join('')}</div></div>`).join('')}</div></div></div>
       <div class="col wide"><h3>Hangar</h3><div class="nodes">${SHOP_ITEMS.filter((i) => i.group === 'key').map(card).join('')}</div></div>
       ${cauldronStands(up) ? `<div class="col wide"><h3>Cauldron</h3><div class="ladders four">${['size', 'recipe', 'can', 'stir'].map((l) => `<div><h4>${{ size: 'Pot size', recipe: 'Recipe', can: 'Fuel can', stir: 'Paddle' }[l]}</h4><div class="nodes">${base('Start', l, ICONS['ca_' + l], cauldronText(l, 0))}${SHOP_ITEMS.filter((i) => i.group === 'cauldron' && i.ladder === l).map(card).join('')}</div></div>`).join('')}</div></div>` : ''}`;
     // the treasure you carry: one row per kind (with how many), a Sell button each and Sell all
@@ -160,7 +162,7 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
   }
   return {
     get open() { return el.style.display !== 'none' && el.style.display !== ''; },
-    show(upgrades, w, t = null) { up = upgrades; wallet = w; treasure = t; el.style.display = 'grid'; render(); },
+    show(upgrades, w, t = null, kind = 'shop') { up = upgrades; wallet = w; treasure = t; mode = kind; ttl.textContent = kind === 'gun' ? 'Gun shop' : 'Shop'; el.style.display = 'grid'; render(); },
     /** Redraw (after selling). */
     refresh() { render(); },
     /** Per frame while open. The cards are never rebuilt just because coins came in (a click would be lost: the button under the cursor would be
@@ -170,7 +172,7 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
       if (bagKey() !== lastKey || shape() !== lastShape) { render(); return; }
       setPurse();
       cols.querySelectorAll('button.card[data-id]').forEach((b) => {
-        const item = SHOP_ITEMS.find((i) => i.id === b.dataset.id);
+        const item = allItems.find((i) => i.id === b.dataset.id);
         b.classList.toggle('poor', itemState(up, wallet.money, item) === 'poor');
         const miss = priceParts(up, wallet.money, item);
         b.querySelector('.pc')?.classList.toggle('missing', miss.coins);

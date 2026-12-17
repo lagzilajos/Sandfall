@@ -13,8 +13,8 @@ const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs
 const CAN_SCALE = [1, 1.12, 1.25, 1.4]; // the held can grows with the Fuel can upgrade
 const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the wrist for the fuel can: palm down, back of the hand up
 const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's grip: lift it into view
-const GUN_HOLD = new THREE.Vector3(0, 0, 0), GUN_LEFT = new THREE.Vector3(0, 0, 0); // fine-tuning: the gun's grip in the right fist, the left fist on the fore-grip
-const GUN_POSE = { yaw: 0.5, pitch: 0.0, scale: 0.72 }; // how the blaster is turned and sized in the hands (hands.gunPose, to tune from a test script)
+const GUN_HOLD = new THREE.Vector3(0, 0, 0), GUN_LEFT = new THREE.Vector3(-0.03, 0.06, 0); // fine-tuning: the gun's grip in the right fist, the left fist on the fore-grip
+const GUN_POSE = { yaw: 0.1, pitch: 0.0, scale: 0.8, dx: 0.11, dy: -0.085, dz: 0, aimDx: 0.15, aimDy: 0.02 }; // dx/dy/dz: where the fists carry it (shifted low and right so the hopper stays off the crosshair); aimDx/aimDy: how far it comes up to the centre with the scope // how the blaster is turned and sized in the hands (hands.gunPose, to tune from a test script)
 const PUMP_YAW = Math.PI * 0.82, CAN_YAW = -0.22; // how the carried pump / fuel can are turned toward the camera
 const KEYHOLD = { rx: 0.2, ry: 0.5, rz: 0, bow: new THREE.Vector3(0, 0, 0.0), nudge: new THREE.Vector3(0.004, -0.006, 0.01) }; // key pose in the pinch (window.__keyhold to tune)
 const KEY_CENTRE = new THREE.Vector3(0, -0.005, -0.055); // the middle of the key's shaft (the model lies along -z from its bow)
@@ -607,7 +607,10 @@ function buildGun() {
   add(cyl(0.026, 0.22), BODY, 0, 0.047, -0.195, Math.PI / 2); // the fat barrel
   add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.15, Math.PI / 2); add(cyl(0.0285, 0.012), TRIM, 0, 0.047, -0.235, Math.PI / 2); // two bands
   add(cyl(0.033, 0.02), DARKM, 0, 0.047, -0.31, Math.PI / 2); // the muzzle ring
-  add(box(0.03, 0.075, 0.03), GRIP, 0, -0.005, -0.2); // the vertical fore-grip under the barrel, in the left fist
+  add(box(0.04, 0.036, 0.15), TRIM, 0, 0.012, -0.17); // the handguard under the barrel (the left hand cups it, palm up)
+  add(box(0.03, 0.04, 0.05), GRIP, 0, -0.012, -0.17); // a small fore-grip block under it
+  // the shoulder stock behind the grip: it goes back toward the player and off the bottom right of the screen
+  add(box(0.04, 0.068, 0.13), BODY, 0, 0.037, 0.08); add(box(0.044, 0.1, 0.03), DARKM, 0, 0.03, 0.155); // (it starts 1.5 cm inside the receiver's rear band; the butt pad overlaps its end)
   // the glass hopper on top: sand shows inside it up to the level of the ammo
   add(cyl(0.03, 0.08, 12), GLASS, 0, 0.1, -0.045).renderOrder = 3;
   const fill = add(cyl(0.024, 0.075, 12), SANDF, 0, 0.1, -0.045);
@@ -620,7 +623,7 @@ function buildGun() {
   sadd(cyl(0.019, 0.01), LENS, 0, 0.095, -0.268, Math.PI / 2); sadd(cyl(0.019, 0.012), DARKM, 0, 0.095, -0.133, Math.PI / 2);
   const FILL_BOTTOM = 0.066, FILL_H = 0.07;
   return {
-    group: g, body, foreGrip: new THREE.Vector3(0, -0.005, -0.2),
+    group: g, body, foreGrip: new THREE.Vector3(0, 0.0, -0.17),
     setFill(f) { const k = Math.max(0.001, Math.min(1, f)); fill.visible = f > 0.01; fill.scale.y = k; fill.position.y = FILL_BOTTOM + FILL_H * k / 2 + 0.004; },
     setScope(on) { scope.visible = !!on; },
   };
@@ -748,6 +751,7 @@ export function createHands() {
   let swimming = false, swimK = 0; // 0..1: hands lowered out of view while swimming
   let switchT = 1; // 0..1: drop down then up
   let throwT = 1; // 0..1 animation progress
+  let punchT = 1; // the fist jab (0..1 over 0.25 s)
   let drinking = false, drinkK = 0, slurpT = 1; // mug at the mouth (0..1, eased) and a little pulse per slurp
   let bobT = 0, trickleT = 0, mugTilt = 0, scoopT = 1, fillT = 1;
   const _qIdent = new THREE.Quaternion(), _G = new THREE.Vector3(), _w = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -800,6 +804,8 @@ export function createHands() {
     /** True once the hands are completely out of view (the caller can skip drawing them). */
     isHidden() { return swimK >= 0.995; },
     throwFlick() { throwT = 0; },
+    /** A punch (bare hands, click with nothing in them): the right fist jabs forward and back. */
+    punch() { punchT = 0; },
     keyPush() { grabT = 0; }, // putting the key in the lock: just the small dip of the hand, no throw (no sand, no two-hand pose)
     /** The treasure kind in your hand (the last one in the bag), or null for a bare hand. */
     setFind(kind) { setFindKind(kind || null); },
@@ -842,6 +848,7 @@ export function createHands() {
       if (!swimming && swimK < 0.005) swimK = 0; else if (swimming && swimK > 0.995) swimK = 1;
       scene.position.y = -swimK * 1.2;
       throwT = Math.min(1, throwT + dt / 0.38);
+      punchT = Math.min(1, punchT + dt / 0.25);
       drinkK += ((drinking && shown === 'mug' ? 1 : 0) - drinkK) * Math.min(1, dt * 7);
       slurpT = Math.min(1, slurpT + dt / 0.4);
       scoopT = Math.min(1, scoopT + dt / 0.7);
@@ -876,6 +883,7 @@ export function createHands() {
       if (holding) target = showKey() ? POSES.keyPinch : POSES.cradle;
       if (shown === 'hands' && throwT < 1) target = throwT < 0.35 ? POSES.pinch : POSES.open;
       if (shown === 'hands' && scoopT < 1) target = scoopT < 0.45 ? POSES.reach : POSES.pinch;
+      if (shown === 'hands' && punchT < 1) target = POSES.grip; // the fist
       if (pairHands) {
         target = POSES.cupped;
         if (throwT < 1 && throwT >= 0.35) target = POSES.open;
@@ -892,6 +900,7 @@ export function createHands() {
         const fling = t < 0.3 ? -0.3 * ease(t / 0.3) : Math.sin(((t - 0.3) / 0.7) * Math.PI);
         z -= 0.12 * fling; y += 0.05 * fling + 0.02 * wind; rx += 0.6 * fling - 0.3 * wind;
       }
+      if (shown === 'hands' && punchT < 1) { const k = Math.sin(punchT * Math.PI); z -= 0.26 * k; y += 0.06 * k; x -= 0.08 * k; rx -= 0.35 * k; } // the jab: out ahead and back
       if (shown === 'hands' && grabT < 1 && !pairHands) { const k = Math.sin(grabT * Math.PI); y -= 0.03 * k; z -= 0.04 * k; rx -= 0.25 * k; } // a little dip as the hand closes on the find
       if (shown === 'hands' && scoopT < 1) {
         // reach down and forward to the pile, fingers open; pinch at the bottom; lift back
@@ -974,7 +983,7 @@ export function createHands() {
       if (shown === 'gun') {
         // both fists on the blaster, held out low on the right; every shot kicks it back and up, a reload tips the hopper toward you
         gunReloadK = gunReloadT < 1 ? bell(gunReloadT, 0.25, 0.7) : 0;
-        x = 0.2 - 0.06 * gunAim; y = REST.y - 0.03 - drop + Math.abs(Math.sin(bobT)) * bobAmp - 0.05 * gunAim - 0.02 * gunReloadK + 0.008 * gunKick; z = -0.4 + 0.035 * gunKick + 0.03 * gunReloadK; rx = 0.95 - 0.12 * gunKick; ry = -0.1; rz = -1.4;
+        x = 0.2 + GUN_POSE.dx - GUN_POSE.aimDx * gunAim; y = REST.y - 0.03 + GUN_POSE.dy - drop + Math.abs(Math.sin(bobT)) * bobAmp + GUN_POSE.aimDy * gunAim - 0.02 * gunReloadK + 0.008 * gunKick; z = -0.4 + GUN_POSE.dz + 0.035 * gunKick + 0.03 * gunReloadK; rx = 0.95 - 0.12 * gunKick; ry = -0.1; rz = -1.4;
       }
       if (shown === 'hose') {
         // the hose's nozzle in the fist, held out forward (the same wrist as the fuel can); sucking makes it shiver a little
@@ -1284,7 +1293,7 @@ export function createHands() {
         _G.copy(gunHeld.foreGrip).applyMatrix4(gunHeld.group.matrixWorld); // where the post is
         leftRig.position.set(0, 0, 0); leftRig.updateMatrixWorld(true);
         L.fingers[1].mid.getWorldPosition(_tipA); L.fingers[1].tip.getWorldPosition(_tipB); _tipA.add(_tipB).multiplyScalar(0.5);
-        leftRig.position.copy(_G).sub(_tipA).add(GUN_LEFT);
+        leftRig.position.copy(_G).sub(_tipA).add(GUN_LEFT); leftRig.position.y -= 0.035 * gunAim; // (aiming: the left hand drops a little so it is off the sight line)
         armL.visible = true;
       }
       L.arm.quaternion.copy(_qIdent); // (a two-handed tool may turn the left forearm below)

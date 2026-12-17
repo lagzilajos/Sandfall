@@ -52,7 +52,7 @@ export function createScenery(scene) {
   const starFrame = new THREE.Group(); starFrame.visible = false; // its +y is the local up; the stars turn slowly with the clock
   const stars = new THREE.Points(makeStars(), starMat); stars.frustumCulled = false; starFrame.add(stars); scene.add(starFrame);
 
-  const _up = new THREE.Vector3(), _east = new THREE.Vector3(), _north = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
+  const _up = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
   const _c = new THREE.Color(), _c2 = new THREE.Color();
   const _lookAt = new THREE.Matrix4();
 
@@ -61,11 +61,12 @@ export function createScenery(scene) {
     /** Set the whole sky look from the clock (every frame, after the camera moved): `camPos` is the eye. Cheap: a handful of colours and 4 objects. */
     update(clock, camPos) {
       const nf = nightFactor(clock), a = sunAngle(clock), sinA = Math.sin(a), warm = Math.sin(Math.PI * nf); // warm: 0 by day and deep night, 1 half way through dusk / dawn
-      // the local frame (planet up, east, north) so the sky is the same wherever you stand on the planet
+      // the sky turns with you over the planet's curve but never spins: the world-space sun path (east = +x, north = +z at the home pole) is carried
+      // to where you stand by the shortest rotation from the pole's up to yours (smooth everywhere but the far pole). The old east = Y x up flipped
+      // round as you walked across the pole, where the island is (designer bug report 2026-12-17: the sun moved when you moved).
       _up.copy(camPos).normalize();
-      _east.crossVectors(_Y, _up); if (_east.lengthSq() < 1e-6) _east.set(1, 0, 0); _east.normalize();
-      _north.crossVectors(_up, _east);
-      _dir.set(0, 0, 0).addScaledVector(_east, Math.cos(a)).addScaledVector(_up, sinA).addScaledVector(_north, 0.6).normalize(); // toward the sun (below the horizon at night)
+      _q.setFromUnitVectors(_Y, _up);
+      _dir.set(Math.cos(a), sinA, 0.6).normalize().applyQuaternion(_q); // toward the sun (below the horizon at night)
       // sky and fog
       _c.copy(SKY).lerp(SKY_NIGHT, nf).lerp(SKY_WARM, warm * 0.7);
       scene.background.copy(_c); scene.fog.color.copy(_c);

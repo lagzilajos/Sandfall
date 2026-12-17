@@ -2,7 +2,7 @@
 // shelf, a door blocker that is switched off once the hut is unlocked) and the cauldron. Obstacles with a finite `top` (kind 'ring')
 // can be jumped over; none are in use right now.
 import * as THREE from 'three';
-import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, TARPFRAME, CRANEBENCH, hutPoint, hangarPoint, dirFromPole, groundDistance } from './landmarks.js';
+import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, TARPFRAME, CRANEBENCH, GUNSHOP, hutPoint, hangarPoint, gunshopPoint, dirFromPole, groundDistance } from './landmarks.js';
 import { PLANET_RADIUS as R } from '../config.js';
 
 export const PLAYER_RADIUS = 0.35;
@@ -20,6 +20,7 @@ export const OBSTACLES = [
   { kind: 'circle', dir: EVAP_TANK_DIR, radius: 0.7, top: -Infinity }, // the reserve water tank beside the furnace (off until bought)
   ...hutObstacles(),
   ...hangarObstacles(),
+  ...gunshopObstacles(),
 ];
 
 export const MACHINE_ID = 'machine';
@@ -65,6 +66,16 @@ function hangarObstacles() {
     seg(CRANEBENCH.x, CRANEBENCH.z - CRANEBENCH.len / 2 + 0.3, CRANEBENCH.x, CRANEBENCH.z + CRANEBENCH.len / 2 - 0.3, 0.55), // the crane bench against the left wall (0.55 each side of its centre line: its depth and a little more)
     seg(-dh, cz, dh, cz, W, HANGAR_DOOR_ID), // the shut roller door
     ...tarpObstacles(),
+  ];
+}
+
+/** The gun shop kiosk (designer 2026-12-17): the back and two side walls and the counter across the open front (you cannot walk in). */
+function gunshopObstacles() {
+  const cx = GUNSHOP.hw - GUNSHOP.t / 2, cz = GUNSHOP.hd - GUNSHOP.t / 2, W = 0.08;
+  const seg = (x1, z1, x2, z2, r = W) => segmentObstacle(gunshopPoint(x1, z1), gunshopPoint(x2, z2), r);
+  return [
+    seg(-cx, -cz, cx, -cz), seg(-cx, -cz, -cx, cz), seg(cx, -cz, cx, cz), // back and sides
+    seg(-GUNSHOP.counterHalf, GUNSHOP.counterZ, GUNSHOP.counterHalf, GUNSHOP.counterZ, 0.45), // the counter and the open front behind it
   ];
 }
 

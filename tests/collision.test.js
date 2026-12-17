@@ -1,11 +1,11 @@
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { blocked, moveBlocked, OBSTACLES, HUT_DOOR_ID, setObstacleEnabled, segmentObstacle } from '../src/world/collision.js';
-import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, SHELF_DIR, WALLBENCH_DIR, CLOSET_DIR, HUT_INSIDE, CAULDRON_DIR, EVAP_TANK_DIR, POND_DIR, HUT, HUT_DIR, HUT_DOOR_DIR, HANGAR, HANGAR_DIR, HANGAR_MENU_DIR, hangarPoint, hutPoint, hutLocal, insideHut, dirFromPole, groundDistance } from '../src/world/landmarks.js';
+import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, SHELF_DIR, WALLBENCH_DIR, CLOSET_DIR, HUT_INSIDE, CAULDRON_DIR, EVAP_TANK_DIR, POND_DIR, HUT, HUT_DIR, HUT_DOOR_DIR, HANGAR, HANGAR_DIR, HANGAR_MENU_DIR, GUNSHOP, GUNSHOP_DIR, GUNSHOP_STAND_DIR, GUNSHOP_STAND, gunshopPoint, gunshopLocal, hangarPoint, hutPoint, hutLocal, insideHut, dirFromPole, groundDistance } from '../src/world/landmarks.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { spawnState, stepPlayer } from '../src/player/controller.js';
 import { scoop } from '../src/game/sand.js';
-import { PLANET_RADIUS as R, EVAP_RANGE, SHOP_RANGE, WALLBENCH_RANGE, CLOSET_RANGE, TREASURE, FUEL, HOPPER_RANGE } from '../src/config.js';
+import { PLANET_RADIUS as R, EVAP_RANGE, SHOP_RANGE, GUNSHOP_RANGE, WALLBENCH_RANGE, CLOSET_RANGE, TREASURE, FUEL, HOPPER_RANGE } from '../src/config.js';
 
 const hf = new Heightfield();
 const idle = { moveX: 0, moveZ: 0, sprint: false, lookDX: 0, lookDY: 0, jump: false };
@@ -28,7 +28,7 @@ test('palm and pillar block, open ground does not', () => {
   expect(blocked(dirFromPole(11, 0), 0)).toBe(false);
   const [pm, pphi] = HOURGLASS_PILLARS[0];
   expect(blocked(dirFromPole(pm, pphi), 5)).toBe(true);
-  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 1); // the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
+  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 4 + 1); // the gun shop (back, two sides, counter) + the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
 });
 test('the workbench is solid, on dry land, and clear of palms, pond and spawn', () => {
   expect(blocked(WORKBENCH_DIR, 0)).toBe(true);
@@ -277,4 +277,24 @@ test('the hangar stations stay reachable around the tarp box (from the door to t
   // walk the lane beside the box: from the door gap (x = 3.5, z = 5) down the right side to the back and across to the work counter
   const path = [[3.5, 5], [F.x + 1.2, F.z1 + 1], [F.x + 1.2, F.z0 - 1], [0, HANGAR_MENU_LOCAL[1]]];
   for (let i = 0; i + 1 < path.length; i++) expect(moveBlocked(hangarPoint(...path[i]), hangarPoint(...path[i + 1]), 0, only)).toBe(false);
+});
+
+test('the gun shop: solid on all sides but the front, on land, you can stand at its counter, clear of every other building, station, palm and the pond', () => {
+  const { hw, hd } = GUNSHOP;
+  for (const [x, z] of [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd]]) expect(hf.groundHeight(gunshopPoint(x, z))).toBeGreaterThan(0.3);
+  expect(blocked(gunshopPoint(0, -hd + 0.1), 0)).toBe(true); // back wall
+  expect(blocked(gunshopPoint(-hw + 0.1, 0), 0)).toBe(true); expect(blocked(gunshopPoint(hw - 0.1, 0), 0)).toBe(true); // sides
+  expect(blocked(gunshopPoint(0, GUNSHOP.counterZ), 0)).toBe(true); // the counter
+  expect(moveBlocked(gunshopPoint(0, hd + 2.5), gunshopPoint(0, 0), 0)).toBe(true); // driving at it from the front stops
+  expect(blocked(GUNSHOP_STAND_DIR, 0)).toBe(false); // the stand spot is free
+  expect(hf.groundHeight(GUNSHOP_STAND_DIR)).toBeGreaterThan(0.3);
+  expect(gunshopLocal(GUNSHOP_STAND_DIR).z).toBeCloseTo(GUNSHOP_STAND[1], 1);
+  const r = Math.hypot(hw, hd), others = [[HUT_DIR, Math.hypot(HUT.hw, HUT.hd)], [HANGAR_DIR, Math.hypot(HANGAR.hw, HANGAR.hd)], [EVAPORATOR_DIR, 1], [CAULDRON_DIR, 1], [WORKBENCH_DIR, 1], [POND_DIR, 8]];
+  for (const [d, rr] of others) expect(groundDistance(GUNSHOP_DIR, d)).toBeGreaterThan(r + rr + 2);
+  for (const [m, phi] of PALM_SPOTS) expect(groundDistance(GUNSHOP_DIR, dirFromPole(m, phi))).toBeGreaterThan(r + 3);
+  for (const [m, phi] of HOURGLASS_PILLARS) expect(groundDistance(GUNSHOP_DIR, dirFromPole(m, phi))).toBeGreaterThan(r + 3);
+  // its E circle never overlaps the other stations' use circles
+  for (const [d, range] of [[WORKBENCH_DIR, 2.6], [EVAPORATOR_DIR, EVAP_RANGE], [CAULDRON_DIR, FUEL.range], [SHOP_DIR, SHOP_RANGE]]) expect(groundDistance(GUNSHOP_STAND_DIR, d)).toBeGreaterThan(GUNSHOP_RANGE + range + 0.5);
+  expect(groundDistance(GUNSHOP_DIR, { x: 0, y: 1, z: 0 })).toBeGreaterThan(15); // not between spawn and the hourglass
+  expect(groundDistance(GUNSHOP_DIR, spawnState(hf).pos)).toBeGreaterThan(8);
 });

@@ -125,6 +125,31 @@ export const EVAP_TANK_DIR = new THREE.Vector3(EVAP_TANK_LOCAL[0], 0, EVAP_TANK_
 export const CAULDRON_SPOT = [23, 0.1];
 export const CAULDRON_DIR = dirFromPole(...CAULDRON_SPOT);
 
+// ---- the gun shop (designer 2026-12-17): a small wooden kiosk in the work yard, beside the hut; the sand gun and its mods are sold here ----
+/** 23 m from the pole, beside the hut on the side away from the evaporator and the cauldron: about 3.5 m clear of the hut walls, more than 6 m from every other station, off the hangar lane, 8+ m from the pond and palms. */
+export const GUNSHOP_SPOT = [23, 1.08];
+export const GUNSHOP_DIR = dirFromPole(...GUNSHOP_SPOT);
+/** The kiosk, in its own frame like the hut (origin at its centre on the ground, +z the open front with the counter, outer faces at x = ±hw, z = ±hd; the roof slopes down toward the back). */
+export const GUNSHOP = { hw: 2.0, hd: 1.5, t: 0.15, frontH: 2.7, backH: 2.0, counterZ: 1.1, counterHalf: 1.75 };
+const _qg0 = frameQuat(GUNSHOP_DIR, 0);
+const _gtz = new THREE.Vector3(0, 0, 1).applyQuaternion(_qg0), _gtx = new THREE.Vector3(1, 0, 0).applyQuaternion(_qg0);
+const _gtoPole = new THREE.Vector3(0, 1, 0); _gtoPole.addScaledVector(GUNSHOP_DIR, -_gtoPole.dot(GUNSHOP_DIR)).normalize(); // the front faces the hourglass
+export const GUNSHOP_SPIN = Math.atan2(_gtoPole.dot(_gtx), _gtoPole.dot(_gtz));
+const GUNSHOP_QUAT = frameQuat(GUNSHOP_DIR, GUNSHOP_SPIN), GUNSHOP_QUAT_INV = GUNSHOP_QUAT.clone().invert();
+/** Direction on the planet for the point (x, z) metres from the gun shop's centre in its frame. */
+export function gunshopPoint(x, z) {
+  _v.set(x, 0, z).applyQuaternion(GUNSHOP_QUAT).addScaledVector(GUNSHOP_DIR, R);
+  return _v.clone().normalize();
+}
+/** A position/direction in the gun shop's frame {x, z} (metres; +z toward the front). */
+export function gunshopLocal(p, out = { x: 0, z: 0 }) {
+  _v.set(p.x, p.y, p.z).normalize().multiplyScalar(R).addScaledVector(GUNSHOP_DIR, -R).applyQuaternion(GUNSHOP_QUAT_INV);
+  out.x = _v.x; out.z = _v.z; return out;
+}
+/** The spot in front of the counter where E opens the gun shop's menu. */
+export const GUNSHOP_STAND = [0, GUNSHOP.hd + 0.8];
+export const GUNSHOP_STAND_DIR = gunshopPoint(...GUNSHOP_STAND);
+
 /** Ground distance in metres between two positions/directions on the planet. */
 export function groundDistance(a, b) {
   return new THREE.Vector3(a.x, a.y, a.z).angleTo(new THREE.Vector3(b.x, b.y, b.z)) * R;

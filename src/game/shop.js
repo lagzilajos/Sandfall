@@ -31,8 +31,10 @@ const GUN_LADDERS = [
   { ladder: 'rate', id: 'rate', name: 'Fire rate', prices: GUN.ratePrices, stat: (i) => `a shot every ${GUN.rate[i]} s` },
   { ladder: 'burst', id: 'burst', name: 'Burst', prices: GUN.burstPrices, stat: (i) => (i === 1 ? 'splash 2 m: hurts crabs round the hit' : `splash + ${GUN.balls[2]} balls a shot`) },
 ];
-SHOP_ITEMS.push({ id: 'gun', group: 'gun', ladder: 'owned', step: 1, name: 'Sand gun', price: GUN.price, icon: 'gun', stat: 'shoots sand balls at crabs' });
-for (const l of GUN_LADDERS) l.prices.forEach((price, i) => SHOP_ITEMS.push({ id: l.id + (i + 1), group: 'gun', ladder: l.ladder, step: i + 1, name: l.name, price, icon: 'gun_' + l.ladder, stat: l.stat(i + 1) }));
+/** The gun shop's cards (designer 2026-12-17: the sand gun moved out of the shop counter into its own kiosk; same prices, same save `up.shop.gun`). */
+export const GUN_SHOP_ITEMS = [];
+GUN_SHOP_ITEMS.push({ id: 'gun', group: 'gun', ladder: 'owned', step: 1, name: 'Sand gun', price: GUN.price, icon: 'gun', stat: 'shoots sand balls at crabs' });
+for (const l of GUN_LADDERS) l.prices.forEach((price, i) => GUN_SHOP_ITEMS.push({ id: l.id + (i + 1), group: 'gun', ladder: l.ladder, step: i + 1, name: l.name, price, icon: 'gun_' + l.ladder, stat: l.stat(i + 1) }));
 /** What a gun ladder gives at a level (0 = the gun as bought), as the text on a card. */
 export const gunText = (ladder, level) => GUN_LADDERS.find((l) => l.ladder === ladder).stat(level);
 // the furnace: ids size1..size5, speed1..speed5, money1..money5 (group 'furnace', `ladder` says which)
@@ -66,7 +68,7 @@ for (const ladder of Object.keys(CA_ID)) {
 export const cauldronText = (ladder, level) => CA_STAT[ladder](cauldronStats({ [ladder]: level }), level);
 /** What the four ladders give at a level, as the text on a card. */
 export const furnaceText = (ladder, level) => LADDER_STAT[ladder](FURNACE[ladder][level]);
-export const shopItem = (id) => SHOP_ITEMS.find((i) => i.id === id) || null;
+export const shopItem = (id) => SHOP_ITEMS.find((i) => i.id === id) || GUN_SHOP_ITEMS.find((i) => i.id === id) || null;
 
 /** How many steps of an item's ladder you own. */
 export function ownedSteps(up, item) {
