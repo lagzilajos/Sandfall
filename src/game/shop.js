@@ -25,13 +25,14 @@ TREASURE.net.forEach((n, i) => SHOP_ITEMS.push({ id: 'net' + (i + 1), group: 'ne
 SHOP_ITEMS.push({ id: 'hangarKey', group: 'key', step: 1, name: 'Hangar key', price: HANGAR_KEY_PRICE.coins, sand: HANGAR_KEY_PRICE.sand, icon: 'hangarKey', stat: 'opens the hangar', flag: 'hangarKey' });
 // the Gun shop key (group 'key', coins only): `up.shop.gunKey` = 1 once bought; main.js then puts the key in your pocket
 SHOP_ITEMS.push({ id: 'gunKey', group: 'key', step: 1, name: 'Gun shop key', price: GUN_KEY_PRICE.coins, icon: 'hangarKey', stat: 'opens the gun shop', flag: 'gunKey' });
-// the sand gun (group 'gun'; `ladder` is owned | mag | scope | acc | rate | burst): ids gun, mag1..3, scope1..2, acc1..2, rate1..3, burst1..2. The gun costs coins and needs nothing; every mod needs the gun and the step before it.
+// the sand gun (group 'gun'; `ladder` is owned | mag | scope | acc | rate | burst | power): ids gun, mag1..3, scope1..2, acc1..2, rate1..3, burst1..2, power1..3. The gun costs coins and needs nothing; every mod needs the gun and the step before it.
 const GUN_LADDERS = [
   { ladder: 'mag', id: 'mag', name: 'Magazine', prices: GUN.magPrices, stat: (i) => `${GUN.mag[i]} balls` },
   { ladder: 'scope', id: 'scope', name: 'Scope', prices: GUN.scopePrices, stat: (i) => `${GUN.scope[i]}x zoom` },
   { ladder: 'acc', id: 'acc', name: 'Accuracy', prices: GUN.accPrices, stat: (i) => `spread ${GUN.acc[i]}\u00b0` },
   { ladder: 'rate', id: 'rate', name: 'Fire rate', prices: GUN.ratePrices, stat: (i) => `a shot every ${GUN.rate[i]} s` },
   { ladder: 'burst', id: 'burst', name: 'Burst', prices: GUN.burstPrices, stat: (i) => (i === 1 ? 'splash 2 m: hurts crabs round the hit' : `splash + ${GUN.balls[2]} balls a shot`) },
+  { ladder: 'power', id: 'power', name: 'Power', prices: GUN.powerPrices, stat: (i) => `${GUN.powerDmg[i]} dmg \u00b7 ${GUN.powerSpeed[i]} m/s` },
 ];
 /** The gun shop's cards (designer 2026-12-17: the sand gun moved out of the shop counter into its own kiosk; same prices, same save `up.shop.gun`). */
 export const GUN_SHOP_ITEMS = [];

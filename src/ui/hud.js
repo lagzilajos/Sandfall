@@ -8,6 +8,23 @@ export function createHud() {
   const root = document.createElement('div');
   root.id = 'hud';
   root.innerHTML = `
+    <div class="scopeview"><svg viewBox="-50 -50 100 100" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <radialGradient id="scVig" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" fx="0" fy="0"><stop offset="0.70" stop-color="#000" stop-opacity="0"/><stop offset="0.93" stop-color="#000" stop-opacity=".38"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient>
+        <mask id="scHole"><rect x="-400" y="-400" width="800" height="800" fill="#fff"/><circle r="39" fill="#000"/></mask>
+      </defs>
+      <rect x="-400" y="-400" width="800" height="800" fill="#000" mask="url(#scHole)"/>
+      <circle r="39" fill="url(#scVig)"/>
+      <circle r="40.6" fill="none" stroke="#14171a" stroke-width="3.2"/>
+      <circle class="knurl" r="42.9" fill="none" stroke="#2c3236" stroke-width="1.6" stroke-dasharray="0.7 0.55"/>
+      <circle r="39.2" fill="none" stroke="#5a636a" stroke-width=".35"/>
+      <circle r="38.2" fill="none" stroke="#000" stroke-width=".25" opacity=".7"/>
+      <g stroke="#000" stroke-linecap="butt" fill="none">
+        <path stroke-width=".18" d="M-39 0H39M0 -39V39"/>
+        <path stroke-width="1.1" d="M-39 0H-14M14 0H39M0 -39V-14M0 14V39"/>
+        <circle r="3.2" stroke-width=".18"/>
+      </g>
+    </svg></div>
     <div class="cross"></div>
     <div class="gcross"></div>
     <div class="hint"></div>
@@ -38,7 +55,8 @@ export function createHud() {
   const bar = $('.panel:not(.hp) .bar'), fill = $('.panel:not(.hp) .bar > i');
   const hpPanel = $('.panel.hp'), hpFill = $('.panel.hp .bar > i');
   const vigCrab = $('.vig-crab'), vigHurt = $('.vig-hurt'), vigThirst = $('.vig-thirst'), vigSwim = $('.vig-swim');
-  const gcross = $('.gcross');
+  const gcross = $('.gcross'), scopeEl = $('.scopeview');
+  let scopeOn = false;
   const hint = $('.hint'), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
   const planetEl = $('.planet'), planetFill = $('.planet .pbar > i'), planetText = $('.planet .ptext');
   const clockEl = $('.dnclock'), clockText = $('.dnclock .dtext');
@@ -91,6 +109,8 @@ export function createHud() {
       if (gcross.dataset.d !== String(d)) { gcross.dataset.d = String(d); gcross.style.width = gcross.style.height = `${d}px`; gcross.style.margin = `${-d / 2}px`; }
       gcross.style.display = 'block';
     },
+    /** The scope's picture (a rifle scope seen from behind) fades in or out. */
+    setScope(on) { if (scopeOn !== !!on) { scopeOn = !!on; scopeEl.classList.toggle('on', scopeOn); } },
     /** A short floating line above the hint, e.g. "+ Shell" (it fades by itself). */
     toast(text) { toastEl.textContent = text; toastEl.classList.remove('go'); void toastEl.offsetWidth; toastEl.classList.add('go'); },
     /** The planet meter (top centre): { area, name, goal } from planetProgress, or null to hide it (menus open). name null = every ring open. */

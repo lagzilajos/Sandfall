@@ -751,6 +751,7 @@ export function createHands() {
   const canHeld = buildFuelCan(); canHeld.group.visible = false; scene.add(canHeld.group); // slot 6, once you own the motor pump
   const hoseHeld = buildHoseNozzle(); hoseHeld.group.visible = false; scene.add(hoseHeld.group); let hoseSuck = false, hoseClock = 0; // the water hose's end in your hand (E at the machine's reel); hoseSuck: the machine is sucking through it
   const gunHeld = buildGun(); gunHeld.group.visible = false; scene.add(gunHeld.group); // slot 7, once you own the sand gun
+  let scopeView = false; // looking through the scope's picture (the HUD overlay): the gun and hands are hidden
   let gunFill = 0, gunFillShown = 0, gunKick = 0, gunReloadT = 1, gunAim = 0, gunAimOn = false; // fill: ammo / magazine (0..1); kick: recoil 1 -> 0; reloadT: 0 -> 1; aim: the scope is up (the gun drops a little)
   let stroke = { on: false, lever: 0 }; // working the placed pump's handle: lever -1 (top) .. 1 (bottom)
   const wallPieces = { sandbag: buildSandbag(), stone: buildWallPiece('stone'), metal: buildWallPiece('metal'), giant: buildWallPiece('giant') }; // slot 4, before the wall is placed
@@ -867,6 +868,8 @@ export function createHands() {
     setHoseSucking(on) { hoseSuck = !!on; },
     /** The sand gun's state each frame: how full its magazine is (0..1), whether the scope is on it, whether you look through it (right mouse). */
     setGun(fill, scope, aiming = false) { gunFill = Math.max(0, Math.min(1, fill)); gunHeld.setScope(scope); gunAimOn = !!aiming && scope; },
+    /** The scope overlay is up: the first-person gun and both hands are hidden. */
+    setScopeView(on) { scopeView = !!on; },
     /** A shot went off: the gun kicks back. */
     gunShot() { gunKick = 1; },
     /** R: the hopper tips and the magazine fills. */
@@ -1171,7 +1174,7 @@ export function createHands() {
         canHeld.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
         canHeld.setFill(Math.min(1, canFill));
       }
-      gunHeld.group.visible = shown === 'gun'; armR.visible = gunHeld.group.visible; thumbRoot.rotation.y = 0.85;
+      gunHeld.group.visible = shown === 'gun' && !scopeView; armR.visible = gunHeld.group.visible; thumbRoot.rotation.y = 0.85;
       if (gunHeld.group.visible) {
         gunHeld.group.position.copy(gunP); gunHeld.group.quaternion.copy(gunQ);
         // the right fist closes round the pistol grip: its grip hole at rAt (gun space), low enough that the hand stays clear of the receiver
@@ -1370,6 +1373,7 @@ export function createHands() {
         applyPoseTo(L, curL, POSES.fistAcross, Math.min(1, dt * 14));
       }
       if (bag && !leftRig.visible) bag.bag.visible = false;
+      rig.visible = !(scopeView && shown === 'gun'); if (!rig.visible) { leftRig.visible = false; if (bag) bag.bag.visible = false; } // looking through the scope: no gun, no hands
       if (bag && pairHands) bag.bag.visible = false; // both hands busy (water cupped in them): no sack or pouch hanging in the left hand
 
       // particles: fall under gravity in camera space, fade by dropping off-screen

@@ -25,7 +25,7 @@ const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * 180 / M
 
 test('prices and order of the gun and every mod ladder', () => {
   const g = GUN_SHOP_ITEMS.filter((i) => i.group === 'gun');
-  expect(g.map((i) => [i.id, i.price])).toEqual([['gun', 200], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500]]);
+  expect(g.map((i) => [i.id, i.price])).toEqual([['gun', 200], ['mag1', 250], ['mag2', 700], ['mag3', 1800], ['scope1', 300], ['scope2', 900], ['acc1', 250], ['acc2', 800], ['rate1', 300], ['rate2', 900], ['rate3', 2000], ['burst1', 800], ['burst2', 2500], ['power1', 400], ['power2', 1200], ['power3', 3000]]);
   expect(GUN.mag).toEqual([6, 10, 16, 24]); expect(GUN.scope).toEqual([1, 1.5, 2.5]); expect(GUN.acc).toEqual([4, 2, 0.8]); expect(GUN.rate).toEqual([0.6, 0.4, 0.3, 0.25]);
 });
 
@@ -35,9 +35,9 @@ test('the gun needs nothing; each mod needs the gun and the step before it; coin
   expect(buyItem(up, w, 'mag1').reason).toBe('locked'); expect(buyItem(up, w, 'burst1').reason).toBe('locked');
   expect(buyItem(up, w, 'gun')).toEqual({ ok: true }); expect(w.money).toBe(99800); expect(buyItem(up, w, 'gun').reason).toBe('owned');
   expect(buyItem(up, w, 'mag2').reason).toBe('locked'); expect(buyItem(up, w, 'rate3').reason).toBe('locked'); expect(buyItem(up, w, 'burst2').reason).toBe('locked');
-  for (const id of ['mag1', 'mag2', 'mag3', 'scope1', 'scope2', 'acc1', 'acc2', 'rate1', 'rate2', 'rate3', 'burst1', 'burst2']) expect(buyItem(up, w, id).ok).toBe(true);
-  expect(up.shop.gun).toEqual({ owned: 1, mag: 3, scope: 2, acc: 2, rate: 3, burst: 2 });
-  expect(w.money).toBe(100000 - 200 - 250 - 700 - 1800 - 300 - 900 - 250 - 800 - 300 - 900 - 2000 - 800 - 2500);
+  for (const id of ['mag1', 'mag2', 'mag3', 'scope1', 'scope2', 'acc1', 'acc2', 'rate1', 'rate2', 'rate3', 'burst1', 'burst2', 'power1', 'power2', 'power3']) expect(buyItem(up, w, id).ok).toBe(true);
+  expect(up.shop.gun).toEqual({ owned: 1, mag: 3, scope: 2, acc: 2, rate: 3, burst: 2, power: 3 });
+  expect(w.money).toBe(100000 - 200 - 250 - 700 - 1800 - 300 - 900 - 250 - 800 - 300 - 900 - 2000 - 800 - 2500 - 400 - 1200 - 3000);
   expect(buyItem(up, { money: 0 }, 'mag1').reason).toBe('owned');
 });
 test('a poor player cannot buy the gun', () => { const up = newUpgrades(), w = { money: 199 }; expect(buyItem(up, w, 'gun').reason).toBe('poor'); expect(w.money).toBe(199); });
@@ -161,7 +161,7 @@ test('a ball that kills a crab reports the kill; the crab goes dead', () => {
   let kills = 0; for (let i = 0; i < 40; i++) kills += tickBalls(gun, st, hf, cs, gunPos, 0.02).kills;
   expect(kills).toBe(1); expect(c.state).toBe('dead');
 });
-test('splash: a hit also hurts crabs within 2 m for half damage, not farther ones', () => {
+test('splash: a hit also hurts crabs within 2 m for half damage (rounded down, at least 1), not farther ones', () => {
   const hf = new Heightfield(), cs = newCrabs(lcg());
   const c = spawnCrab(cs, seaSpot(60, 2), 2), nearC = spawnCrab(cs, seaSpot(60, 2), 2), farC = spawnCrab(cs, seaSpot(60, 2), 2);
   const t = new THREE.Vector3(0, 1, 0).cross(c.dir).normalize();
@@ -172,7 +172,7 @@ test('splash: a hit also hurts crabs within 2 m for half damage, not farther one
   const muz = gunPos.clone().multiplyScalar(R + Math.max(0, hf.groundHeight(gunPos)) + 1.6), aim = centre.clone().sub(muz).normalize().addScaledVector(gunPos, 0.012).normalize();
   fire(gun, st, {}, muz, aim, gunPos, () => 0);
   for (let i = 0; i < 40; i++) tickBalls(gun, st, hf, cs, gunPos, 0.02);
-  expect(c.hp).toBe(c.hpMax - 1); expect(nearC.hp).toBe(nearC.hpMax - 0.5); expect(farC.hp).toBe(farC.hpMax);
+  expect(c.hp).toBe(c.hpMax - 1); expect(nearC.hp).toBe(nearC.hpMax - 1); expect(farC.hp).toBe(farC.hpMax);
   // without the splash mod the neighbour is untouched
   const cs2 = newCrabs(lcg()), d = spawnCrab(cs2, seaSpot(60, 2), 2), e = spawnCrab(cs2, seaSpot(60, 2), 2); e.dir.copy(d.dir).addScaledVector(t, 1.5 / R).normalize();
   const g2 = newGun(); g2.ammo = 1; const gp2 = d.dir.clone().addScaledVector(g, -8 / R).normalize(), c2 = new THREE.Vector3(); crabSphere(hf, d, c2);
@@ -201,24 +201,63 @@ test('a fast ball does not tunnel through a crab on a long frame', () => {
 });
 
 test('save: the gun steps and the ammo round trip; old saves load without a gun; the ammo is capped to the magazine', () => {
-  const hf = new Heightfield(), up = newUpgrades(); up.shop.gun = { owned: 1, mag: 2, scope: 1, acc: 0, rate: 3, burst: 1 };
+  const hf = new Heightfield(), up = newUpgrades(); up.shop.gun = { owned: 1, mag: 2, scope: 1, acc: 0, rate: 3, burst: 1, power: 2 };
   const gun = newGun(); gun.ammo = 9;
   const game = { heightfield: hf, player: spawnState(hf), sand: { pile: 1, carried: 0, sack: 0 }, surv: newSurvival(), upgrades: up, gun };
   const back = deserialize(serialize(game), new Heightfield());
-  expect(back.upgrades.shop.gun).toEqual({ owned: 1, mag: 2, scope: 1, acc: 0, rate: 3, burst: 1 }); expect(back.gun).toEqual({ ammo: 9 });
+  expect(back.upgrades.shop.gun).toEqual({ owned: 1, mag: 2, scope: 1, acc: 0, rate: 3, burst: 1, power: 2 }); expect(back.gun).toEqual({ ammo: 9 });
   const raw = JSON.parse(serialize(game)); delete raw.gun; delete raw.upgrades.shop.gun;
   const old = deserialize(JSON.stringify(raw), new Heightfield());
   expect(old.gun).toEqual({ ammo: 0 }); expect(old.upgrades.shop.gun).toEqual(newGunShop()); expect(statsFor(old.upgrades).gun.owned).toBe(false);
-  raw.gun = { ammo: 500 }; raw.upgrades.shop.gun = { owned: 1, mag: 1, scope: 9, acc: -3, rate: 'x', burst: 7 };
+  raw.gun = { ammo: 500 }; raw.upgrades.shop.gun = { owned: 1, mag: 1, scope: 9, acc: -3, rate: 'x', burst: 7, power: 9 };
   const bad = deserialize(JSON.stringify(raw), new Heightfield());
-  expect(bad.upgrades.shop.gun).toEqual({ owned: 1, mag: 1, scope: 2, acc: 0, rate: 0, burst: 2 }); expect(bad.gun.ammo).toBe(10);
+  expect(bad.upgrades.shop.gun).toEqual({ owned: 1, mag: 1, scope: 2, acc: 0, rate: 0, burst: 2, power: 3 }); expect(bad.gun.ammo).toBe(10);
   raw.upgrades.shop.gun = { owned: 0, mag: 3 }; expect(deserialize(JSON.stringify(raw), new Heightfield()).upgrades.shop.gun).toEqual(newGunShop()); // mods without the gun count for nothing
   expect(gunFromSave({ ammo: 3.9 }, gunStats(lvl())).ammo).toBe(3); expect(gunFromSave(null, gunStats(lvl())).ammo).toBe(0); expect(gunToSave({ ammo: 4 })).toEqual({ ammo: 4 });
   const g = newGun(); g.ammo = 20; capAmmo(g, stOf({})); expect(g.ammo).toBe(6); clearBalls(g);
-  expect(sanitizeUpgrades({ shop: { gun: { owned: 1 } } }).shop.gun).toEqual({ owned: 1, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0 });
+  expect(sanitizeUpgrades({ shop: { gun: { owned: 1 } } }).shop.gun).toEqual({ owned: 1, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0, power: 0 });
 });
 
 test('key 7 reaches the hotbar outside admin mode (slot index 6)', async () => {
   const { routeNumberKey, newAdminLayers } = await import('../src/game/admin.js');
   expect(routeNumberKey(false, newAdminLayers(), 6).slot).toBe(6); expect(routeNumberKey(false, newAdminLayers(), 7).slot).toBe(-1);
+});
+
+test('Power mod: needs the gun and the step before; damage and speed per step; stat text', () => {
+  const up = newUpgrades(), w = { money: 100000 };
+  expect(buyItem(up, w, 'power1').reason).toBe('locked'); buyItem(up, w, 'gun');
+  expect(buyItem(up, w, 'power2').reason).toBe('locked'); expect(buyItem(up, w, 'power1').ok).toBe(true);
+  expect(GUN.powerDmg).toEqual([1, 2, 3, 4]); expect(GUN.powerSpeed).toEqual([32, 45, 60, 80]);
+  for (let i = 0; i <= 3; i++) { const s = stOf({ power: i }); expect([s.dmg, s.speed]).toEqual([GUN.powerDmg[i], GUN.powerSpeed[i]]); }
+  expect(item('power1').stat).toBe('2 dmg \u00b7 45 m/s'); expect(statsFor(up).gun.dmg).toBe(2); expect(statsFor(up).gun.speed).toBe(45);
+});
+test('Power mod: a ball launches at the step speed and drops less over 20 m the more power', () => {
+  const drop = (power) => {
+    const st = stOf({ power }), gun = newGun(); gun.ammo = 1; const { up, fwd } = aimAt(FAR), muz = FAR.clone().addScaledVector(up, 1.6), hf = new Heightfield();
+    fire(gun, st, {}, muz, fwd, up, () => 0);
+    expect(gun.balls[0].vel.length()).toBeCloseTo(st.speed, 5);
+    let t = 0; const b = gun.balls[0]; const start = muz.clone();
+    while (b.alive && start.distanceTo(b.pos) < 20 && t < 3) { tickBalls(gun, st, hf, null, up, 0.01); t += 0.01; }
+    return b.pos.clone().sub(muz).dot(up); // height gained / lost relative to the muzzle (negative = dropped)
+  };
+  const d = [0, 1, 2, 3].map(drop);
+  expect(d[1]).toBeGreaterThan(d[0]); expect(d[2]).toBeGreaterThan(d[1]); expect(d[3]).toBeGreaterThan(d[2]);
+});
+test('Power mod: splash is half the ball damage, rounded down, at least 1', () => {
+  const run = (power) => {
+    const hf = new Heightfield(), cs = newCrabs(lcg());
+    const c = spawnCrab(cs, seaSpot(60, 2), 2), nearC = spawnCrab(cs, seaSpot(60, 2), 2); nearC.hpMax = nearC.hp = 20; c.hpMax = c.hp = 20;
+    const t = new THREE.Vector3(0, 1, 0).cross(c.dir).normalize(); nearC.dir.copy(c.dir).addScaledVector(t, 1.5 / R).normalize();
+    const st = stOf({ burst: 1, power }), gun = newGun(); gun.ammo = 1;
+    const gunPos = c.dir.clone().addScaledVector(t, -8 / R).normalize(), centre = new THREE.Vector3(); crabSphere(hf, c, centre);
+    const muz = gunPos.clone().multiplyScalar(R + Math.max(0, hf.groundHeight(gunPos)) + 1.6), aim = centre.clone().sub(muz).normalize().addScaledVector(gunPos, 0.006).normalize();
+    fire(gun, st, {}, muz, aim, gunPos, () => 0);
+    for (let i = 0; i < 60; i++) tickBalls(gun, st, hf, cs, gunPos, 0.02);
+    return [20 - c.hp, 20 - nearC.hp];
+  };
+  expect(run(0)).toEqual([1, 1]); expect(run(1)).toEqual([2, 1]); expect(run(2)).toEqual([3, 1]); expect(run(3)).toEqual([4, 2]);
+});
+test('Power mod: saves round-trip and old saves read power 0', () => {
+  expect(sanitizeGunShop({ owned: 1, power: 3 }).power).toBe(3); expect(sanitizeGunShop({ owned: 1, power: 9 }).power).toBe(3); expect(sanitizeGunShop({ owned: 1, mag: 1 }).power).toBe(0);
+  expect(sanitizeUpgrades({ shop: { gun: { owned: 1, mag: 1 } } }).shop.gun.power).toBe(0);
 });

@@ -616,7 +616,7 @@ function gunFrame(inp, swimming) {
     if (r.ok) { hands.gunReload(); hud.toast(`Reloaded ${gun.ammo}/${st.magMax}`); save(); } else { hud.toast(r.reason === 'full' ? 'Magazine full' : 'No sand to reload with'); refuse(); }
   }
   if (inp.fireHeld && !swimming) {
-    const r = gunFire(gun, st, { inCab, swimming }, _gMuz.copy(camera.position).addScaledVector(_view, 0.7).addScaledVector(_gRight.set(1, 0, 0).applyQuaternion(camera.quaternion), 0.12).addScaledVector(_gUp.set(0, 1, 0).applyQuaternion(camera.quaternion), -0.1), _view, _gLocalUp.copy(player.pos).normalize());
+    const r = gunFire(gun, st, { inCab, swimming }, _gMuz.copy(camera.position).addScaledVector(_view, 0.7).addScaledVector(_gRight.set(1, 0, 0).applyQuaternion(camera.quaternion), gunAiming ? 0 : 0.12).addScaledVector(_gUp.set(0, 1, 0).applyQuaternion(camera.quaternion), gunAiming ? 0 : -0.1), _view, _gLocalUp.copy(player.pos).normalize());
     if (r.ok) hands.gunShot();
     else if (r.reason === 'empty' && inp.throw) { refuse(); gunHintT = 2.5; }
   }
@@ -1121,6 +1121,8 @@ function frame(now) {
   terrain.update(camera);
   legs.update(dt, { player, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint, swimming: !!player.swimming || surv.passedOut || inCab });
   updatePumpView(dt, pumping);
+  const scopeOn = gunAiming && Math.abs(zoomNow - stats.gun.zoom) < 0.06; // the scope's picture comes up once the zoom is full
+  hud.setScope(scopeOn); hands.setScopeView(scopeOn);
   hands.setGun(stats.gun.magMax > 0 ? gun.ammo / stats.gun.magMax : 0, stats.gun.hasScope, gunAiming);
   hands.setPumpStroke(pumpStroke.on, pumpStroke.lever); hands.setHoseSucking(hoseSucking);
   hands.update(dt, { carried: handSand(), bagAmount: hasSack(stats) ? sand.sack : sand.carried, bagMax: stats.carryMax, mugSips: surv.mugSips, wallPlaced: !!heightfield.wall, wallKind: heightfield.wall ? heightfield.wall.kind : stats.wall || 'sandbag', pailSips: pail.sips, pailMax: SCOOP_SIPS, handSips: handSea.sips, sackSips: pump.sack, sackMax: pumpSpec(pump).tank, canFill: cauldron.can / stats.cauldron.canMax, mugMax: stats.mugSips, toolAmount: stats.toolAmount, carryMax: carryLimit(stats, held(inv)), toolMax: stats.toolCarry, moving: !!(inp.moveZ || inp.moveX), sprint: !!inp.sprint });

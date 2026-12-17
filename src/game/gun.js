@@ -1,5 +1,5 @@
 // The sand gun (spec §7.9): pure rules, no DOM and no drawing. Bought at the shop counter (src/game/shop.js, group 'gun'), held in slot 7.
-//   `up.shop.gun = { owned, mag, scope, acc, rate, burst }` says what you own (steps of each ladder, GUN in config.js); `gunStats` turns it into numbers.
+//   `up.shop.gun = { owned, mag, scope, acc, rate, burst, power }` says what you own (steps of each ladder, GUN in config.js); `gunStats` turns it into numbers.
 //   State: { ammo, cd (s until the next shot), balls (a fixed pool of flying sand balls), puffs (a fixed ring of landing spots for the picture), out }.
 //   Balls fly in an arc round the planet's centre (gravity points at it), hit a crab (`hitCrab` from crabs.js) or the ground / sea (a puff, no terrain change).
 //   No allocation per frame once the pools exist.
@@ -8,9 +8,9 @@ import { GUN, PLANET_RADIUS as R, SCOOP_RANGE } from '../config.js';
 import { hitCrab } from './crabs.js';
 import { distanceToHourglass } from './sand.js';
 
-export const GUN_KEYS = ['owned', 'mag', 'scope', 'acc', 'rate', 'burst'];
-export const GUN_MAX = { owned: 1, mag: GUN.mag.length - 1, scope: GUN.scope.length - 1, acc: GUN.acc.length - 1, rate: GUN.rate.length - 1, burst: GUN.burstPrices.length };
-export const newGunShop = () => ({ owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0 });
+export const GUN_KEYS = ['owned', 'mag', 'scope', 'acc', 'rate', 'burst', 'power'];
+export const GUN_MAX = { owned: 1, mag: GUN.mag.length - 1, scope: GUN.scope.length - 1, acc: GUN.acc.length - 1, rate: GUN.rate.length - 1, burst: GUN.burstPrices.length, power: GUN.powerPrices.length };
+export const newGunShop = () => ({ owned: 0, mag: 0, scope: 0, acc: 0, rate: 0, burst: 0, power: 0 });
 /** Clamp what a save says (older saves have none: nothing owned; the mods only count on top of the gun). */
 export function sanitizeGunShop(d) {
   const g = newGunShop();
@@ -20,12 +20,12 @@ export function sanitizeGunShop(d) {
   return g;
 }
 
-/** The numbers of the gun you own: magazine, zoom, spread (degrees), seconds between shots, splash, balls a shot. */
+/** The numbers of the gun you own: magazine, zoom, spread (degrees), seconds between shots, splash, balls a shot, damage per ball and ball speed (m/s). */
 export function gunStats(shopGun) {
   const g = sanitizeGunShop(shopGun);
   return {
     owned: g.owned === 1, magMax: GUN.mag[g.mag], zoom: GUN.scope[g.scope], hasScope: g.scope > 0, spread: GUN.acc[g.acc], interval: GUN.rate[g.rate],
-    splash: g.burst >= 1, balls: GUN.balls[g.burst], levels: g,
+    splash: g.burst >= 1, balls: GUN.balls[g.burst], dmg: GUN.powerDmg[g.power], speed: GUN.powerSpeed[g.power], levels: g,
   };
 }
 
@@ -105,7 +105,7 @@ export function fire(gun, st, ctx, muzzle, view, up, rng = Math.random) {
   shotDirs(_dirs, n, view, up, st, rng);
   for (let i = 0; i < n; i++) {
     const b = gun.balls.find((x) => !x.alive) || gun.balls[0];
-    b.alive = true; b.life = GUN.life; b.pos.copy(muzzle); b.vel.copy(_dirs[i]).multiplyScalar(GUN.speed);
+    b.alive = true; b.life = GUN.life; b.pos.copy(muzzle); b.vel.copy(_dirs[i]).multiplyScalar(st.speed);
   }
   return { ok: true, reason: null, shots: n };
 }
@@ -135,13 +135,13 @@ function addPuff(gun, pos, water) {
 function strike(cs, hf, crab, from, st, out) {
   let kills = 0;
   out.hits++;
-  if (hitCrab(cs, crab, GUN.damage, GUN.push, from)) kills++;
+  if (hitCrab(cs, crab, st.dmg, GUN.push, from)) kills++;
   if (st.splash) {
     crabSphere(hf, crab, _sa);
     for (const o of cs.list) {
       if (o === crab || o.state === 'dead') continue;
       crabSphere(hf, o, _sb);
-      if (_sb.distanceTo(_sa) <= GUN.splashRadius && hitCrab(cs, o, GUN.damage * GUN.splashFactor, 0, from)) kills++;
+      if (_sb.distanceTo(_sa) <= GUN.splashRadius && hitCrab(cs, o, Math.max(1, Math.floor(st.dmg * GUN.splashFactor)), 0, from)) kills++;
     }
   }
   out.kills += kills;
