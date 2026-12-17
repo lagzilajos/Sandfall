@@ -54,9 +54,9 @@ test('the hose bows sideways only while it has slack', () => {
 test('suction through the hose runs at the crane bench\'s water suction rate', () => {
   for (const [step, rate] of [[0, 8], [1, 14], [2, 22], [3, 35]]) {
     const ms = machineStats(up({ mwater: 3, mwsuck: step })), m = Object.assign(newMachine(), { fuel: 10 });
-    const r = suckWater(m, 1, ms, 'sea'); expect(r.ok).toBe(true); expect(r.taken).toBeCloseTo(rate); expect(m.water).toBeCloseTo(rate);
+    const r = suckWater(m, 1, ms, 'wall', { water: 500 }); expect(r.ok).toBe(true); expect(r.taken).toBeCloseTo(rate); expect(m.water).toBeCloseTo(rate);
   }
-  const ms = machineStats(up({ mwater: 1, mwsuck: 2 })), m = Object.assign(newMachine(), { fuel: 10 }); suckWater(m, 0.5, ms, 'sea'); expect(m.water).toBeCloseTo(11);
+  const ms = machineStats(up({ mwater: 1, mwsuck: 2 })), m = Object.assign(newMachine(), { fuel: 10 }); suckWater(m, 0.5, ms, 'wall', { water: 500 }); expect(m.water).toBeCloseTo(11);
 });
 test('refusals: tank full, no fuel (nothing is taken), no water at the nozzle, no tank', () => {
   const ms = machineStats(up({ mwater: 1 }));
@@ -65,9 +65,15 @@ test('refusals: tank full, no fuel (nothing is taken), no water at the nozzle, n
   const m = Object.assign(newMachine(), { fuel: 10 }); const n = suckWater(m, 1, ms, null); expect(n).toMatchObject({ ok: false, reason: 'dry' }); expect(suckHint(n.reason)).toBe('No water here'); expect(m.fuel).toBe(10);
   expect(suckWater(m, 1, machineStats(up()), 'sea')).toMatchObject({ ok: false, reason: 'notank' });
 });
+test('designer change 2026-12-17: the open sea is refused (only a wall\'s water works) and the wall drains', () => {
+  const ms = machineStats(up({ mwater: 1 })), m = Object.assign(newMachine(), { fuel: 10 });
+  const r = suckWater(m, 1, ms, 'sea'); expect(r).toMatchObject({ ok: false, taken: 0, reason: 'notwall' }); expect(suckHint('notwall')).toBe('Only inside a wall'); expect(m.water).toBe(0); expect(m.fuel).toBe(10);
+  const wall = { water: 30 }; const w = suckWater(m, 1, ms, 'wall', wall); expect(w.ok).toBe(true); expect(wall.water).toBeCloseTo(30 - w.taken);
+  expect(suckWater(m, 1, ms, 'wall', { water: 0 })).toMatchObject({ ok: false, reason: 'dry' });
+});
 test('sucking burns fuel like sand does and stops at the tank size', () => {
   const ms = machineStats(up({ mwater: 1, mwsuck: 3 })), m = Object.assign(newMachine(), { fuel: 10, water: 50 });
-  expect(suckWater(m, 1, ms, 'sea').taken).toBeCloseTo(10); expect(m.water).toBeCloseTo(60); expect(m.fuel).toBeCloseTo(10 - MACHINE.burn);
+  expect(suckWater(m, 1, ms, 'wall', { water: 500 }).taken).toBeCloseTo(10); expect(m.water).toBeCloseTo(60); expect(m.fuel).toBeCloseTo(10 - MACHINE.burn);
 });
 
 test('the cab\'s hold-E has no water target any more: open water alone is nothing; the evaporator unload is unchanged', () => {

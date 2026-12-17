@@ -70,3 +70,9 @@ The game saves automatically every 30 seconds, when you pause, and when you clos
 - `npm run build` then `node scripts/perf-check.mjs` — performance check
 - All tuning numbers are in `src/config.js`.
 - Design: `docs/superpowers/specs/2026-12-03-sand-planet-design.md`
+
+## Designer change 2026-12-17: machine layout
+- The crane column stands directly behind the cab, in front of the sand bed (all three looks). The crane seat is a small platform on the **right** side with a ladder; the operator faces back over the bed. Hint: `E — crane seat`. The cab door and the crane seat have separate spots (split at the cab's rear wall); there is no entry from the back of the machine. Crane controls are unchanged, but the boom cannot swing ahead of the cab's rear wall (so it never goes through the cab).
+- A wooden **treasure chest** (metal corners, padlock) sits on the rear deck. Near it: `E — store finds (n)` / `E — take finds (n)` (room for 20; the lid opens while the prompt shows). The finds are saved with the machine and can be sold at the shop counter when the machine is parked within 30 m of the hut door.
+- The hose reel is at the rear left corner of the deck; take or hang the hose from behind. Chest, reel, cab door and seat each have their own spot; the nearest wins.
+- The hose only sucks water inside a placed wall (`Only inside a wall` when aimed at the sea).

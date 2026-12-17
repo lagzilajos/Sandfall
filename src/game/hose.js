@@ -41,7 +41,7 @@ export function leash(reel, p, maxLen) {
 
 /** The short hint line for a refused suck: result `reason` of game/machine.js suckWater. */
 export function suckHint(reason) {
-  return reason === 'nofuel' ? 'No fuel' : reason === 'full' ? 'Tank full' : reason === 'notank' ? 'No water tank' : 'No water here';
+  return reason === 'nofuel' ? 'No fuel' : reason === 'full' ? 'Tank full' : reason === 'notank' ? 'No water tank' : reason === 'notwall' ? 'Only inside a wall' : 'No water here';
 }
 
 /** The hose's sag: how far the hose bows sideways at its middle (metres) for a straight reel-to-hand distance `d` and the length `len` it may have: nothing when taut, up to 0.18 of the distance when slack. */

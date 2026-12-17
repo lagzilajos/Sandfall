@@ -22,6 +22,7 @@ import { createAdminPanel } from './ui/adminPanel.js';
 import { classifyPoint, newAdminLayers, routeNumberKey } from './game/admin.js';
 import { newTreasure, createField, findInReach, pickUp, bagFull, findPoint, shelfPut, shelfTake, shelfPutKind, heldFind, kindOf, placeFinds, seeded } from './game/treasure.js';
 import { sellFind, sellEverything } from './game/shop.js';
+import { chestAction, storeFinds, takeFinds, chestSellable, sellChest } from './game/chest.js';
 import { createTreasureView } from './render/treasure.js';
 import { createShelf } from './render/shelf.js';
 import { createMenu } from './ui/menu.js';
@@ -240,6 +241,8 @@ const _hose = { at: new THREE.Vector3(), kind: 'sand' }, _grab = { t: 0, kind: 1
 const _grabTarget = new THREE.Vector3(), _aim = new THREE.Vector3(), _aimCap = new THREE.Vector3(), _seatSpot = new THREE.Vector3(), _craneArg = { yaw: 0, ext: 3, lift: 0.3, drop: 2, floor: 0, load: 0, at: new THREE.Vector3() }; // _craneArg: the arm's state for the model (at = the ground point under the grab)
 const smooth01 = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 const _lean = new THREE.Vector3(); // the seat's sideways lean (left of the machine)
+let chestLidWant = false; // the treasure chest's lid: open while its prompt is up (set by the on-foot code each frame)
+const _chestPt = new THREE.Vector3();
 const hose = newHose(), hoseLine = createHoseLine(scene, heightfield); // the water hose: its end in your hand (hose.out) and the line lying on the ground from the reel
 const _hoseArg = { on: false, start: new THREE.Vector3(), grip: new THREE.Vector3(), hip: new THREE.Vector3(), eye: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), tip: new THREE.Vector3(), aim: false, len: 10, sucking: false }, _reelPt = new THREE.Vector3(), _reelDir = new THREE.Vector3(), _hpDir = new THREE.Vector3(), _hRight = new THREE.Vector3(), _hUp = new THREE.Vector3(), _hitPt = new THREE.Vector3();
 let hoseShort = 0, hoseSucking = false, hoseAim = false, hoseRefused = false, hoseSwirl = false; // hoseShort: seconds the 'Hose too short' note still shows; hoseSucking: the machine sucks through the hose this frame; hoseRefused: this hold was already refused (one shake)
@@ -272,9 +275,9 @@ function enterCab(toSeat = false) {
   player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0;
   syncMachine();
 }
-/** Climb out: next to the door when that is free, else the other side, else behind (see exitSpot); from the crane seat the back comes first. */
+/** Climb out: next to the door (the machine's right side, also from the crane seat: its ladder is on that side) when that is free, else the other side, else behind (see exitSpot). */
 function leaveCab(force = false) {
-  if (!exitSpot(machine, heightfield, stats.machine, OBSTACLES, _exit, seated)) { // every spot is in the sea or behind a wall
+  if (!exitSpot(machine, heightfield, stats.machine, OBSTACLES, _exit, false)) { // every spot is in the sea or behind a wall
     if (!force) { cabNote = "Can't get out here"; cabNoteT = 1.6; return false; }
     _exit.copy(machine.pos); // passing out / loading a save: you leave anyway
   }
@@ -453,10 +456,11 @@ const shopScreen = createShopScreen({
   },
   onSell(kind) { if (sellFind(treasure, wallet, kind).ok) save(); shopScreen.refresh(); },
   onSellAll() { if (sellEverything(treasure, wallet).ok) save(); shopScreen.refresh(); },
+  onSellChest() { if (chestSellable(machine, HUT_DOOR_DIR) && sellChest(machine, wallet).ok) save(); shopScreen.refresh(); },
   onClose: () => closeShop(),
 });
 function openShop(kind = 'shop') {
-  shopOpen = true; input.menuOpen = true; shopScreen.show(upgrades, wallet, treasure, kind); // kind 'gun': the gun shop kiosk's menu
+  shopOpen = true; input.menuOpen = true; shopScreen.show(upgrades, wallet, treasure, kind, kind === 'shop' && chestSellable(machine, HUT_DOOR_DIR) ? machine : null); // kind 'gun': the gun shop kiosk's menu
   if (document.pointerLockElement) document.exitPointerLock(); // free the cursor to click the cards
 }
 function closeShop() {
@@ -779,6 +783,10 @@ function frame(now) {
     const ms0 = stats.machine; let reelDist = Infinity; // the hose reel on the water tank's rear end: E takes the hose end / hangs it up within MACHINE.hoseRange
     if (machine.placed && ms0.waterMax > 0 && !ms0.covered && !swimming) { machineView.reelWorld(_reelPt); reelDist = groundDist(player.pos, _reelPt); }
     const takeHoseNow = hoseTakeBlock(hose, ms0, machine.placed, reelDist) === null, hangHoseNow = hose.out && reelDist <= MACHINE.hoseRange;
+    // the treasure chest on the rear deck (designer change 2026-12-17): E stores your finds / takes them back within MACHINE.chest.range of it; where its range and the hose reel's overlap the nearer one wins; the lid opens while you stand in range
+    let chestDist = Infinity; if (machine.placed && !ms0.covered && !swimming && !inCab) { machineView.chestWorld(_chestPt); chestDist = groundDist(player.pos, _chestPt); }
+    const chestNear = chestDist <= MACHINE.chest.range && !hose.out, chestAct = chestNear ? chestAction(treasure, machine, stats.bagMax) : null, chestWins = !!chestAct && chestDist <= reelDist;
+    chestLidWant = chestNear;
     const nearHangarMenu = insideHangar(player.pos) && groundDistance(player.pos, HANGAR_MENU_DIR) <= HANGAR_MENU_RANGE; // the work counter inside the hangar
     const nearCraneBench = insideHangar(player.pos) && groundDistance(player.pos, CRANEBENCH_DIR) <= CRANEBENCH_RANGE; // the crane bench inside the hangar (it wins over getting in where the two overlap)
     const nearBench = !inHut && !nearDoor && benchDist <= BENCH_RANGE; // (not through the hut's front wall)
@@ -875,7 +883,7 @@ function frame(now) {
       } else hoseRefused = false;
     } else hoseRefused = false;
     if (wasHoseSucking && !hoseSucking) save(); // (one save when the suck stops)
-    const hoseE = (takeHoseNow || hangHoseNow) && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper);
+    const hoseE = (takeHoseNow || hangHoseNow) && !chestWins && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper);
     const machineDoorE = (nearMachineDoor || nearMachineSeat) && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow && !(nearCauldron && !nearBench && !nearHopper); // (the hint order: a find, the shelf and the cauldron come before the cab door)
     if (inp.interact && swimming && stationNow) stationE(stationNow);
     if (inp.deposit && stationNow && stationBuilt(stations, stationNow)) { // F at a built station: upgrade it with coins
@@ -889,6 +897,10 @@ function frame(now) {
       else if (stationNow) stationE(stationNow);
       else if (nearHangarDoor) {
         if (unlock(hangar).ok) { ensureMachine(); camera.updateMatrixWorld(); hangarView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
+      }
+      else if (chestWins && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow) {
+        const n = chestAct.kind === 'store' ? storeFinds(treasure, machine) : takeFinds(treasure, machine, stats.bagMax);
+        if (n > 0) { hands.throwFlick(); hud.toast(chestAct.kind === 'store' ? `Stored ${n} ${n === 1 ? 'find' : 'finds'} (${machine.chest.length}/${MACHINE.chest.size})` : `Took ${n} ${n === 1 ? 'find' : 'finds'} (${treasure.bag.length}/${stats.bagMax})`); save(); } else refuse();
       }
       else if (hoseE && hangHoseNow) { dropHose(); hands.throwFlick(); }
       else if (hoseE) { if (holdsSand(held(inv)) && poolAmount() > 0) refuse('handFull'); else { inv.hose = true; hose.out = true; hoseRefused = false; hands.setHeld('hose'); hands.throwFlick(); } } // (sand in your hand keeps it from taking the hose)
@@ -1023,7 +1035,8 @@ function frame(now) {
     gunCrossR = held(inv) === 'gun' ? gunFrame(inp, swimming) : null;
     const mugOut = held(inv) === 'mug';
     let hintText = '';
-    if (hose.out) hintText = hoseShort > 0 || (!hoseWater && hoseAtEnd) ? 'Hose too short' : hoseNote ? hoseNote : hoseWater ? (hangHoseNow ? 'Hold click — suck water · E — hang up hose' : 'Hold click — suck water') : hangHoseNow ? 'E — hang up hose' : 'Aim at the sea · hold click — suck water';
+    if (hose.out) hintText = hoseShort > 0 || (!hoseWater && hoseAtEnd) ? 'Hose too short' : hoseNote ? hoseNote : hoseWater === 'sea' ? (hangHoseNow ? 'Only inside a wall · E — hang up hose' : 'Only inside a wall') : hoseWater ? (hangHoseNow ? 'Hold click — suck water · E — hang up hose' : 'Hold click — suck water') : hangHoseNow ? 'E — hang up hose' : 'Aim inside a wall · hold click — suck water';
+    else if (chestWins && !nearCraneBench && !findNow && !shelfTakeKind && !shelfPutNow) hintText = chestAct.kind === 'store' ? `E — store finds (${chestAct.n})` : `E — take finds (${chestAct.n})`;
     else if (hoseE && takeHoseNow) hintText = 'E — take hose';
     if (!hintText && gunHintT > 0 && held(inv) === 'gun') hintText = 'R \u2014 reload';
     if (hintText) { /* the hose's hint wins */ }
@@ -1040,8 +1053,8 @@ function frame(now) {
     else if (nearDoor) hintText = doorPrompt(hut);
     else if (nearHangarDoor) hintText = doorPrompt(hangar);
     else if (nearCraneBench) hintText = 'E — crane bench';
-    else if (nearMachinePour && !nearBench) hintText = nearMachineSeat ? 'E — crane · F — pour fuel' : nearMachineDoor ? 'E — get in · F — pour fuel' : 'F — pour fuel';
-    else if (nearMachineSeat) hintText = 'E — crane';
+    else if (nearMachinePour && !nearBench) hintText = nearMachineSeat ? 'E — crane seat · F — pour fuel' : nearMachineDoor ? 'E — get in · F — pour fuel' : 'F — pour fuel';
+    else if (nearMachineSeat) hintText = 'E — crane seat';
     else if (nearMachineDoor) hintText = 'E — get in';
     else if (nearHangarMenu) hintText = 'E — open the hangar';
     else if (nearShop && !nearBench) hintText = 'E — open the shop';
@@ -1118,7 +1131,7 @@ function frame(now) {
     { const ms = stats.machine; clampCraneDrop(machine, ms); _craneArg.yaw = machine.crane.yaw; _craneArg.ext = machine.crane.ext; _craneArg.lift = machine.crane.lift; _craneArg.drop = machine.crane.drop; _craneArg.floor = jawFloor(machine, ms); _craneArg.load = ms.grab > 0 ? machine.grabLoad / ms.grab : 0; craneTarget(machine, ms, _craneArg.at); _craneArg.at.multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_craneArg.at))); _mvArgs.crane = _craneArg; } // the boom follows the arm's state (the jaws hang over the ring)
     _mvArgs.bedFill = machine.bed / Math.max(1, stats.machine.bedMax); machineView.update(dt, _mvArgs);
   }
-  machineView.setHoseOut(hose.out);
+  machineView.setHoseOut(hose.out); machineView.setChest(machine.chest.length, chestLidWant); chestLidWant = false; // (the lid opens only on frames you stand at it on foot)
   _hoseArg.on = hose.out && !inCab;
   if (_hoseArg.on) { // the hose lies on the ground from the reel to your hand; sucking, its end goes down into the water where you aim and the swirl turns there
     machineView.reelWorld(_hoseArg.start); _hoseArg.len = hoseLength(stats.machine); _hoseArg.sucking = hoseSucking; _hoseArg.aim = hoseAim;

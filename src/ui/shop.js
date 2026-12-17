@@ -2,6 +2,7 @@
 // drawn icons, a coin price and a Buy button. A card is greyed with a padlock when the step before it (or the wall) is missing,
 // shows "Owned" once bought. No instructions: the cards say it all.
 import { SHOP_ITEMS, GUN_SHOP_ITEMS, itemState, priceParts, cauldronStands, furnaceText, cauldronText, gunText, bagCounts, bagValue } from '../game/shop.js';
+import { chestValue } from '../game/chest.js';
 import { kindOf } from '../game/treasure.js';
 import { TREASURE_ICONS } from './treasureIcons.js';
 import { BRANCHES } from '../game/upgrades.js';
@@ -39,7 +40,7 @@ const stat = (item) => (item.group === 'furnace' || item.group === 'cauldron' ||
 // each part of the price is its own span, so the part you can't pay is coloured on its own (.missing, toggled in place by sync)
 const priceRow = (item, miss = { coins: false, sand: false }) => `<span class="price"><span class="pc${miss.coins ? ' missing' : ''}">${COIN}${item.price}</span>${item.sand ? `<span class="sandp${miss.sand ? ' missing' : ''}">${SAND}${item.sand}</span>` : ''}</span>`;
 
-export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
+export function createShopScreen({ onBuy, onClose, onSell, onSellAll, onSellChest = () => {} }) {
   const el = document.createElement('div');
   el.id = 'shopscreen';
   el.innerHTML = `<style>
@@ -121,9 +122,9 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
   document.body.append(el);
   const cols = el.querySelector('.cols'), purse = el.querySelector('.purse .n'), sandN = el.querySelector('.purse .sn');
   el.querySelector('.close').onclick = () => onClose();
-  let up = null, wallet = null, bought = null, treasure = null, lastKey = '', lastShape = '', mode = 'shop'; // mode: 'shop' (the counter in the hut) or 'gun' (the gun shop kiosk)
+  let up = null, wallet = null, bought = null, treasure = null, chestOf = null, lastKey = '', lastShape = '', mode = 'shop'; // mode: 'shop' (the counter in the hut) or 'gun' (the gun shop kiosk)
   const ttl = el.querySelector('.ttl'), awning = el.querySelector('.awning'), allItems = [...SHOP_ITEMS, ...GUN_SHOP_ITEMS];
-  const bagKey = () => (treasure ? treasure.bag.join(',') : '');
+  const bagKey = () => (treasure ? treasure.bag.join(',') : '') + '|' + (chestOf && chestOf.chest ? chestOf.chest.join(',') : ''); // (the machine's chest counts while the machine is parked near the hut: it sells too)
   // what the markup depends on apart from the money: which cards are owned / locked / soon / a button (and whether the cauldron shows)
   const shape = () => `${cauldronStands(up)}|${allItems.map((i) => { const st = itemState(up, wallet.money, i); return st === 'poor' || st === 'ready' ? 'b' : st[0]; }).join('')}`;
   const setPurse = () => { purse.textContent = String(Math.floor(wallet.money + 1e-6)); sandN.textContent = String(Math.floor((up.bank || 0) + 1e-6)); };
@@ -149,12 +150,13 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
       <div class="col wide"><h3>Hangar</h3><div class="nodes">${SHOP_ITEMS.filter((i) => i.group === 'key').map(card).join('')}</div></div>
       ${cauldronStands(up) ? `<div class="col wide"><h3>Cauldron</h3><div class="ladders four">${['size', 'recipe', 'can', 'stir'].map((l) => `<div><h4>${{ size: 'Pot size', recipe: 'Recipe', can: 'Fuel can', stir: 'Paddle' }[l]}</h4><div class="nodes">${base('Start', l, ICONS['ca_' + l], cauldronText(l, 0))}${SHOP_ITEMS.filter((i) => i.group === 'cauldron' && i.ladder === l).map(card).join('')}</div></div>`).join('')}</div></div>` : ''}`;
     // the treasure you carry: one row per kind (with how many), a Sell button each and Sell all
-    const counts = treasure ? bagCounts(treasure) : [];
-    if (counts.length) {
+    const counts = treasure ? bagCounts(treasure) : [], chestN = chestOf && chestOf.chest ? chestOf.chest.length : 0; // designer change 2026-12-17: the finds in the machine's chest sell here too when it is parked within 30 m of the hut's door
+    if (counts.length || chestN) {
       const rows = counts.map(({ kind, count }) => { const k = kindOf(kind); return `<div class="trow" style="--tier:${TREASURE.tiers[k.rarity]?.color || 'transparent'}"><svg class="ic" viewBox="0 0 32 32">${TREASURE_ICONS[kind].replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><b>${k.name}${count > 1 ? ` \u00d7${count}` : ''}</b><span class="st">${COIN}${k.value}${count > 1 ? ' each' : ''}</span><button class="sell" data-kind="${kind}">Sell</button></div>`; }).join('');
-      cols.insertAdjacentHTML('afterbegin', `<div class="col wide treasure"><div class="head"><h3>Treasure</h3><button class="sellall">Sell all ${COIN}${bagValue(treasure)}</button></div><div class="trows">${rows}</div></div>`);
+      cols.insertAdjacentHTML('afterbegin', `<div class="col wide treasure"><div class="head"><h3>Treasure</h3>${counts.length ? `<button class="sellall">Sell all ${COIN}${bagValue(treasure)}</button>` : ''}${chestN ? `<button class="sellall sellchest">Sell chest (${chestN}) ${COIN}${chestValue(chestOf)}</button>` : ''}</div><div class="trows">${rows}</div></div>`);
       cols.querySelectorAll('button.sell').forEach((b) => { b.onclick = () => onSell(b.dataset.kind); });
-      cols.querySelector('button.sellall').onclick = () => onSellAll();
+      cols.querySelector('button.sellall:not(.sellchest)')?.addEventListener('click', () => onSellAll());
+      cols.querySelector('button.sellchest')?.addEventListener('click', () => onSellChest());
     }
     cols.querySelectorAll('button.card').forEach((b) => { b.onclick = () => onBuy(b.dataset.id); });
     bought = null;
@@ -162,7 +164,7 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll }) {
   }
   return {
     get open() { return el.style.display !== 'none' && el.style.display !== ''; },
-    show(upgrades, w, t = null, kind = 'shop') { up = upgrades; wallet = w; treasure = t; mode = kind; ttl.textContent = kind === 'gun' ? 'Gun shop' : 'Shop'; el.style.display = 'grid'; render(); },
+    show(upgrades, w, t = null, kind = 'shop', chest = null) { up = upgrades; wallet = w; treasure = t; chestOf = chest; mode = kind; ttl.textContent = kind === 'gun' ? 'Gun shop' : 'Shop'; el.style.display = 'grid'; render(); },
     /** Redraw (after selling). */
     refresh() { render(); },
     /** Per frame while open. The cards are never rebuilt just because coins came in (a click would be lost: the button under the cursor would be

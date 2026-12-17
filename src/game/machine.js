@@ -6,6 +6,7 @@ import { groundDistance } from '../world/landmarks.js';
 import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
 import { inside, onBand, level as wallLevel, drain } from './wall.js';
 import { pourAmount, pourFull } from './evaporator.js';
+import { KIND_IDS } from './treasure.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
@@ -14,7 +15,7 @@ const EPS = 1e-6;
 /** pos: unit direction from the planet's centre; heading: unit tangent; bed: sand on the bed; fuel: in the tank; water: sips of seawater in the water tank under the bed; grabT: seconds left of a grab in progress;
  *  grabLoad: sand held in the grab's jaws (0 = empty); crane: where the arm points (yaw in radians (wraps round, -PI..PI), 0 = straight back, PI = forward over the bed, positive = to the operator's left; ext = metres out from the crane post; lift 0..1 = how steeply the boom is raised; drop = metres the grab's jaws hang above their resting height just over the ground, 0 .. craneDropMax). */
 export function newMachine() {
-  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, water: 0, grabT: 0, grabLoad: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
+  return { placed: false, pos: new THREE.Vector3(0, 1, 0), heading: new THREE.Vector3(1, 0, 0), bed: 0, fuel: 0, water: 0, chest: [], grabT: 0, grabLoad: 0, crane: { yaw: 0, ext: MACHINE.craneExt, lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
 }
 
 /** Put the machine down (the first purchase also fills the tank). */
@@ -35,8 +36,6 @@ export const machineParkedWhen = (hangarUnlocked, owned) => !!(hangarUnlocked ||
 /** You can get in only with the machine key (a covered machine has no door to reach) and when it stands somewhere. */
 export const canEnterMachine = (m, ms) => !!(m.placed && ms.owned);
 
-/** The cab's entry reaches this far behind its rear wall (metres). */
-const CAB_SLACK = 0.3;
 /** How close to the machine's circle edge you can still get in (from any side, not only at the cab door). */
 export const ENTER_RANGE = 1.5;
 /** Can the player (a position, any length) get in now: the machine is uncovered and parked, the player is within ENTER_RANGE of its circle edge and no wall is between them and its centre. */
@@ -72,17 +71,23 @@ export function clampCraneDrop(m, ms) {
 export const wrapYaw = (y) => { const t = Math.PI * 2; y -= t * Math.round(y / t); return y; };
 const clampLift = (l) => Math.max(0, Math.min(1, l));
 const lookOf = (ms) => MACHINE.looks[ms.look | 0] || MACHINE.looks[0];
-/** The shortest arm at `yaw`: the grab stays `extMin - eyeBack` (horizontally) from the operator's eye, who sits `eyeBack` behind the post; so straight back it is `extMin`, and swung round
- *  towards the bed (over the machine, away from the seat) the arm may come in close to the post, but never below `craneExtMin` x the crane's size (the turret and column). Pure. */
+/** The shortest arm at `yaw`: the grab stays a set distance from the operator's eye. The eye sits `eyeBack` behind the post and `eyeSide` to its side (designer change 2026-12-17: on the right, beside the column), and the look's `extMin` is the shortest
+ *  reach straight back, so the clearance is D = hypot(eyeSide, extMin - eyeBack); swung round the arm may come closer to the post where that keeps the same distance from the eye, but never below `craneExtMin` x the crane's size (the turret and column). Pure. */
 export function extMinAt(yaw, ms) {
-  const lk = lookOf(ms), abs = MACHINE.craneExtMin * lk.craneS;
-  if (!(ms.extMin > 0) || !(lk.eyeBack > 0)) return Math.max(abs, ms.extMin ?? 0);
-  const e = lk.eyeBack, D = Math.max(e, ms.extMin - e), sn = e * Math.sin(yaw);
-  return Math.max(abs, e * Math.cos(yaw) + Math.sqrt(Math.max(0, D * D - sn * sn)));
+  const lk = lookOf(ms), abs = MACHINE.craneExtMin * lk.craneS, eb = lk.eyeBack || 0, es = lk.eyeSide || 0;
+  if (!(ms.extMin > 0) || !(eb > 0 || es !== 0)) return Math.max(abs, ms.extMin ?? 0);
+  const D = Math.hypot(es, Math.max(eb, ms.extMin - eb)), q = eb * Math.cos(yaw) - es * Math.sin(yaw); // q: the eye's distance along the arm's direction
+  return Math.max(abs, q + Math.sqrt(Math.max(0, q * q - (es * es + eb * eb) + D * D)));
+}
+/** Is the ring (arm at `yaw`, `ext` m out) ahead of the cab's rear wall (less 0.1 k)? The turret stands right behind the cab, and the boom would have to pass over the cab's roof and its beacon (the giant's roof is higher than its turret's underside), so
+ *  the arm only swings over the back half of the machine's surroundings: behind that line and to both sides level with the column. A swing or a push that would put the ring ahead of it is refused (designer change 2026-12-17). Pure. */
+export function craneBlocked(ms, yaw, ext) {
+  const lk = lookOf(ms), z = lk.post.z - ext * Math.cos(yaw);
+  return z > lk.cabRear - 0.1 * lk.body.k;
 }
 const clampExt = (e, ms, yaw = 0) => { const lo = extMinAt(yaw, ms); return Math.max(lo, Math.min(Math.max(lo, ms.reach ?? 6), e)); };
 export function machineToSave(m) {
-  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, water: m.water, grabLoad: m.grabLoad, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
+  return { placed: !!m.placed, pos: m.pos.toArray(), heading: m.heading.toArray(), bed: m.bed, fuel: m.fuel, water: m.water, chest: [...(m.chest || [])], grabLoad: m.grabLoad, crane: { yaw: m.crane.yaw, ext: m.crane.ext, lift: m.crane.lift, drop: m.crane.drop } };
 }
 
 /** Anything missing or invalid gives an unplaced machine; bed and fuel are clamped to the stats you own. */
@@ -98,12 +103,14 @@ export function machineFromSave(d, ms) {
   m.bed = fin(d.bed) ? Math.max(0, Math.min(ms.bedMax, d.bed)) : 0;
   m.fuel = fin(d.fuel) ? Math.max(0, Math.min(ms.fuelMax, d.fuel)) : 0;
   m.water = fin(d.water) ? Math.max(0, Math.min(ms.waterMax || 0, d.water)) : 0; // (older saves: empty; no tank = nothing)
+  m.chest = Array.isArray(d.chest) ? d.chest.filter((k) => typeof k === 'string' && KIND_IDS.includes(k)).slice(0, MACHINE.chest.size) : []; // (older saves: an empty chest; unknown kinds drop out; at most the chest's size)
   const c = d.crane; // older saves: the default arm (straight back, 3 m)
   m.grabLoad = fin(d.grabLoad) ? Math.max(0, Math.min(ms.pipe ? Infinity : (ms.grab ?? Infinity), d.grabLoad)) : 0; // (older saves: empty jaws; with the pour pipe the load goes back into the bed below)
   if (c && fin(c.yaw)) m.crane.yaw = wrapYaw(c.yaw);
   if (c && fin(c.ext)) m.crane.ext = clampExt(c.ext, ms, m.crane.yaw);
   if (c && fin(c.lift)) m.crane.lift = clampLift(c.lift); // (older saves: the default lift)
   if (c && fin(c.drop)) m.crane.drop = c.drop; // (older saves: the default hang)
+  if (craneBlocked(ms, m.crane.yaw, m.crane.ext)) { m.crane.yaw = 0; m.crane.ext = clampExt(MACHINE.craneExt, ms, 0); } // (a saved arm over the cab: back to straight behind)
   returnLoad(m, ms);
   clampCraneDrop(m, ms);
   return m;
@@ -144,12 +151,13 @@ export function suckFuel(m, cauldron, dt, ms) {
 
 const _wr = { ok: false, taken: 0, reason: undefined }, _ur = { ok: false, taken: 0, reason: undefined };
 /** Suck seawater into the water tank under the bed through the hose (the engine runs the pump: burns fuel like sand). `source` is what waterAt says about the hose's end: 'sea' (endless) or 'wall' (the enclosure's water: `wall.water` goes down);
- *  null = nothing in range. Refuses with 'notank' (none bought) | 'nofuel' | 'full' | 'dry' (no water at the hose end, or the enclosure ran dry); the rate is the crane bench's water suction (`ms.waterRate`). Read the result before the next call. */
+ *  null = nothing in range. Refuses with 'notank' (none bought) | 'nofuel' | 'full' | 'notwall' (the hose is at the open sea: only a wall's water works) | 'dry' (no water at the hose end, or the enclosure ran dry); the rate is the crane bench's water suction (`ms.waterRate`). Read the result before the next call. */
 export function suckWater(m, dt, ms, source, wall = null) {
   if (!(ms.waterMax > 0)) return res(_wr, false, 0, 'notank');
   if (m.fuel <= EPS) return res(_wr, false, 0, 'nofuel');
   if (m.water >= ms.waterMax - EPS) return res(_wr, false, 0, 'full');
-  if (!source || (source === 'wall' && !(wall && wall.water > EPS))) return res(_wr, false, 0, 'dry');
+  if (source === 'sea') return res(_wr, false, 0, 'notwall'); // designer change 2026-12-17: the hose only sucks the water inside a placed wall, never the open sea
+  if (!source || !(wall && wall.water > EPS)) return res(_wr, false, 0, 'dry');
   const want = Math.min((ms.waterRate ?? MACHINE.waterRate) * dt, ms.waterMax - m.water);
   const taken = source === 'wall' ? drain(wall, want) : want;
   m.water = Math.min(ms.waterMax, m.water + taken);
@@ -225,6 +233,7 @@ export function jawFloorAt(lk, fill, x, z) {
   if (ax <= b.hw && z >= b.tail && z <= b.hl) h = b.deck + 0.06 * k; // the body, the rear deck and the bumpers
   if (ax <= b.hw + 0.2 * s && z >= b.bed[0] - 0.2 * s && z <= b.bed[1] + 0.2 * s) h = Math.max(h, inBed(lk, x, z) ? bedSurface(lk, fill, x, z) : b.deck + b.bed[2] + 0.1 * k); // the bed: sand inside, the wall tops round it
   if (ax <= b.cab[2] + 0.2 * s && z >= b.cab[0] - 0.2 * s && z <= b.cab[1] + 0.2 * s) h = Math.max(h, b.cab[3] + 0.2 * k); // the cab (roof, beacon)
+  for (const [cx, cz, hx, hz, top] of b.boxes || []) if (Math.abs(x - cx) <= hx + 0.2 * s && Math.abs(z - cz) <= hz + 0.2 * s) h = Math.max(h, top + 0.1 * k); // the chest and the hose reel on the rear deck
   if (ax <= b.gear[0] + 0.2 * s && ax >= b.hw - 0.05 && Math.abs(z) <= b.gear[1]) h = Math.max(h, b.gear[2]); // the wheels / tracks and their guards
   return h;
 }
@@ -432,7 +441,12 @@ export function steerCrane(m, input, dt, ms) {
   const c = m.crane, f = 1 / (ms.grabTime || MACHINE.grabTime);
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0)), ml = (input.jump ? 1 : 0) - (input.sprint ? 1 : 0);
   const y = c.yaw, e = c.ext, l = c.lift, dr = c.drop, md = (input.cableUp ? 1 : 0) - (input.cableDown ? 1 : 0);
-  if (m.grabT <= 0) { c.yaw = wrapYaw(y - mx * MACHINE.craneYawSpeed * f * dt); c.ext = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms, c.yaw); c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); c.drop = dr + md * MACHINE.craneDropSpeed * f * dt + (input.wheel || 0) * MACHINE.craneDropStep; }
+  if (m.grabT <= 0) {
+    const ny = wrapYaw(y - mx * MACHINE.craneYawSpeed * f * dt), ne = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms, ny);
+    if (!craneBlocked(ms, ny, ne)) { c.yaw = ny; c.ext = ne; } // the ring never goes over the cab: a swing or a push that would end there is refused (the other one still works)
+    else { const e2 = clampExt(e + mz * MACHINE.craneExtSpeed * f * dt, ms, y); c.ext = craneBlocked(ms, y, e2) ? e : e2; }
+    c.lift = clampLift(l + ml * MACHINE.craneLiftSpeed * f * dt); c.drop = dr + md * MACHINE.craneDropSpeed * f * dt + (input.wheel || 0) * MACHINE.craneDropStep;
+  }
   clampCraneDrop(m, ms);
   return c.yaw !== y || c.ext !== e || c.lift !== l || c.drop !== dr;
 }
@@ -440,14 +454,12 @@ export function steerCrane(m, input, dt, ms) {
 /** How far ahead of the machine's centre (metres along its heading) a position stands: negative behind it. Pure; any length of `pos`. */
 export function forwardOf(pos, m) { return R * Math.atan2(pos.dot(m.heading), pos.dot(m.pos)); }
 
-/** Where to get in: 'crane' when you stand within `seatRange` of the seat's spot (and no wall is between), 'cab' within ENTER_RANGE of the machine's circle, null otherwise.
- *  The cab only from the front and the sides alongside the cab: you must stand ahead of the cab's rear wall (`ms.cabRear`, minus a 0.3 m slack); behind that line (the bed, the back)
- *  only the crane seat works. Where both apply the closer one wins (the distance to the seat spot against the distance to the circle's edge). */
+/** Where to get in (designer change 2026-12-17): 'crane' when you stand within `seatRange` of the seat's spot (on the ground at the foot of the ladder on the machine's right side) and are not ahead of the cab's rear wall, 'cab' within ENTER_RANGE of
+ *  the machine's circle but only from the cab's rear wall forwards (the front and the sides alongside the cab: the door), null otherwise - nothing from the back of the machine any more. The two zones are split at the cab's rear wall (`ms.cabRear`),
+ *  so they never overlap. No wall may be between you and the spot / the machine's centre. */
 export function entryKind(pos, m, ms, spotDir, obstacles = OBSTACLES) {
   if (!canEnterMachine(m, ms)) return null;
-  const dSeat = groundDistance(pos, spotDir), dCab = groundDistance(pos, m.pos) - ms.radius;
-  const seat = dSeat <= MACHINE.seatRange && clearWalk(pos, spotDir, obstacles);
-  const cab = dCab <= ENTER_RANGE && forwardOf(pos, m) >= (ms.cabRear ?? 0) - CAB_SLACK && clearWalk(pos, m.pos, obstacles);
-  if (seat && (!cab || dSeat <= dCab)) return 'crane';
-  return cab ? 'cab' : null;
+  const f = forwardOf(pos, m), rear = ms.cabRear ?? 0;
+  if (f < rear) return groundDistance(pos, spotDir) <= MACHINE.seatRange && clearWalk(pos, spotDir, obstacles) ? 'crane' : null;
+  return groundDistance(pos, m.pos) - ms.radius <= ENTER_RANGE && clearWalk(pos, m.pos, obstacles) ? 'cab' : null;
 }

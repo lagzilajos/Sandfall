@@ -45,13 +45,13 @@ test('save: water is stored and clamped to the tank you own (none = 0), older sa
   const old = machineToSave(m); delete old.water; expect(machineFromSave(old, ms).water).toBe(0);
 });
 test('suck water: the default rate from the sea, burns fuel like sand', () => {
-  const m = mk(), r = suckWater(m, 1, ms, 'sea');
+  const m = mk(), r = suckWater(m, 1, ms, 'wall', { water: 99 });
   expect(r).toMatchObject({ ok: true }); expect(r.taken).toBeCloseTo(MACHINE.waterRate); expect(m.water).toBeCloseTo(MACHINE.waterRate);
   expect(m.fuel).toBeCloseTo(10 - MACHINE.burn);
 });
 test('suck water stops at the tank size, then refuses full', () => {
   const m = mk({ water: 55 });
-  expect(suckWater(m, 1, ms, 'sea').taken).toBeCloseTo(5); expect(m.water).toBeCloseTo(60);
+  expect(suckWater(m, 1, ms, 'wall', { water: 99 }).taken).toBeCloseTo(5); expect(m.water).toBeCloseTo(60);
   expect(suckWater(m, 1, ms, 'sea')).toMatchObject({ ok: false, taken: 0, reason: 'full' });
 });
 test('suck water refuses with no tank, no fuel, or no water in reach', () => {
