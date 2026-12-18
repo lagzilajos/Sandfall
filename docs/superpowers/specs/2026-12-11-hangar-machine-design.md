@@ -279,8 +279,8 @@ The phase-4 ladders also count toward the machine's look.
   seat with a backrest on a post, left of the crane post, facing back). `E — crane` shows within 1.6 m of the spot behind the platform
   (`seatSpotWorld`, no wall between, no tarp); where the cab entry also applies the closer one wins (distance to the spot against the distance
   to the circle edge). The machine holds `crane: { yaw, ext }` (yaw 0 = straight back, positive = to the operator's left, clamp +-2.6 rad; ext = metres
-  from the crane post along that line, clamp 1.5 .. reach; saved, default 0 / 3). **W / S** change ext at 4 m/s, **A / D** yaw at 1.2 rad/s, both times
-  1 / grabTime (the crane speed ladder), nothing while a grab runs. The ring (radius = drop radius) sits at `craneTarget` and is red when `grabBlock`
+  from the crane post along that line, clamp 1.5 .. reach; saved, default 0 / 3). **W / S** change ext at 2.4 m/s, **A / D** yaw at 0.7 rad/s (designer change 2026-12-18: was 4 / 1.2; boom 0.3 lift/s, cable 1.2 m/s), both times
+  min(craneMoveCap 1.45, (1 / grabTime)^0.35) (the crane speed ladder now only gently speeds the moves), nothing while a grab runs. The ring (radius = drop radius) sits at `craneTarget` and is red when `grabBlock`
   refuses for the sea / the reach, or the bed is empty or the tank dry; the reach is measured from the crane post. Click with the ring free starts
   the grab (it dips to the bed, swings back over the ring, opens; the sand drops at the ring as it was at the click), a refused click shakes the
   machine bar. The boom follows `crane` live (and stays folded over the bed under the tarp). The seat's eye is above and behind the crane; the

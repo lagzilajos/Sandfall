@@ -171,18 +171,20 @@ const hdgWorld = (m) => m.heading.clone();
 test('crane: defaults, clamps and the W / S / A / D rates (scaled by the crane speed)', () => {
   const ms = msFor(), m = newMachine();
   expect(m.crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
-  steerCrane(m, { moveZ: 1 }, 0.5, ms); expect(m.crane.ext).toBeCloseTo(3 + 4 * 0.5);
-  steerCrane(m, { moveZ: -1 }, 0.25, ms); expect(m.crane.ext).toBeCloseTo(5 - 1);
-  steerCrane(m, { moveX: -1 }, 0.5, ms); expect(m.crane.yaw).toBeCloseTo(0.6); // A swings left (positive yaw)
-  steerCrane(m, { moveX: 1 }, 1, ms); expect(m.crane.yaw).toBeCloseTo(0.6 - 1.2); // D swings right
+  const E = MACHINE.craneExtSpeed, Y = MACHINE.craneYawSpeed; expect(E).toBe(2.4); expect(Y).toBe(0.7); // designer change 2026-12-18: slower crane
+  steerCrane(m, { moveZ: 1 }, 0.5, ms); expect(m.crane.ext).toBeCloseTo(3 + E * 0.5);
+  steerCrane(m, { moveZ: -1 }, 0.25, ms); expect(m.crane.ext).toBeCloseTo(3 + E * 0.25);
+  steerCrane(m, { moveX: -1 }, 0.5, ms); expect(m.crane.yaw).toBeCloseTo(Y * 0.5); // A swings left (positive yaw)
+  steerCrane(m, { moveX: 1 }, 1, ms); expect(m.crane.yaw).toBeCloseTo(Y * 0.5 - Y); // D swings right
   for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: 1, moveX: 1 }, 0.1, ms);
   expect(m.crane.ext).toBe(ms.reach); expect(Math.abs(m.crane.yaw)).toBeLessThanOrEqual(Math.PI); // (the swing just goes round, wrapped)
   m.crane.yaw = 0; for (let i = 0; i < 100; i++) steerCrane(m, { moveZ: -1 }, 0.1, ms);
   expect(m.crane.ext).toBeCloseTo(ms.extMin, 9); // straight back the arm's shortest is the look's extMin
-  // faster crane: 1 / 0.5 s = x2
-  const fast = msFor({ mspeed: 2 }), m2 = newMachine();
+  // faster crane: grab 0.5 s, but the moves only x 2^0.35 (designer change 2026-12-18), and never past craneMoveCap
+  const fast = msFor({ mspeed: 2 }), m2 = newMachine(), k = Math.pow(2, 0.35);
   expect(fast.grabTime).toBe(0.5);
-  steerCrane(m2, { moveZ: 1, moveX: -1 }, 0.1, fast); expect(m2.crane.ext).toBeCloseTo(3 + 0.8); expect(m2.crane.yaw).toBeCloseTo(0.24);
+  steerCrane(m2, { moveZ: 1, moveX: -1 }, 0.1, fast); expect(m2.crane.ext).toBeCloseTo(3 + E * k * 0.1); expect(m2.crane.yaw).toBeCloseTo(Y * k * 0.1);
+  const top = msFor({ mspeed: 3 }), m3 = newMachine(); steerCrane(m3, { moveX: -1 }, 0.1, top); expect(m3.crane.yaw).toBeLessThanOrEqual(Y * MACHINE.craneMoveCap * 0.1 + 1e-9);
   expect(steerCrane(m2, {}, 0.1, fast)).toBe(false);
 });
 test('crane: W / S / A / D are ignored while a grab runs', () => {
@@ -273,18 +275,19 @@ test('craneTarget from the new post: straight back at yaw 0, ext metres behind t
     expect(groundDistance(post, out)).toBeCloseTo(6, 1);
   }
 });
-test('crane lift: Space raises, Shift lowers at 0.5 per second (scaled by the crane speed), clamped 0..1, ignored during a grab', () => {
+test('crane lift: Space raises, Shift lowers at craneLiftSpeed per second (gently scaled by the crane speed), clamped 0..1, ignored during a grab', () => {
   const ms = msFor(), m = newMachine();
   expect(m.crane.lift).toBe(0.3);
-  expect(steerCrane(m, { jump: true }, 0.2, ms)).toBe(true); expect(m.crane.lift).toBeCloseTo(0.4);
-  steerCrane(m, { sprint: true }, 0.4, ms); expect(m.crane.lift).toBeCloseTo(0.2);
-  steerCrane(m, { jump: true, sprint: true }, 1, ms); expect(m.crane.lift).toBeCloseTo(0.2); // both: nothing
+  const L = MACHINE.craneLiftSpeed; expect(L).toBe(0.3);
+  expect(steerCrane(m, { jump: true }, 0.2, ms)).toBe(true); expect(m.crane.lift).toBeCloseTo(0.3 + L * 0.2);
+  steerCrane(m, { sprint: true }, 0.4, ms); expect(m.crane.lift).toBeCloseTo(0.3 - L * 0.2);
+  steerCrane(m, { jump: true, sprint: true }, 1, ms); expect(m.crane.lift).toBeCloseTo(0.3 - L * 0.2); // both: nothing
   for (let i = 0; i < 50; i++) steerCrane(m, { jump: true }, 0.1, ms);
   expect(m.crane.lift).toBe(1); expect(steerCrane(m, { jump: true }, 0.1, ms)).toBe(false);
   for (let i = 0; i < 50; i++) steerCrane(m, { sprint: true }, 0.1, ms);
   expect(m.crane.lift).toBe(0);
-  const fast = { ...ms, grabTime: 0.5 }; steerCrane(m, { jump: true }, 0.2, fast); expect(m.crane.lift).toBeCloseTo(0.2); // x2
-  m.grabT = 0.5; expect(steerCrane(m, { jump: true }, 1, ms)).toBe(false); expect(m.crane.lift).toBeCloseTo(0.2);
+  const fast = { ...ms, grabTime: 0.5 }, k = Math.pow(2, 0.35); steerCrane(m, { jump: true }, 0.2, fast); expect(m.crane.lift).toBeCloseTo(L * k * 0.2); // x 2^0.35 (designer change 2026-12-18)
+  m.grabT = 0.5; expect(steerCrane(m, { jump: true }, 1, ms)).toBe(false); expect(m.crane.lift).toBeCloseTo(L * k * 0.2);
 });
 test('ensureParked: an owned but unplaced machine is parked (tank filled) once; unowned or placed ones are left alone', () => {
   const m = newMachine(), heading = new THREE.Vector3(0, 0, 1);
@@ -354,19 +357,20 @@ describe('the grab on its cable (crane.drop)', () => {
       expect(m.crane.drop).toBeGreaterThan(0.25 * max); expect(m.crane.drop).toBeLessThan(0.75 * max);
     }
   });
-  it('R / F move it at 2 m/s scaled by the crane speed, the wheel 0.4 m a notch, and it clamps at both ends', () => {
+  it('R / F move it at craneDropSpeed m/s gently scaled by the crane speed, the wheel 0.4 m a notch, and it clamps at both ends', () => {
     const ms = lookStats(2), m = newMachine(), max = craneDropMax(m, ms);
-    expect(steerCrane(m, { cableUp: true }, 0.25, ms)).toBe(true); expect(m.crane.drop).toBeCloseTo(2.5);
-    steerCrane(m, { cableDown: true }, 0.5, ms); expect(m.crane.drop).toBeCloseTo(1.5);
-    steerCrane(m, { cableUp: true, cableDown: true }, 1, ms); expect(m.crane.drop).toBeCloseTo(1.5); // both: nothing
-    steerCrane(m, { wheel: 2 }, 0.016, ms); expect(m.crane.drop).toBeCloseTo(2.3);
-    steerCrane(m, { wheel: -1 }, 0.016, ms); expect(m.crane.drop).toBeCloseTo(1.9);
+    const D = MACHINE.craneDropSpeed; expect(D).toBe(1.2);
+    expect(steerCrane(m, { cableUp: true }, 0.25, ms)).toBe(true); expect(m.crane.drop).toBeCloseTo(2 + D * 0.25);
+    steerCrane(m, { cableDown: true }, 0.5, ms); expect(m.crane.drop).toBeCloseTo(2 - D * 0.25);
+    steerCrane(m, { cableUp: true, cableDown: true }, 1, ms); expect(m.crane.drop).toBeCloseTo(2 - D * 0.25); // both: nothing
+    steerCrane(m, { wheel: 2 }, 0.016, ms); expect(m.crane.drop).toBeCloseTo(2 - D * 0.25 + 0.8);
+    steerCrane(m, { wheel: -1 }, 0.016, ms); expect(m.crane.drop).toBeCloseTo(2 - D * 0.25 + 0.4);
     steerCrane(m, { cableDown: true }, 10, ms); expect(m.crane.drop).toBe(0);
     expect(steerCrane(m, { cableDown: true }, 1, ms)).toBe(false);
     steerCrane(m, { cableUp: true }, 100, ms); expect(m.crane.drop).toBe(max);
     steerCrane(m, { wheel: 50 }, 0.016, ms); expect(m.crane.drop).toBe(max);
     const fast = { ...msFor({ mspeed: 2 }), look: 2 }, m2 = newMachine();
-    steerCrane(m2, { cableUp: true }, 0.1, fast); expect(m2.crane.drop).toBeCloseTo(2 + 2 * 2 * 0.1);
+    steerCrane(m2, { cableUp: true }, 0.1, fast); expect(m2.crane.drop).toBeCloseTo(2 + D * Math.pow(2, 0.35) * 0.1);
   });
   it('is ignored while a grab runs', () => {
     const ms = lookStats(0), m = newMachine(); m.grabT = 0.4;
@@ -376,7 +380,7 @@ describe('the grab on its cable (crane.drop)', () => {
     const ms = lookStats(0), m = newMachine();
     m.crane.lift = 1; m.crane.ext = 6; steerCrane(m, { cableUp: true }, 100, ms);
     const high = m.crane.drop; expect(high).toBe(craneDropMax(m, ms));
-    steerCrane(m, { jump: false, sprint: true }, 1, ms); // boom down (lift 0.5 less)
+    steerCrane(m, { jump: false, sprint: true }, 0.5 / MACHINE.craneLiftSpeed, ms); // boom down (lift 0.5 less)
     expect(m.crane.lift).toBeCloseTo(0.5); expect(m.crane.drop).toBeLessThan(high); expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms));
     steerCrane(m, { moveZ: -1 }, 5, ms); expect(m.crane.ext).toBeCloseTo(ms.extMin, 9);
     expect(m.crane.drop).toBeCloseTo(craneDropMax(m, ms)); expect(m.crane.drop).toBeGreaterThanOrEqual(0);
@@ -417,7 +421,7 @@ describe('the hand-operated grab: the arm swings round, picks sand out of the be
     for (let i = 0; i < 200; i++) { steerCrane(m, { moveX: -1 }, 0.05, ms); expect(Math.abs(m.crane.yaw)).toBeLessThanOrEqual(Math.PI + 1e-9); }
     m.crane.yaw = 0; m.crane.ext = 3; for (let i = 0; i < 200; i++) steerCrane(m, { moveX: -1 }, 0.05, ms); // A for ten seconds: it goes round to the line of the cab and stops
     expect(m.crane.yaw).toBeGreaterThan(Math.PI / 2 - 0.1); expect(m.crane.yaw).toBeLessThan(Math.PI * 0.75); expect(craneBlocked(ms, m.crane.yaw, m.crane.ext)).toBe(false);
-    m.crane.yaw = 0; steerCrane(m, { moveX: 1 }, 1.0, ms); expect(m.crane.yaw).toBeCloseTo(-1.2, 6); // D turns freely to the other side
+    m.crane.yaw = 0; steerCrane(m, { moveX: 1 }, 1.0, ms); expect(m.crane.yaw).toBeCloseTo(-MACHINE.craneYawSpeed, 6); // D turns freely to the other side
   });
   it('the shortest arm follows the swing: the look\'s extMin straight back, never below the turret\'s clearance, and the grab always keeps its distance from the eye beside the column', () => {
     for (let look = 0; look < 3; look++) {

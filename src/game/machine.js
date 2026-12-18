@@ -436,10 +436,10 @@ export function craneTarget(m, ms, out = new THREE.Vector3()) {
   const { yaw, ext } = m.crane;
   return modelGround(m, ms.post.x - ext * Math.sin(yaw), ms.post.z - ext * Math.cos(yaw), out);
 }
-/** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative), Space raises the boom and Shift lowers it (input.jump / input.sprint): 4 m/s, 1.2 rad/s and 0.5 lift/s,
- *  all scaled by the crane speed (1 / grabTime); R / F (input.cableUp / cableDown) raise / lower the grab at 2 m/s the same way, and `input.wheel` notches (positive = up) move it 0.4 m each. Ignored while a grab runs. Wraps yaw round -PI..PI (no stop), clamps the extension to [extMinAt(yaw), reach] the lift to 0..1 and the drop to 0..craneDropMax (also after the boom moved). Returns true if anything moved. */
+/** W / S push the arm out / in (moveZ), A / D swing it left / right (moveX, A = negative), Space raises the boom and Shift lowers it (input.jump / input.sprint): 2.4 m/s, 0.7 rad/s and 0.3 lift/s (designer change 2026-12-18, was 4 / 1.2 / 0.5),
+ *  scaled gently by the crane speed ((1 / grabTime)^0.35, at most craneMoveCap); R / F (input.cableUp / cableDown) raise / lower the grab at 1.2 m/s the same way, and `input.wheel` notches (positive = up) move it 0.4 m each. Ignored while a grab runs. Wraps yaw round -PI..PI (no stop), clamps the extension to [extMinAt(yaw), reach] the lift to 0..1 and the drop to 0..craneDropMax (also after the boom moved). Returns true if anything moved. */
 export function steerCrane(m, input, dt, ms) {
-  const c = m.crane, f = 1 / (ms.grabTime || MACHINE.grabTime);
+  const c = m.crane, f = Math.min(MACHINE.craneMoveCap, Math.pow(1 / (ms.grabTime || MACHINE.grabTime), 0.35)); // designer change 2026-12-18: the Crane speed ladder only gently speeds the moves (x1 / 1.13 / 1.27 / 1.44), capped
   const mx = Math.max(-1, Math.min(1, input.moveX || 0)), mz = Math.max(-1, Math.min(1, input.moveZ || 0)), ml = (input.jump ? 1 : 0) - (input.sprint ? 1 : 0);
   const y = c.yaw, e = c.ext, l = c.lift, dr = c.drop, md = (input.cableUp ? 1 : 0) - (input.cableDown ? 1 : 0);
   if (m.grabT <= 0) {
