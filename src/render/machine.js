@@ -1,7 +1,8 @@
 // The big machine's model: three low-poly looks (0 a small Unimog-like truck, 1 a medium one, 2 a giant with a high cab and a railing), each built with BOTH
 // running gears (four wheels, or two crawler tracks - the hangar's Tracks upgrade picks which one shows), each with a cab, a bed that shows a sand heap (scaled by the fill), a crane with a clamshell grab behind the cab and a side hose that swings out
 // to the hourglass pile / the fuel cauldron (with the phase-1 swirl at its end). Model frame: +z is the front, +y up, origin on the ground at the circle's centre.
-// All the static metal of a look is ONE merged vertex-coloured mesh, the glass is one more, so a look costs about 20 draw calls. Every mesh is built once;
+// All the static metal of a look is ONE merged vertex-coloured mesh, the glass is one more, the chrome one more, so a look costs about 20 draw calls. Designer change 2026-12-18 (look pass): chamfered / raked / tapered
+// parts (loft, prism, revolve below), real tyres with tread, mud flaps, a saddle tank, a tool box, bumper warning stripes, mirrors, an exhaust stack, work lamps, a lift ram and a dirt blend on the lower panels. Every mesh is built once;
 // setLook only toggles the visibility of the look and its gear; update() only turns existing meshes (no allocation per frame).
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS, lookAtStep } from '../config.js';
@@ -28,7 +29,72 @@ export { boomRise }; // (the boom's geometry is pure and lives in game/machine.j
 
 export { tarpPose, TARP_SECONDS } from './tarp.js'; // (the tarp is a curtain box under the hangar roof, built with the hangar and driven from here: see render/tarp.js)
 
-const K = { paint: '#ffc93a', paint2: '#f0a028', dark: '#2a2c30', tyre: '#232427', grey: '#6d727a', steel: '#9aa1a8', red: '#c7352b', red2: '#9f2a22', light: '#fff0b0', sand: '#e3c88a', hose: '#3a3d42', floor: '#4a4d52' };
+// (designer change 2026-12-18, truck look pass: an industrial yellow a little less saturated, a darker accent, black rubber, a dirt tone for the lower panels)
+const K = { paint: '#f5b335', paint2: '#cf8a22', dark: '#2a2c30', tyre: '#1f2022', grey: '#6d727a', steel: '#9aa1a8', red: '#c7352b', red2: '#9f2a22', light: '#fff0b0', sand: '#e3c88a', hose: '#3a3d42', floor: '#4a4d52',
+  dirt: '#7a6446', rubber: '#18191b', stripe: '#f2c230', tail: '#b3261e', mirror: '#a9c3cf' };
+
+// ---- Shape helpers for the look pass (designer change 2026-12-18: the truck was all plain boxes and looked like a toy). Every helper returns a non-indexed BufferGeometry with normals,
+// so it goes into a Batch like a box. A `loft` sweeps chamfered rectangles along an axis (tapers, rakes and bevels with one call); a `prism` extrudes a convex polygon; `revolve` turns a closed profile round the x axis.
+const _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tn = new THREE.Vector3(), _tc = new THREE.Vector3();
+const AXMAP = { y: (a, b, t) => [a, t, b], z: (a, b, t) => [a, b, t], x: (a, b, t) => [t, b, a] };
+/** Triangles from point `rings` (equal counts, each a closed loop), consecutive rings joined by quads, both end rings capped; every face is turned to point away from its local middle. */
+function solidFromRings(rings, closedEnds = true) {
+  const out = [], ctr = rings.map((r) => r.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / r.length));
+  const tri = (a, b, c, mid) => {
+    _ta.subVectors(b, a); _tb.subVectors(c, a); _tn.crossVectors(_ta, _tb); if (_tn.lengthSq() < 1e-14) return;
+    _tc.copy(a).add(b).add(c).multiplyScalar(1 / 3).sub(mid);
+    if (_tn.dot(_tc) < 0) out.push(a, c, b); else out.push(a, b, c);
+  };
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const A = rings[i], Bq = rings[i + 1], mid = ctr[i].clone().add(ctr[i + 1]).multiplyScalar(0.5), n = A.length;
+    for (let j = 0; j < n; j++) { const j2 = (j + 1) % n; tri(A[j], A[j2], Bq[j2], mid); tri(A[j], Bq[j2], Bq[j], mid); }
+  }
+  if (closedEnds) for (const [i, nb] of [[0, 1], [rings.length - 1, rings.length - 2]]) {
+    const R = rings[i], c = ctr[i], mid = ctr[nb]; // (a cap faces away from the next ring's middle)
+    for (let j = 0; j < R.length; j++) tri(c, R[j], R[(j + 1) % R.length], mid);
+  }
+  const pos = new Float32Array(out.length * 3); out.forEach((p, q) => { pos[q * 3] = p.x; pos[q * 3 + 1] = p.y; pos[q * 3 + 2] = p.z; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+/** A solid swept through `secs` along `axis` ('y': sections in (x, z); 'z': in (x, y); 'x': in (z, y)). Each section {t, a0, a1, b0, b1, c} is a rectangle with its corners cut by c. */
+export function loft(secs, axis = 'y') {
+  const map = AXMAP[axis];
+  const rings = secs.map((s) => {
+    const { a0, a1, b0, b1 } = s, c = Math.max(0, Math.min(s.c || 0, (a1 - a0) / 2.01, (b1 - b0) / 2.01));
+    return [[a0 + c, b0], [a1 - c, b0], [a1, b0 + c], [a1, b1 - c], [a1 - c, b1], [a0 + c, b1], [a0, b1 - c], [a0, b0 + c]].map(([a, b]) => new THREE.Vector3(...map(a, b, s.t)));
+  });
+  return solidFromRings(rings);
+}
+/** A rectangle section for loft: a half width `hw` round `ac` and the range b0..b1 at `t`, corners cut by c. */
+const sec = (t, ac, hw, b0, b1, c = 0) => ({ t, a0: ac - hw, a1: ac + hw, b0, b1, c });
+/** A convex polygon `pts` [[a, b]...] (in loft's section plane for `axis`) extruded from t0 to t1. */
+export function prism(pts, t0, t1, axis = 'z') { const map = AXMAP[axis]; return solidFromRings([t0, t1].map((t) => pts.map(([a, b]) => new THREE.Vector3(...map(a, b, t))))); }
+/** A closed convex profile [[radius, x]...] turned round the x axis in `segs` steps (tyres). */
+export function revolve(profile, segs) {
+  const rings = [];
+  for (let i = 0; i < segs; i++) { const a = i / segs * Math.PI * 2; rings.push(profile.map(([r, x]) => new THREE.Vector3(x, Math.cos(a) * r, Math.sin(a) * r))); }
+  const out = [], n = profile.length, rc = profile.reduce((s, p) => s + p[0], 0) / n, xc = profile.reduce((s, p) => s + p[1], 0) / n;
+  for (let i = 0; i < segs; i++) {
+    const A = rings[i], Bq = rings[(i + 1) % segs], am = (i + 0.5) / segs * Math.PI * 2, mid = new THREE.Vector3(xc, Math.cos(am) * rc, Math.sin(am) * rc);
+    for (let j = 0; j < n; j++) {
+      const j2 = (j + 1) % n;
+      for (const [a, b, c] of [[A[j], A[j2], Bq[j2]], [A[j], Bq[j2], Bq[j]]]) {
+        _ta.subVectors(b, a); _tb.subVectors(c, a); _tn.crossVectors(_ta, _tb); if (_tn.lengthSq() < 1e-14) continue;
+        _tc.copy(a).add(b).add(c).multiplyScalar(1 / 3).sub(mid); if (_tn.dot(_tc) < 0) out.push(a, c, b); else out.push(a, b, c);
+      }
+    }
+  }
+  const pos = new Float32Array(out.length * 3); out.forEach((p, q) => { pos[q * 3] = p.x; pos[q * 3 + 1] = p.y; pos[q * 3 + 2] = p.z; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+const _gc0 = new THREE.Color(), _gc1 = new THREE.Color();
+/** Repaint the last part added to batch `b` with a vertical blend: colour `bot` at y0 and below, `top` at y1 and above (the dirt on the lower panels). */
+function grime(b, top, bot, y0, y1) {
+  const g = b.list[b.list.length - 1], p = g.attributes.position, col = g.attributes.color; _gc0.set(bot); _gc1.set(top);
+  for (let i = 0; i < p.count; i++) { const u = clamp01((p.getY(i) - y0) / (y1 - y0)); col.setXYZ(i, lerp(_gc0.r, _gc1.r, u), lerp(_gc0.g, _gc1.g, u), lerp(_gc0.b, _gc1.b, u)); }
+  return b;
+}
+const dirty = (c, f = 0.45) => '#' + new THREE.Color(c).lerp(new THREE.Color(K.dirt), f).getHexString();
 
 // The bed's sand: a box-like body filling the bed's inside, its top a grid whose heights are set from the fill (flat level plus a gentle mound near full, a little fixed facet noise).
 const BN = 8, bedSandMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true, side: THREE.DoubleSide });
@@ -124,9 +190,10 @@ export function beaconPulse(t) { return 0.5 + 0.5 * Math.sin(t * 2.1); }
 export const HEADLAMP = { color: '#fff0d2', intensity: 90, distance: 28, angle: 0.5, penumbra: 0.7, decay: 1.6 }; // the one spot light on the bumper between the two lamps (no shadows)
 const _lampOn = new THREE.Color(), _beac = new THREE.Color(), _beacDay = new THREE.Color('#9a5a1c'), _beacDim = new THREE.Color('#7a3f0e'), _beacNight = new THREE.Color('#ffb04a');
 export function createMachineView(scene, heightfield, tarpRig = null) {
-  const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.62, metalness: 0.04 }); // (designer change 2026-12-18: painted metal with a little sheen, not flat card)
+  const CHROME = new THREE.MeshStandardMaterial({ color: '#d5dadf', flatShading: true, roughness: 0.28, metalness: 0.55 }); // the exhaust stack, the mirror arms, the grab rails
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
-  const LAMP = new THREE.MeshBasicMaterial({ color: '#cfc9a0', fog: false }); // the headlamps: an unlit (emissive-looking) colour that goes bright at night
+  const LAMP = new THREE.MeshBasicMaterial({ color: '#cfc9a0', vertexColors: true, fog: false }); // (vertex coloured: white headlamp lenses, red tail lights) // the headlamps: an unlit (emissive-looking) colour that goes bright at night
   const BEACON = new THREE.MeshBasicMaterial({ color: '#9a5a1c', fog: false }); // the cab roof's orange beacon: unlit, glows and pulses at night
   // one real light: a warm white spot between the headlamps, aimed forward and a little down (off by day, off under the tarp; no shadows)
   const headlamp = new THREE.SpotLight(HEADLAMP.color, 0, HEADLAMP.distance, HEADLAMP.angle, HEADLAMP.penumbra, HEADLAMP.decay); headlamp.castShadow = false; headlamp.visible = false;
@@ -148,13 +215,21 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
 
   function build(o, i) {
     const root = new THREE.Group(); root.visible = false; group.add(root);
-    const k = o.k, B = new Batch(), G = new Batch(), L = new Batch(), BC = new Batch(); // L: the headlamps, BC: the beacon
+    const k = o.k, B = new Batch(), G = new Batch(), L = new Batch(), BC = new Batch(), CH = new Batch(); // L: the headlamps, BC: the beacon, CH: the chrome parts
     const eye = MACHINE.looks[i].eye, c = o.cab, bd = o.bed, cr = o.crane, s = cr.s;
     // chassis frame and bumpers: the frame is narrower than the body (the running gear stands outside it), the bumpers meet its ends edge to edge
     const bw = o.hw - 0.05, tk = 0.1 * k, fl = 0.12 * k, chh = bw - 0.25 * k;
     B.box(2 * chh, o.fh, o.hl + o.hr - 0.1, K.dark, 0, o.deck - o.fh / 2, (o.hl - o.hr) / 2); // (the frame reaches back as far as the bed does)
-    B.box(2 * bw, 0.28 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, o.hl + 0.05); // front bumper
-    B.box(2 * bw, 0.25 * k, 0.2, K.grey, 0, o.deck - 0.3 * k, -o.hr - 0.05); // rear bumper
+    // the bumpers (designer change 2026-12-18): heavy steel beams with chamfered edges, the outer face bevelled, a yellow-and-black warning panel across the middle (black stripes slanting over a yellow plate)
+    const bumper = (hh, zIn, zOut) => { const dz = Math.sign(zOut - zIn), bv = 0.04 * k, y = o.deck - 0.3 * k;
+      B.add(loft([sec(zIn, 0, bw, y - hh, y + hh, 0.03 * k), sec(zOut - dz * bv, 0, bw, y - hh, y + hh, 0.03 * k), sec(zOut, 0, bw - bv, y - hh + bv, y + hh - bv, 0.02 * k)], 'z'), K.grey);
+      const X = bw - 0.45 * k, sh = hh - bv - 0.015 * k, sw = 0.09 * k, zf = zOut + dz * 0.004 * k;
+      B.box(2 * X, 2 * sh, 0.012 * k, K.stripe, 0, y, zf); // the yellow plate (sunk 2 mm into the face)
+      for (let xa = -X + 0.02 * k; xa + sw + 2 * sh <= X - 0.02 * k; xa += 2 * sw) B.add(prism([[xa, y - sh + 0.01 * k], [xa + sw, y - sh + 0.01 * k], [xa + sw + 2 * sh - 0.02 * k, y + sh - 0.01 * k], [xa + 2 * sh - 0.02 * k, y + sh - 0.01 * k]], zf, zf + dz * 0.012 * k, 'z'), K.rubber); // the black stripes, 6 mm proud of the plate
+    };
+    bumper(0.14 * k, o.hl - 0.05, o.hl + 0.15); // front bumper
+    bumper(0.125 * k, -o.hr + 0.05, -o.hr - 0.15); // rear bumper
+    for (const sx of [-1, 1]) { B.box(0.16 * k, 0.12 * k, 0.05 * k, K.dark, sx * (bw - 0.2 * k), o.deck - 0.3 * k, -o.hr - 0.15 - 0.01 * k); L.box(0.12 * k, 0.08 * k, 0.02 * k, K.tail, sx * (bw - 0.2 * k), o.deck - 0.3 * k, -o.hr - 0.15 - 0.04 * k); } // the tail lights on the rear bumper's corners (housing sunk 1.5 cm into the face, the red lens proud of it; the lens glows with the headlamps)
     // a coil-over strut standing from y0 up to y1 at (x, z): seats top and bottom, a damper rod through the middle and a stack of tilted rings as the spring (low-poly coil)
     const coil = (b, x, y0, y1, z, R, tube, kk, color) => {
       const n = Math.max(2, Math.round((y1 - y0) / (0.085 * kk))), step = (y1 - y0) / n;
@@ -164,9 +239,17 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     };
     // running gear: both are built once, in their own group; setLook shows one. Wheels: four tyres + mudguards, tracks: two belts with sprocket wheels.
     const gears = [0, 1].map(() => ({ g: new THREE.Group(), spinners: [] })), GB = [new Batch(), new Batch()]; // 0 = wheels, 1 = tracks
-    { const w = o.wheels, wb = new Batch(), sp = gears[0].spinners; // one wheel: a chunky dark tyre with a yellow hub (proud of the tyre's faces), spun about x
-      wb.cyl(w.r, w.r, w.w, 10, K.tyre, 0, 0, 0, 0, 0, Math.PI / 2).cyl(w.r * 0.58, w.r * 0.58, w.w + 0.06 * k, 10, K.paint2, 0, 0, 0, 0, 0, Math.PI / 2);
-      for (let j = 0; j < 5; j++) { const a = j * Math.PI * 2 / 5; wb.box(w.w + 0.12 * k, w.r * 0.18, w.r * 0.18, K.dark, 0, Math.cos(a) * w.r * 0.45, Math.sin(a) * w.r * 0.45, a); }
+    { const w = o.wheels, wb = new Batch(), sp = gears[0].spinners, r = w.r, ww = w.w; // one wheel, spun about x (designer change 2026-12-18: a real tyre, not a disc):
+      // the tyre is a turned profile (rounded shoulders, an opening in the middle), a staggered chevron tread of rubber blocks round it, and set deep inside it the yellow rim with a raised dish, a dark hub and eight wheel nuts
+      const ri = 0.64 * r;
+      wb.add(revolve([[ri, -0.43 * ww], [0.86 * r, -0.5 * ww], [0.96 * r, -0.47 * ww], [r, -0.36 * ww], [r, 0.36 * ww], [0.96 * r, 0.47 * ww], [0.86 * r, 0.5 * ww], [ri, 0.43 * ww]], 20), K.tyre);
+      const NT = 20, ap = r * Math.cos(Math.PI / NT); // (the tread's flat faces are the turned tyre's facets: each block sits on one, 2 % of r sunk into it)
+      for (let j = 0; j < NT; j++) { const a = (j + 0.5) / NT * Math.PI * 2, side = j % 2 ? 1 : -1, rr = ap + 0.02 * r;
+        wb.box(0.3 * ww, 0.08 * r, 0.173 * r, K.rubber, side * 0.19 * ww, Math.cos(a) * rr, Math.sin(a) * rr, a, side * 0.2, 0); }
+      wb.cyl(ri + 0.03 * r, ri + 0.03 * r, 0.62 * ww, 16, K.paint2, 0, 0, 0, 0, 0, Math.PI / 2); // the rim (its edge 3 % of r into the tyre's inside, its faces 12 % of the width deep)
+      wb.cyl(0.5 * r, 0.5 * r, 0.68 * ww, 16, K.paint, 0, 0, 0, 0, 0, Math.PI / 2); // the raised dish
+      wb.cyl(0.24 * r, 0.24 * r, 0.8 * ww, 10, K.grey, 0, 0, 0, 0, 0, Math.PI / 2); // the hub (still 10 % of the width inside the tyre's face)
+      for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; for (const sx of [-1, 1]) wb.box(0.06 * ww, 0.06 * r, 0.06 * r, K.steel, sx * 0.35 * ww, Math.cos(a) * 0.37 * r, Math.sin(a) * 0.37 * r, a); } // the nuts, 2 % of the width sunk into the dish
       const geo = wb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) for (const z of w.z) { const m = new THREE.Mesh(geo, MAT); m.position.set(sx * w.x, w.r, z); gears[0].g.add(m); sp.push({ m, r: w.r }); }
       // suspension, all on the inside: an axle beam through the hubs of each axle and, under the chassis frame (inboard of the tyres, hidden behind them from the side), a coil-over from the beam up into the frame
@@ -175,24 +258,33 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       const xin = Math.min(o.rear.hw, c.hw) - 0.04 * k, xout = o.wheels.x + hx + 0.05 * k, fw = xout - xin, fx = (xin + xout) / 2; // the arches: from inside the body's side (the rear deck, the cab, the bed floor all reach past xin) to a flare beyond the tyre
       const dc = w.r + w.gap + w.th / 2, fl2 = 2 * (w.r + w.gap + w.th) * Math.tan(w.step / 2) + 0.02 * k;
       for (const z of w.z) {
-        GB[0].box(2 * (w.x + hx + 0.15 * k), 0.14 * k, 0.14 * k, K.dark, 0, ax, z); // an axle beam between the hubs (through them, its ends proud of the hub caps)
+        GB[0].box(2 * (w.x + 0.3 * ww), 0.14 * k, 0.14 * k, K.dark, 0, ax, z); // an axle beam between the hubs (its ends inside the hubs)
         for (const sx of [-1, 1]) {
           coil(GB[0], sx * coilX, ax + 0.05 * k, yF + 0.03 * k, z, 0.1 * k, 0.026 * k, k, K.paint2); // the main coil-over from the axle up into the frame
           GB[0].box(0.26 * k, 0.06 * k, 0.26 * k, K.grey, sx * coilX, ax + 0.045 * k, z); // its seat on the axle
           // the mudguard: an arch of angled plates round the tyre's top (their inner faces tangent to a circle 4 cm outside the tyre), its crown sunk into the body's underside at the deck
-          for (let j = -w.segs; j <= w.segs; j++) { const ph = j * w.step; GB[0].box(fw, w.th, fl2, K.paint2, sx * fx, ax + dc * Math.cos(ph), z + dc * Math.sin(ph), ph, 0, 0); }
+          for (let j = -w.segs; j <= w.segs; j++) { const ph = j * w.step; GB[0].box(fw, w.th, fl2, K.paint, sx * fx, ax + dc * Math.cos(ph), z + dc * Math.sin(ph), ph, 0, 0); grime(GB[0], K.paint, dirty(K.paint, 0.5), ax + 0.6 * dc, ax + dc); }
+          // the mud flap behind the tyre: a bracket plate from the arch's rear end back past the tread, a black rubber flap hanging from it to a hand's width over the ground
+          const ze = z - (0.778 * r + 0.054 * k), zf = z - r - 0.08 * k, ye = ax + 0.653 * r + 0.04 * k, fwid = ww + 0.03 * k;
+          GB[0].box(fwid, w.th, (ze + 0.03 * k) - (zf - 0.01 * k), K.dark, sx * w.x, ye, ((ze + 0.03 * k) + (zf - 0.01 * k)) / 2);
+          GB[0].box(fwid - 0.02 * k, ye + w.th / 2 - 0.55 * r, 0.025 * k, K.rubber, sx * w.x, (ye + w.th / 2 + 0.55 * r) / 2 - 0.005 * k, zf);
         }
       }
     }
     { const t = o.tracks, wr = t.h * 0.42, coilX = chh - 0.2 * k, gb = new Batch(), sp = gears[1].spinners, T = GB[1], m = 0.02 * k; // a bolted sprocket wheel, spun about x, sits at each end and in the middle of a track
       gb.cyl(wr, wr, 0.14 * k, 8, K.grey, 0, 0, 0, 0, 0, Math.PI / 2);
       for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; gb.box(0.18 * k, wr * 0.22, wr * 0.22, K.steel, 0, Math.cos(a) * wr * 0.72, Math.sin(a) * wr * 0.72, a); }
+      for (let j = 0; j < 12; j++) { const a = (j + 0.5) * Math.PI / 6; gb.box(0.1 * k, wr * 0.16, wr * 0.14, K.grey, 0, Math.cos(a) * wr * 0.98, Math.sin(a) * wr * 0.98, a); } // sprocket teeth round the rim (their feet sunk into it)
       const geo = gb.mesh(MAT).geometry;
       for (const sx of [-1, 1]) {
         const x = sx * t.x, L = 2 * t.z, h = t.h, zc = t.zc; // (zc: the tracks' middle: they reach further back than forward)
         T.box(t.w, h * 0.96, L - h, K.tyre, x, h * 0.5, zc); // the belt: a slab with rounded (octagonal) ends, the ends a little wider than the slab
         for (const ez of [-1, 1]) T.cyl(h * 0.5, h * 0.5, t.w + 2 * m, 8, K.tyre, x, h * 0.5, zc + ez * (L - h) / 2, 0, 0, Math.PI / 2);
         for (let z = -(L - h) / 2 + 0.3 * h; z <= (L - h) / 2 - 0.3 * h + 1e-6; z += 0.5 * k) T.box(t.w + 4 * m, h * 0.06, 0.16 * k, K.dark, x, h * 1.01, zc + z); // cleats sitting on the flat top
+        // designer change 2026-12-18: the shoes go all round: grousers under the belt (sunk in the ground) and on the four outer facets of each rounded end
+        for (let z = -(L - h) / 2 + 0.15 * h; z <= (L - h) / 2 - 0.15 * h + 1e-6; z += 0.35 * k) T.box(t.w + 4 * m, h * 0.06, 0.12 * k, K.dark, x, h * 0.01, zc + z);
+        for (const ez of [-1, 1]) for (const ph of [22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]) { const f = ph * Math.PI / 180; if (Math.cos(f) * ez < 0.1) continue;
+          const rr = h * 0.5 * Math.cos(Math.PI / 8) + 0.02 * h; T.box(t.w + 4 * m, h * 0.06, Math.min(0.12 * k, 0.3 * h), K.dark, x, h * 0.5 + Math.sin(f) * rr, zc + ez * (L - h) / 2 + Math.cos(f) * rr, Math.PI / 2 - f, 0, 0); }
         const ci = bw, co = Math.abs(x) + t.w / 2 - 0.05; // track cover: from the body's side out over the belt, clear above the rounded ends
         T.box(co - ci, 0.08 * k, L - h * 0.5, K.paint2, sx * (ci + co) / 2, h * 1.04 + 0.05 * k, zc); // the track frame's flange
         const nw = roadWheelCount(L, h), zr = zc - t.z + h * 0.5, zf = zc + t.z - h * 0.5; // the road wheels: evenly spaced from the rear end to the front end, one more once the track is long enough
@@ -212,28 +304,93 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // the bed: floor, then side walls (full length) and end walls (between them) standing on it, and a rim frame on top
     const bz = (bd.z0 + bd.z1) / 2, bl = bd.z1 - bd.z0, wh = bd.wall - fl, wy = o.deck + fl + wh / 2, ft = 0.07 * k, fy = o.deck + bd.wall + ft / 2;
     B.box(2 * bw, fl, bl, K.floor, 0, o.deck + fl / 2, bz);
-    for (const sx of [-1, 1]) B.box(tk, wh, bl, K.paint, sx * (bw - tk / 2), wy, bz);
+    for (const sx of [-1, 1]) grime(B.box(tk, wh, bl, K.paint, sx * (bw - tk / 2), wy, bz), K.paint, dirty(K.paint, 0.4), o.deck + fl, o.deck + bd.wall);
     B.box(2 * (bw - tk), wh, tk, K.paint, 0, wy, bd.z0 + tk / 2);
     B.box(2 * (bw - tk), wh, tk, K.paint2, 0, wy, bd.z1 - tk / 2);
     // the rim: a frame of four strips on the wall tops (flush outside, a lip 5 cm inwards and past the ends; hollow, so the heap shows)
     for (const sx of [-1, 1]) B.box(tk + 0.05, ft, bl + 0.1, K.paint2, sx * (bw - (tk + 0.05) / 2), fy, bz);
     for (const ez of [bd.z0, bd.z1]) B.box(2 * (bw - tk - 0.05), ft, tk + 0.1, K.paint2, 0, fy, ez + (ez === bd.z0 ? 1 : -1) * tk / 2);
-    // the cab: raised on a riser (giant), a solid lower body up to the sill, pillars, roof, dark dash, glass between the pillars
+    // the bed's outside (designer change 2026-12-18): vertical stakes (4 cm proud, their tops 1 cm into the rim's underside) and a stiffening rib along each side wall (2 cm proud, the stakes stand over it),
+    // kept clear of the hose socket (left), the vacuum reel and the ledge (right)
+    { const skip = (sx, z, m) => (sx > 0 ? Math.abs(z - o.hose.z) < 0.22 * k + m : (Math.abs(z - o.vac.z) < 0.3 * k + m || (z > o.ledge.z0 - 0.06 * k - m && z < o.ledge.z1 + 0.06 * k + m)));
+      const sy0 = o.deck + 0.03 * k, sy1 = fy - ft / 2 + 0.01 * k, ry = o.deck + 0.55 * bd.wall, n = Math.max(2, Math.round((bl - 0.24 * k) / (0.55 * k)));
+      for (const sx of [-1, 1]) {
+        for (let j = 0; j <= n; j++) { const z = lerp(bd.z0 + 0.12 * k, bd.z1 - 0.12 * k, j / n); if (!skip(sx, z, 0.03 * k)) grime(B.box(0.05 * k, sy1 - sy0, 0.06 * k, K.paint2, sx * (bw + 0.015 * k), (sy0 + sy1) / 2, z), K.paint2, dirty(K.paint2, 0.45), sy0, sy1); }
+        let z0 = bd.z0 + 0.04 * k; const zEnd = bd.z1 - 0.04 * k, dz = 0.02 * k;
+        for (let z = z0; z <= zEnd + 1e-9; z += dz) { const blocked = skip(sx, z, 0) || z + dz > zEnd; if (blocked) { if (z - z0 > 0.15 * k) B.box(0.03 * k, 0.06 * k, z - z0, K.paint2, sx * (bw + 0.005 * k), ry, (z0 + z) / 2); z0 = z + dz; } }
+      }
+    }
+    // the saddle tank (left) and a tool box (right) under the deck between the wheel arches, tucked against the chassis frame (a clear overlap) and clear of both running gears' springs (designer change 2026-12-18)
+    { const w = o.wheels, t = o.tracks, d = (t.z - t.h * 0.5) * 0.6, cg = 0.2 * k;
+      const zA = Math.max(w.z[1] + w.r + 0.2 * k, t.zc - d + cg), zB = Math.min(w.z[0] - w.r - 0.2 * k, t.zc + d - cg);
+      if (zB - zA > 0.4 * k) {
+        const zc = (zA + zB) / 2, len = (zB - zA) * 0.9, R = 0.19 * k, tx = bw - R - 0.03 * k, ty = o.deck - R - 0.03 * k;
+        B.cyl(R, R, len, 14, '#a7adb3', tx, ty, zc, Math.PI / 2, 0, 0); // the tank (aluminium)
+        for (const e of [-0.3, 0.3]) B.cyl(R + 0.012 * k, R + 0.012 * k, 0.05 * k, 14, K.dark, tx, ty, zc + e * len, Math.PI / 2, 0, 0); // its straps
+        B.cyl(0.05 * k, 0.05 * k, 0.06 * k, 8, K.dark, tx, ty + 0.45 * R, zc + len / 2 + 0.02 * k, Math.PI / 2, 0, 0); // the filler cap on its front end
+        const bx0 = -(bw - 0.01 * k), bx1 = -(bw - 0.45 * k), by0 = o.deck - 0.42 * k, by1 = o.deck - 0.03 * k;
+        B.add(loft([sec(by0, (bx0 + bx1) / 2, (bx1 - bx0) / 2 - 0.03 * k, zc - len / 2 + 0.03 * k, zc + len / 2 - 0.03 * k, 0.03 * k), sec(by0 + 0.03 * k, (bx0 + bx1) / 2, (bx1 - bx0) / 2, zc - len / 2, zc + len / 2, 0.03 * k), sec(by1, (bx0 + bx1) / 2, (bx1 - bx0) / 2, zc - len / 2, zc + len / 2, 0.03 * k)]), K.paint2); // the tool box
+        B.box(0.02 * k, 0.018 * k, len - 0.08 * k, K.dark, bx0 - 0.004 * k, by1 - 0.1 * k, zc); // its lid's seam
+        for (const e of [-0.25, 0.25]) B.box(0.03 * k, 0.07 * k, 0.07 * k, K.steel, bx0 - 0.01 * k, by1 - 0.15 * k, zc + e * len); // two latches
+      }
+    }
+    // the cab (designer change 2026-12-18: a real cab, not a cube): raised on a riser (giant); a solid lower body up to the sill with chamfered corners and a bevelled foot, door seams, a handle and grab rails; four pillars that lean
+    // (the windscreen rakes back by `rake` under the roof, the side windows lean in by `tap`), glass between them following their lean, a roof with chamfered edges whose front overhangs the windscreen as a sun visor,
+    // two work lamps on it, mirrors on arms off the front pillars and an exhaust stack behind the cab
     const cy0 = c.riser || o.deck, sill = eye - 0.8 * Math.sqrt(k), cl = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2, p = 0.11 * k, roofT = 0.14 * k;
-    const roofTop = c.y1 + 0.03, roofBot = roofTop - roofT;
-    if (c.riser) { B.box(2 * c.hw - 0.2, c.riser - o.deck, cl - 0.2, K.paint2, 0, (c.riser + o.deck) / 2, cz); }
-    for (const sx of [-1, 1]) for (const ez of [c.z0, c.z1]) B.box(p, roofBot - sill, p, K.paint, sx * (c.hw - p / 2), (sill + roofBot) / 2, ez + (ez === c.z0 ? p / 2 : -p / 2));
-    B.box(2 * c.hw + 0.12 * k, roofT, cl + 0.16 * k, K.paint2, 0, roofTop - roofT / 2, cz); // roof
-    G.box(2 * (c.hw - 0.2 * p), roofBot - sill + 0.04 * k, cl - p * 1.2, '#ffffff', 0, (sill + roofBot) / 2, cz); // glass box: inside the pillar frame (its faces sit inside the pillars' thickness), from the sill to the roof
+    const roofTop = c.y1 + 0.03, roofBot = roofTop - roofT, rake = 0.16 * k, tap = 0.05 * k, ph = roofBot - sill, lean = (y) => (y - sill) / ph, bev = 0.05 * k, cc = 0.06 * k;
+    if (c.riser) { B.add(loft([sec(o.deck, 0, c.hw - 0.1, c.z0 + 0.1, c.z1 - 0.1, 0.08 * k), sec(c.riser, 0, c.hw - 0.1, c.z0 + 0.1, c.z1 - 0.1, 0.08 * k)]), K.paint2); grime(B, K.paint2, dirty(K.paint2, 0.5), o.deck, c.riser); }
+    { const y0 = sill - 0.02 * k, y1 = roofBot + 0.02 * k;
+      for (const sx of [-1, 1]) for (const front of [false, true]) {
+        const zA = front ? c.z1 - p : c.z0, xa = sx > 0 ? c.hw - p : -c.hw, at = (y) => sec(y, xa + p / 2 - sx * tap * lean(y), p / 2, zA - (front ? rake * lean(y) : 0), zA + p - (front ? rake * lean(y) : 0), 0.02 * k);
+        B.add(loft([at(y0), at(y1)]), K.paint); // a pillar (2 cm into the lower body and the roof)
+      }
+      const gl = (y) => sec(y, 0, c.hw - 0.2 * p - tap * lean(y), c.z0 + 0.6 * p, c.z1 - 0.6 * p - rake * lean(y));
+      G.add(loft([gl(y0), gl(y1)]), '#ffffff'); // the glass: its faces inside the pillars' thickness, from the sill to the roof
+    }
+    { const rw0 = c.hw - tap + 0.07 * k, rzB = c.z0 - 0.08 * k, rzF = c.z1 - rake + 0.2 * k, rc = 0.05 * k; // the roof: 7 cm over the pillars' tops at the sides, 8 cm behind the rear wall, a 20 cm visor in front, its top edges chamfered
+      B.add(loft([sec(roofBot, 0, rw0, rzB, rzF, rc), sec(roofTop - 0.04 * k, 0, rw0, rzB, rzF - 0.05 * k, rc), sec(roofTop, 0, rw0 - 0.04 * k, rzB + 0.04 * k, rzF - 0.14 * k, rc)]), K.paint);
+      for (const sx of [-1, 1]) { const lx = sx * (c.hw - 0.3 * k), lz = c.z1 - 0.16 * k; B.box(0.16 * k, 0.09 * k, 0.1 * k, K.dark, lx, roofTop + 0.035 * k, lz); L.box(0.12 * k, 0.06 * k, 0.02 * k, '#ffffff', lx, roofTop + 0.035 * k, lz + 0.055 * k); } // the work lamps (1 cm into the roof; lenses 5 mm proud)
+    }
     // front: the lower body is solid behind the dashboard; in front of it (under the dashboard, the driver's view of the ground) it is a low solid base, two side walls and a GLASS panel (designer change 2026-12-18)
     const sk = Math.sqrt(k), ex = 0, ez = cz - 0.1; // (the eye: cabWorld)
     const dFront = c.z1 - 0.85 * p, dDepth = 0.4 * sk, dBack = dFront - dDepth, dH = 0.24 * sk, dTop = sill + dH, dHW = c.hw - 0.5 * p;
     const zg0 = Math.max(c.z0 + 0.25 * k, dBack - 0.2 * sk), yg0 = cy0 + 0.4 * (sill - cy0), hb = yg0 - cy0; // the glass floor's rear edge / the base strip's top
-    B.box(2 * c.hw, sill - cy0, zg0 - c.z0, K.paint, 0, (sill + cy0) / 2, (c.z0 + zg0) / 2); // the solid lower body behind the glass
-    B.box(2 * c.hw, hb, c.z1 - zg0, K.paint, 0, cy0 + hb / 2, (zg0 + c.z1) / 2); // the base strip under the glass (and the grille's wall)
-    for (const sx of [-1, 1]) B.box(p, sill - yg0 + 0.02 * k, c.z1 - zg0 - 0.02 * k, K.paint, sx * (c.hw - p / 2), (sill + yg0 - 0.02 * k) / 2, (zg0 + c.z1 - 0.02 * k) / 2); // the side walls of the glass part (sunk 2 cm into the base strip)
+    B.add(loft([sec(cy0, 0, c.hw - bev, c.z0 + bev, zg0, cc), sec(cy0 + bev, 0, c.hw, c.z0, zg0, cc), sec(sill, 0, c.hw, c.z0, zg0, cc)]), K.paint); grime(B, K.paint, dirty(K.paint, 0.4), cy0, cy0 + 0.7 * (sill - cy0)); // the solid lower body behind the glass
+    B.add(loft([sec(cy0, 0, c.hw - bev, zg0, c.z1 - bev, cc), sec(cy0 + bev, 0, c.hw, zg0, c.z1, cc), sec(yg0, 0, c.hw, zg0, c.z1, cc)]), K.paint); grime(B, K.paint, dirty(K.paint, 0.4), cy0, cy0 + 0.7 * (sill - cy0)); // the base strip under the glass (and the grille's wall)
+    for (const sx of [-1, 1]) { B.add(loft([sec(yg0 - 0.02 * k, sx * (c.hw - p / 2), p / 2 + 0.004 * k, zg0 - 0.06 * k, c.z1 - 0.02 * k, 0.03 * k), sec(sill, sx * (c.hw - p / 2), p / 2 + 0.004 * k, zg0 - 0.06 * k, c.z1 - 0.02 * k, 0.03 * k)]), K.paint); grime(B, K.paint, dirty(K.paint, 0.4), cy0, cy0 + 0.7 * (sill - cy0)); } // the side walls of the glass part (sunk 2 cm into the base strip and 6 cm into the lower body, 4 mm proud of their sides)
     G.box(2 * (c.hw - 0.8 * p), sill - yg0 + 0.05 * k, c.z1 - 0.7 * p - zg0 + 0.06 * sk, '#ffffff', 0, (sill + 0.01 * k + yg0 - 0.04 * k) / 2, (zg0 - 0.06 * sk + c.z1 - 0.7 * p) / 2); // the glass panel: between the side walls, from inside the base strip up to the windscreen (rear edge sunk into the solid body)
-    B.box(2 * c.hw - 0.3, 0.8 * hb, 0.1, K.dark, 0, cy0 + hb / 2, c.z1 + 0.04); // grille on the base strip (its back 1 cm into the cab's front)
+    B.box(2 * c.hw - 0.3, 0.8 * hb, 0.1, K.dark, 0, cy0 + hb / 2, c.z1 + 0.04); // grille on the base strip (its back 1 cm into the cab's front) ...
+    { const gh = 0.8 * hb, g0 = cy0 + hb / 2 - gh / 2; for (let j = 0; j < 4; j++) B.box(2 * c.hw - 0.38, gh / 9, 0.03 * k, K.grey, 0, g0 + gh * (2 * j + 1.5) / 9, c.z1 + 0.09 + 0.005 * k); } // ... with four slats across it (1 cm into its face)
+    for (const sx of [-1, 1]) { // the door seams and handle, a grab rail by the rear edge, the mirror on its arm
+      const xs = sx * (c.hw + 0.004 * k), dz0 = c.z0 + 0.2 * k, dz1 = c.z1 - 0.25 * k, dy0 = cy0 + bev + 0.06 * k, dy1 = sill - 0.03 * k;
+      if (dz1 - dz0 > 0.3 * k) {
+        for (const zz of [dz0, dz1]) B.box(0.02 * k, dy1 - dy0, 0.018 * k, K.dark, xs, (dy0 + dy1) / 2, zz);
+        B.box(0.022 * k, 0.018 * k, dz1 - dz0, K.dark, sx * (c.hw + 0.005 * k), dy0, (dz0 + dz1) / 2);
+        B.box(0.03 * k, 0.04 * k, 0.14 * k, K.steel, sx * (c.hw + 0.01 * k), sill - 0.2 * k, dz1 - 0.14 * k);
+      }
+      const gz = c.z0 + 0.09 * k, gy0 = cy0 + 0.25 * (sill - cy0), gy1 = sill - 0.06 * k;
+      for (const yy of [gy0, gy1]) CH.box(0.07 * k, 0.03 * k, 0.03 * k, '#ffffff', sx * (c.hw + 0.025 * k), yy, gz); // the rail's standoffs (1 cm into the side)
+      CH.cyl(0.018 * k, 0.018 * k, gy1 - gy0 + 0.04 * k, 6, '#ffffff', sx * (c.hw + 0.055 * k), (gy0 + gy1) / 2, gz);
+      const f = 0.55, my = sill + f * ph, mz = c.z1 - p / 2 - rake * f, xo = c.hw - tap * f;
+      CH.box(0.3 * k, 0.035 * k, 0.035 * k, '#ffffff', sx * (xo + 0.12 * k), my, mz); // the arm (3 cm into the pillar, 5 cm into the mirror)
+      B.box(0.16 * k, 0.26 * k, 0.05 * k, K.dark, sx * (xo + 0.3 * k), my, mz); // the mirror's head ...
+      B.box(0.13 * k, 0.22 * k, 0.01 * k, K.mirror, sx * (xo + 0.3 * k), my, mz - 0.028 * k); // ... and its glass, facing back
+    }
+    { // the exhaust stack behind the cab's left rear corner, on the pedestal deck: a chrome pipe, a dark heat shield, a tilted rain cap, two brackets to the cab (it stays under the boom's lowest reach)
+      const exX = o.rail ? c.hw - 0.1 - 0.065 * k : c.hw - p / 2, exZ = c.z0 - 0.17 * k, y0 = o.ped.yt - 0.02 * k, y1 = Math.min(roofTop + 0.03 * k, cr.py - 0.16 * s - 0.08 * k), er = 0.05 * k;
+      CH.cyl(er, er, y1 - y0, 10, '#ffffff', exX, (y0 + y1) / 2, exZ);
+      B.cyl(0.085 * k, 0.085 * k, 0.5 * k, 10, K.dark, exX, o.ped.yt + 0.45 * k, exZ);
+      B.cyl(er * 1.3, er * 1.3, 0.02 * k, 10, K.dark, exX, y1 + 0.005 * k, exZ - 0.01 * k, 0.5, 0, 0);
+      for (const yy of [sill - 0.25 * k, Math.min(roofBot - 0.25 * k, y1 - 0.15 * k)]) B.box(0.04 * k, 0.04 * k, (c.z0 + 0.03 * k) - exZ, K.dark, exX, yy, (c.z0 + 0.03 * k + exZ) / 2);
+    }
+    { // the radiator apron under the cab's front, between the front wheel arches: a dark panel from the bumper (3 cm into it) up into the cab's base, with vertical slats
+      const xin = Math.min(o.rear.hw, c.hw) - 0.04 * k, ahw = xin - 0.03 * k, az0 = Math.max(c.z1 - 0.25 * k, o.wheels.z[0] + 0.16 * k), az1 = o.hl - 0.02, ay0 = o.deck - 0.22 * k, ay1 = o.deck + 0.02 * k;
+      if (az1 - az0 > 0.06 * k) {
+        B.box(2 * ahw, ay1 - ay0, az1 - az0, K.dark, 0, (ay0 + ay1) / 2, (az0 + az1) / 2);
+        for (let x = -ahw + 0.08 * k; x <= ahw - 0.08 * k + 1e-9; x += 0.1 * k) B.box(0.03 * k, 0.16 * k, 0.03 * k, K.grey, x, o.deck - 0.09 * k, az1 + 0.005 * k);
+      }
+    }
     // the headlamps sit on the front bumper (a solid part), lenses centred on the housings' front faces (2 cm proud, their sides inside the housing)
     for (const sx of [-1, 1]) B.box(0.22 * k, 0.16 * k, 0.06 * k, K.light, sx * (bw - 0.3 * k), o.deck - 0.3 * k, o.hl + 0.15 + 0.02 * k);
     for (const sx of [-1, 1]) L.box(0.15 * k, 0.1 * k, 0.04 * k, '#ffffff', sx * (bw - 0.3 * k), o.deck - 0.3 * k, o.hl + 0.15 + 0.05 * k);
@@ -408,14 +565,19 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       for (const [gx, gz, c] of [[-0.18, -0.05, '#e04a4a'], [0.12, 0.04, '#4aa8e0'], [0.0, -0.02, '#6adb8a'], [0.2, -0.08, '#e0c04a']]) FB.add(new THREE.OctahedronGeometry(0.045 * k, 0), c, ch.x + gx * k, gi + 0.05 * k, ch.z + gz * k);
       chestFinds.add(FB.mesh(MAT)); root.add(chestFinds);
     }
-    root.add(B.mesh(MAT)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm); root.add(L.mesh(LAMP)); root.add(BC.mesh(BEACON));
+    root.add(B.mesh(MAT)); root.add(CH.mesh(CHROME)); const gm = G.mesh(GLASS); gm.renderOrder = 2; root.add(gm); root.add(L.mesh(LAMP)); root.add(BC.mesh(BEACON));
 
     // the sand heap on the bed
     const sand = bedSand(lookAtStep(MACHINE.looks[i], o.step)), heap = makeBedSand(sand, o.deck + fl * 0.5); heap.visible = false; root.add(heap); // (the body's bottom sits inside the floor slab, its sides a small margin inside the walls: nothing shows under or through the bed)
 
     // the crane: turret (yaws) -> boom (pitches, two telescoping bars) -> tip (hangs level) with a cable and two jaws
     const yaw = new THREE.Group(); yaw.position.set(cr.x, cr.py, cr.z); root.add(yaw);
-    yaw.add(new Batch().box(0.55 * s, 0.4 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.67 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2).mesh(MAT));
+    yaw.add(new Batch().box(0.55 * s, 0.4 * s, 0.6 * s, K.red, 0, 0, 0).cyl(0.2 * s, 0.2 * s, 0.67 * s, 8, K.red2, 0, 0, 0, 0, 0, Math.PI / 2)
+      .box(0.14 * s, 0.16 * s, 0.14 * s, K.red2, 0, 0.26 * s, -0.12 * s).mesh(MAT)); // (designer change 2026-12-18: a lug on the turret's top carries the lift ram)
+    // the lift ram (designer change 2026-12-18): a dark barrel from the turret's lug and a chrome rod to the outer bar's top face; pose() points it at the boom each frame (hidden with the pour pipe, which runs there)
+    const ram = new THREE.Group(); ram.position.set(0, 0.31 * s, -0.12 * s); yaw.add(ram);
+    const ramBarrel = new THREE.Mesh(new Batch().cyl(0.065 * s, 0.065 * s, 0.5 * s, 8, K.dark, 0, 0, 0.25 * s - 0.03 * s, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
+    const ramRod = new THREE.Mesh(new Batch().cyl(0.035 * s, 0.035 * s, 1, 8, '#ffffff', 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(CHROME).geometry, CHROME); ram.add(ramBarrel, ramRod);
     const boom = new THREE.Group(); yaw.add(boom);
     const outer = new THREE.Mesh(beam(0.32 * s, 0.32 * s, K.red), MAT), inner = new THREE.Mesh(beam(0.2 * s, 0.2 * s, K.paint), MAT); boom.add(outer, inner);
     const tip = new THREE.Group(); boom.add(tip); // hangs level at the boom's end
@@ -453,7 +615,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { o, root, radarG, needles, tankGs, reelG, tailG, reel, vacG, vacTailG, vac, gaugeFills, tankFillHs, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
+    return { o, root, radarG, needles, tankGs, reelG, tailG, reel, vacG, vacTailG, vac, gaugeFills, tankFillHs, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, ram, ramRod, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: ho.z - bd.z0 - 0.05 * k, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot, chestLid, chestFinds, chestPt: { x: o.chest.x, y: o.chest.yt + o.chest.h, z: o.chest.z }, chestTop: o.chest.top };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -504,6 +666,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     L.tip.position.z = len; L.tip.rotation.x = pitch;
     const pipeOn = L.pipeOn;
     L.cable.visible = L.hook.visible = !pipeOn; L.pipeStatic.visible = L.pipeBoom.visible = L.spoutG.visible = pipeOn;
+    { const cp = Math.cos(pitch), sp = Math.sin(pitch), by = 0.14 * s * cp + 0.95 * s * sp - 0.31 * s, bz = -0.14 * s * sp + 0.95 * s * cp + 0.12 * s; // the ram's far end (on the boom, 2 cm under its top face) seen from the lug
+      L.ram.visible = !pipeOn; L.ram.rotation.x = -Math.atan2(by, bz); L.ramRod.scale.z = Math.hypot(by, bz); }
     if (pipeOn) { // the pour pipe: the rigid pipe follows the boom, the spout hangs at its elbow and its inner tube reaches down to where the nozzle should be (never below the sand / rim under it)
       const cp = Math.cos(pitch), sp = Math.sin(pitch), endY = lerp(bp.y, Math.max(tgtLocal.y + MACHINE.craneRest + dropNow, floorNow), swing) + arc;
       L.pipeBoom.scale.z = len; L.spoutG.position.set(0, L.pa * cp, -L.pa * sp);
@@ -649,7 +813,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = cur(); return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); headlamp.dispose?.(); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); GLASS.dispose(); LAMP.dispose(); BEACON.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); headlamp.dispose?.(); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); CHROME.dispose(); GLASS.dispose(); LAMP.dispose(); BEACON.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

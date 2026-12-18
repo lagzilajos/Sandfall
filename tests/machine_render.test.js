@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { jawAnim, tarpPose, TARP_SECONDS, boomRise, LOOKS, LOOKS_STEPS, roadWheelCount, lampLevel, beaconPulse, HEADLAMP } from '../src/render/machine.js';
+import { jawAnim, tarpPose, TARP_SECONDS, boomRise, LOOKS, LOOKS_STEPS, roadWheelCount, lampLevel, beaconPulse, HEADLAMP, loft, prism, revolve } from '../src/render/machine.js';
 import { createTarp, curtainGeometry } from '../src/render/tarp.js';
 import { MACHINE } from '../src/config.js';
 import { extMinAt, jawFloorAt, lookAtStep, bedSand, bedSurface } from '../src/game/machine.js';
@@ -362,5 +362,23 @@ describe('the bed gets longer with each bed upgrade (designer change 2026-12-17)
     }));
     const small0 = LOOKS_STEPS[0][0]; expect(TARPFRAME.z0).toBeLessThanOrEqual(small0.rear.z0 - 0.3 + 1e-9); // the covered machine (small look, first step) clears the frame's rear beam by 0.3 m
     expect(MACHINE.looks[2].bedGrow[3]).toBeLessThan(MACHINE.looks[0].bedGrow[3]); // (the giant's growth is capped: its tail would reach the back wall)
+  });
+});
+
+describe('the look pass shape helpers (designer change 2026-12-18)', () => {
+  // signed volume by the divergence theorem: positive and right only if the solid is closed and every face points outwards (front faces are the ones the material draws)
+  const vol = (g) => { const p = g.attributes.position.array; let v = 0; for (let i = 0; i < p.length; i += 9) v += (p[i] * (p[i + 4] * p[i + 8] - p[i + 5] * p[i + 7]) - p[i + 1] * (p[i + 3] * p[i + 8] - p[i + 5] * p[i + 6]) + p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6])) / 6; return v; };
+  it('loft: a plain box, a chamfered and tapered one, along every axis, are closed and face outwards', () => {
+    for (const ax of ['x', 'y', 'z']) {
+      expect(vol(loft([{ t: 0, a0: -1, a1: 1, b0: 0, b1: 3 }, { t: 2, a0: -1, a1: 1, b0: 0, b1: 3 }], ax))).toBeCloseTo(12, 6);
+      const c = 0.2; expect(vol(loft([{ t: 0, a0: -1, a1: 1, b0: 0, b1: 3, c }, { t: 2, a0: -1, a1: 1, b0: 0, b1: 3, c }], ax))).toBeCloseTo(2 * (6 - 2 * c * c), 6);
+      expect(vol(loft([{ t: 0, a0: -1, a1: 1, b0: -1, b1: 1, c: 0.1 }, { t: 1, a0: -0.5, a1: 0.7, b0: -0.6, b1: 0.4, c: 0.1 }, { t: 1.5, a0: -0.4, a1: 0.4, b0: -0.4, b1: 0.4 }], ax))).toBeGreaterThan(0);
+    }
+  });
+  it('prism and revolve are closed and face outwards', () => {
+    expect(vol(prism([[0, 0], [2, 0], [3, 1], [1, 1]], 0, 0.5, 'z'))).toBeCloseTo(1, 6); // a parallelogram 2 x 1, 0.5 deep
+    expect(vol(prism([[0, 0], [2, 0], [3, 1], [1, 1]], 0.5, 0, 'x'))).toBeCloseTo(1, 6);
+    const ring = vol(revolve([[1, -0.5], [2, -0.5], [2, 0.5], [1, 0.5]], 64)); // a thick ring: pi (R^2 - r^2) h, a little less for the polygon
+    expect(ring).toBeGreaterThan(0.97 * Math.PI * 3); expect(ring).toBeLessThan(Math.PI * 3);
   });
 });
