@@ -5,7 +5,7 @@ import { MACHINE, PLANET_RADIUS as R } from '../config.js';
 
 const EPS = 1e-9;
 /** The hose state: `out` = its end is in your hand (never saved: after a load it hangs on the reel). */
-export function newHose() { return { out: false }; }
+export function newHose() { return { out: false, kind: 'water' }; }
 
 /** The hose's length in metres for the machine you own (0 = no water tank, so no hose). */
 export const hoseLength = (ms) => (ms && ms.waterMax > 0 ? ms.hoseLen || 0 : 0);
@@ -14,10 +14,15 @@ export const hoseLength = (ms) => (ms && ms.waterMax > 0 ? ms.hoseLen || 0 : 0);
 export const groundDist = (a, b) => R * Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y + a.z * b.z) / (Math.hypot(a.x, a.y, a.z) * Math.hypot(b.x, b.y, b.z) || 1))));
 const dist = groundDist;
 
-/** Why E at the reel cannot take the hose, or null when it can: 'notank' (no water tank) | 'far' (further than MACHINE.hoseRange from the reel) | 'out' (already in your hand) | 'covered' (the machine is under its tarp / not placed). */
-export function takeBlock(h, ms, placed, d) {
+/** The sand vacuum's hose length in metres (designer change 2026-12-18: the second hose, on the truck's right side; any owned machine has it). */
+export const vacuumLength = (ms) => (ms && ms.owned ? MACHINE.vacuumLen : 0);
+/** The length of the hose in your hand (`h.kind`: 'water' | 'vacuum'). */
+export const activeLength = (h, ms) => (h.kind === 'vacuum' ? vacuumLength(ms) : hoseLength(ms));
+
+/** Why E at a reel cannot take its hose (`kind` 'water' at the water reel | 'vacuum' at the sand vacuum's), or null when it can: 'notank' (no water tank / no machine) | 'far' (further than MACHINE.hoseRange from the reel) | 'out' (a hose is already in your hand: you cannot hold both) | 'covered' (the machine is under its tarp / not placed). */
+export function takeBlock(h, ms, placed, d, kind = 'water') {
   if (!placed || !ms.owned || ms.covered) return 'covered';
-  if (!(hoseLength(ms) > 0)) return 'notank';
+  if (!((kind === 'vacuum' ? vacuumLength(ms) : hoseLength(ms)) > 0)) return 'notank';
   if (h.out) return 'out';
   if (!(d <= (MACHINE.hoseRange ?? 1.5))) return 'far';
   return null;
@@ -37,6 +42,21 @@ export function leash(reel, p, maxLen) {
   _a.copy(reel).multiplyScalar(Math.sin((1 - t) * th) / s); _b.copy(p).multiplyScalar(Math.sin(t * th) / s);
   p.copy(_a).add(_b).normalize();
   return true;
+}
+
+/** Distance along the view (unit `view` from `eye`) to the point `p` when the ray passes within `tol` metres of it and the point is ahead of you; -1 when you are not looking at it. */
+export function aimDist(eye, view, p, tol) {
+  const dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z, t = dx * view.x + dy * view.y + dz * view.z;
+  if (!(t > 0)) return -1;
+  const px = dx - view.x * t, py = dy - view.y * t, pz = dz - view.z * t;
+  return px * px + py * py + pz * pz <= tol * tol ? t : -1;
+}
+/** The vacuum / pour refusals as hint lines: result `reason` of game/machine.js suckSand / unloadWater / pourIntoCauldron (`what`: 'sand' | 'evap' | 'cauldron'). */
+export function pourHint(reason, what) {
+  if (reason === 'far') return 'Too far';
+  if (reason === 'nofuel') return 'No fuel';
+  if (what === 'sand') return reason === 'full' ? 'Bed full' : 'Pile empty';
+  return reason === 'empty' ? 'Water tank empty' : what === 'cauldron' ? 'Cauldron full' : 'Evaporator full';
 }
 
 /** The short hint line for a refused suck: result `reason` of game/machine.js suckWater. */

@@ -175,13 +175,21 @@ export function unloadWater(m, evap, dt, ms) {
   return res(_ur, poured > 0, poured, undefined);
 }
 
-/** The ground a hold-E suck in the cab acts on when several are in range: the evaporator first while the machine carries water (`evap` is only true then; the cauldron stands right next to it),
- *  then the hourglass's sand and the cauldron's fuel (the nearer of the two), then the evaporator (unload). Seawater is not sucked from the cab any more: that is the hose's job (game/hose.js).
- *  `glass` / `pot`: metres from the machine to the hourglass / cauldron (Infinity = out of range); `evap`: in range or not. Returns 'sand' | 'fuel' | 'evap' | null. */
-export function suckTarget(glass, pot, evap, carrying = false) {
-  if (evap && carrying) return 'evap';
-  if (glass < Infinity || pot < Infinity) return glass <= pot ? 'sand' : 'fuel';
-  return evap ? 'evap' : null;
+/** What a hold-E in the cab works on (designer change 2026-12-18: the hourglass's sand is the vacuum hose's job on foot, and the truck's water is poured with the water hose): only the cauldron's fuel.
+ *  `glass` / `evap` / `carrying` are ignored (the old arguments, kept so callers keep their shape); `pot`: metres from the machine to the cauldron (Infinity = out of range). Returns 'fuel' | null. */
+export function suckTarget(glass, pot, evap = false, carrying = false) { return pot < Infinity ? 'fuel' : null; }
+
+/** Pour the truck's water tank into the cauldron's seawater (the pot's `sea` ingredient, whole recipe `cs.recipe.sea`; the water hose, aimed at the cauldron; burns nothing). `cs` = cauldronStats.
+ *  Refuses with 'empty' (nothing in the tank) | 'full' (the pot needs no more seawater, or fuel is waiting in it). Read the result before the next call. */
+const _pr = { ok: false, taken: 0, reason: undefined };
+export function pourIntoCauldron(m, cauldron, dt, ms, cs) {
+  if (m.water <= EPS) return res(_pr, false, 0, 'empty');
+  const room = cs.recipe.sea - cauldron.sea;
+  if (cauldron.fuel > EPS || room <= EPS) return res(_pr, false, 0, 'full');
+  const poured = Math.min((ms.unloadRate ?? MACHINE.unloadRate) * dt, m.water, room);
+  cauldron.sea = Math.min(cs.recipe.sea, cauldron.sea + poured); if (cs.recipe.sea - cauldron.sea < EPS) cauldron.sea = cs.recipe.sea;
+  m.water = Math.max(0, m.water - poured); if (m.water < EPS) m.water = 0;
+  return res(_pr, poured > 0, poured, undefined);
 }
 
 /** Is there seawater the hose may take at this unit direction: the open sea (the ground is below the sea; not under the wall's bags, the pond is a prop and does not count), or the water still held inside a placed wall. Returns 'sea' | 'wall' | null. */

@@ -76,9 +76,9 @@ test('sucking burns fuel like sand does and stops at the tank size', () => {
   expect(suckWater(m, 1, ms, 'wall', { water: 500 }).taken).toBeCloseTo(10); expect(m.water).toBeCloseTo(100); expect(m.fuel).toBeCloseTo(10 - MACHINE.burn);
 });
 
-test('the cab\'s hold-E has no water target any more: open water alone is nothing; the evaporator unload is unchanged', () => {
+test('the cab\'s hold-E has no water, sand or evaporator target any more: only the cauldron\'s fuel', () => {
   expect(suckTarget(Infinity, Infinity, false)).toBe(null);
-  expect(suckTarget(Infinity, Infinity, true)).toBe('evap'); expect(suckTarget(5, Infinity, false)).toBe('sand'); expect(suckTarget(Infinity, 4, true, true)).toBe('evap');
+  expect(suckTarget(Infinity, Infinity, true)).toBe(null); expect(suckTarget(5, Infinity, false)).toBe(null); expect(suckTarget(Infinity, 4, true, true)).toBe('fuel');
   expect(suckTarget.length).toBeLessThanOrEqual(4); // (glass, pot, evap, carrying): no water argument
 });
 

@@ -607,6 +607,29 @@ function buildHoseNozzle() {
   return { group: g, body, pulse(t) { const k = 1 + 0.25 * Math.max(0, Math.sin(t)); ring.scale.set(k, 1, k); } };
 }
 
+/** The sand vacuum's nozzle (designer change 2026-12-18; E at the truck's right-side reel): like the water hose's, but a fat sand-coloured barrel with a wide flared mouth and, on top of the barrel, a little gauge slot whose amber bar
+ *  shows how full the truck's bed is (`setFill(0..1)`). The grip (the bar's middle) is the origin, the mouth points along -z. */
+function buildVacuumNozzle() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const lam = (c, extra = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...extra });
+  const SANDC = lam('#c9a45a'), RIB = lam('#8a6a32'), DARK = lam('#2f3438'), STEEL = lam('#aab4ba'), BAR = lam('#ffd45a', { emissive: '#4a3408' });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, p = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.0125, 0.0125, 0.075, 8), DARK, 0, 0, 0, 0, 0, Math.PI / 2); // the grip bar in the fist (along x)
+  add(new THREE.BoxGeometry(0.04, 0.034, 0.09), DARK, 0, -0.026, -0.02); // the handle's housing
+  add(new THREE.BoxGeometry(0.012, 0.028, 0.012), STEEL, 0, -0.052, -0.045, 0.3); // the trigger
+  add(new THREE.CylinderGeometry(0.036, 0.036, 0.15, 12), SANDC, 0, -0.026, -0.12, Math.PI / 2); // the fat barrel
+  add(new THREE.CylinderGeometry(0.036, 0.066, 0.06, 12), RIB, 0, -0.026, -0.22, Math.PI / 2); // the wide flared mouth
+  for (const z of [-0.09, -0.15]) add(new THREE.CylinderGeometry(0.0395, 0.0395, 0.012, 12), RIB, 0, -0.026, z, Math.PI / 2); // two ribs round the barrel
+  const ring = add(new THREE.CylinderGeometry(0.0425, 0.0425, 0.016, 10), RIB, 0, -0.026, 0.035, Math.PI / 2); // the coupling behind the housing (the hose itself is the world hose)
+  // the gauge on top of the barrel: a dark slot (2 mm sunk into the barrel) and the amber bar in it, growing from the back (z = -0.06) towards the mouth
+  const SLOT_Z0 = -0.06, SLOT_L = 0.13;
+  add(new THREE.BoxGeometry(0.03, 0.008, SLOT_L + 0.01), DARK, 0, 0.012, SLOT_Z0 - SLOT_L / 2);
+  const fill = add(new THREE.BoxGeometry(0.02, 0.006, SLOT_L), BAR, 0, 0.0185, SLOT_Z0 - SLOT_L / 2);
+  const setFill = (f) => { const k = Math.max(0.001, Math.min(1, f)); fill.visible = f > 0.01; fill.scale.z = k; fill.position.z = SLOT_Z0 - SLOT_L * k / 2; };
+  setFill(0);
+  return { group: g, body, setFill, pulse(t) { const k = 1 + 0.25 * Math.max(0, Math.sin(t)); ring.scale.set(k, 1, k); } };
+}
+
 /** The sand gun (slot 7): a sand-coloured modern rifle (AR style; designer 2026-12-17). Origin = the middle of the pistol grip (where the right fist closes),
  *  the barrel points along -z. Upper receiver with a flat top rail and an ejection port on the right, a lower with the pistol grip, trigger guard and a
  *  curved see-through box magazine (its sand level = the ammo), a ribbed handguard round the barrel (the left palm under it), a long thin barrel with an
@@ -822,7 +845,7 @@ export function createHands() {
   for (const k in pumpsHeld) { pumpsHeld[k].group.visible = false; scene.add(pumpsHeld[k].group); }
   let sackHeld = pumpsHeld.hand, pumpKind = 'hand', canLevel = 0;
   const canHeld = buildFuelCan(); canHeld.group.visible = false; scene.add(canHeld.group); // slot 6, once you own the motor pump
-  const hoseHeld = buildHoseNozzle(); hoseHeld.group.visible = false; scene.add(hoseHeld.group); let hoseSuck = false, hoseClock = 0; // the water hose's end in your hand (E at the machine's reel); hoseSuck: the machine is sucking through it
+  const hoseHeld = buildHoseNozzle(); hoseHeld.group.visible = false; scene.add(hoseHeld.group); const vacHeld = buildVacuumNozzle(); vacHeld.group.visible = false; scene.add(vacHeld.group); const hoseHelds = [hoseHeld, vacHeld]; let hoseSuck = false, hoseClock = 0, hoseKind = 'water', vacFill = 0; // the water hose's end in your hand (E at the machine's reel); hoseSuck: the machine is sucking through it
   const gunHeld = buildGun(); gunHeld.group.visible = false; scene.add(gunHeld.group); // slot 7, once you own the sand gun
   let scopeView = false; // looking through the scope's picture (the HUD overlay): the gun and hands are hidden
   let gunFill = 0, gunFillShown = 0, gunKick = 0, gunReloadT = 1, gunAim = 0, gunAimOn = false; // fill: ammo / magazine (0..1); kick: recoil 1 -> 0; reloadT: 0 -> 1; aim: the scope is up (the gun drops a little)
@@ -942,6 +965,8 @@ export function createHands() {
     setPumpStroke(on, lever = 0) { stroke.on = on; stroke.lever = lever; },
     /** The machine is sucking seawater through the hose in your hand: the nozzle shivers and its hose pulses. */
     setHoseSucking(on) { hoseSuck = !!on; },
+    /** Which hose the hand holds when it holds the hose: 'water' (steel nozzle) | 'vacuum' (the sand vacuum's wide sand-coloured one) and how full the truck's bed is (0..1, the gauge on the vacuum's nozzle). Safe to call every frame. */
+    setHoseKind(kind, fill = 0) { hoseKind = kind === 'vacuum' ? 'vacuum' : 'water'; vacFill = fill; },
     /** The sand gun's state each frame: how full its magazine is (0..1), whether the scope is on it, whether you look through it (right mouse). */
     setGun(fill, scope, aiming = false) { gunFill = Math.max(0, Math.min(1, fill)); gunHeld.setScope(scope); gunAimOn = !!aiming && scope; },
     /** The scope overlay is up: the first-person gun and both hands are hidden. */
@@ -1230,16 +1255,17 @@ export function createHands() {
         _tipA.add(_tipB).multiplyScalar(0.5);
         sackHeld.group.position.copy(_tipA).add(PUMP_HOLD); sackHeld.group.rotation.set(0.1 + Math.sin(bobT * 0.7) * 0.03, PUMP_YAW, 0.04, 'YXZ'); sackHeld.setFill(Math.min(1, sackSips / sackMax));
       }
-      hoseHeld.group.visible = shown === 'hose';
-      if (hoseHeld.group.visible) {
+      hoseHeld.group.visible = shown === 'hose' && hoseKind !== 'vacuum'; vacHeld.group.visible = shown === 'hose' && hoseKind === 'vacuum';
+      for (const hh of hoseHelds) if (hh.group.visible) {
         rig.updateMatrixWorld(true);
         fingers[1].mid.getWorldPosition(_tipA); fingers[1].tip.getWorldPosition(_tipB);
         _tipA.add(_tipB).multiplyScalar(0.5);
         hand.getWorldQuaternion(_qa); _G.set(1, 0, 0).applyQuaternion(_qa); _G.y = 0; _G.normalize();
-        hoseHeld.group.quaternion.setFromEuler(_e.set(0.8 + Math.sin(bobT * 0.7) * 0.02, CAN_YAW + 0.6, 0.05, 'YXZ')); // the nozzle points up and to the left of the fist, the hose falls away below it
-        hoseHeld.group.scale.setScalar(1.25);
-        hoseHeld.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
-        hoseHeld.pulse(hoseSuck ? hoseClock * 9 : -10);
+        hh.group.quaternion.setFromEuler(_e.set(0.8 + Math.sin(bobT * 0.7) * 0.02, CAN_YAW + 0.6, 0.05, 'YXZ')); // the nozzle points up and to the left of the fist, the hose falls away below it
+        hh.group.scale.setScalar(1.25);
+        hh.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
+        hh.pulse(hoseSuck ? hoseClock * 9 : -10);
+        if (hh === vacHeld) vacHeld.setFill(vacFill);
       }
       canHeld.group.visible = shown === 'can';
       if (canHeld.group.visible) {

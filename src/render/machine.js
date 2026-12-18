@@ -103,6 +103,7 @@ function deriveLook(i, step) {
   o.chest = { x: -0.25 * k, d: 0.44 * k, w: 0.7 * k, h: 0.3 * k, yt: o.shelf.yt }; o.chest.z = bz0 - 0.05 - 0.05 * k - o.chest.d / 2; o.chest.top = o.shelf.yt + 0.42 * k; // the treasure chest on the shelf's right / middle (its front face 5 cm + 0.05 k behind the wall: the lid hinges on the rear edge now and opens backwards)
   o.shelf.z1 = bz0 + 0.03; o.shelf.z0 = o.chest.z - o.chest.d / 2 - 0.04 * k; // (the shelf's front end is sunk 3 cm into the bed's rear wall)
   o.reel = { x: 0.5 * k, z: bz0 - 0.22 * k, yc: o.deck + 0.25 * k }; // the hose reel's axle (along x) hung on the rear wall, left of the chest
+  o.vac = { x: -(bw + 0.22 * k), z: bz0 + 0.36 * (o.bed.z1 - bz0), yc: o.deck + 0.36 * k }; // the sand vacuum's reel (designer change 2026-12-18): on two pads bolted on the bed's RIGHT wall behind the middle (axle along z), clear of the ledge and the ladder (those are at the front)
   const wsteps = [0, 0.17, 0.23, 0.29], wfr = [0, 0.55, 0.78, 1], hlMax = bw - 0.2 * k;
   o.wtank = { cy: o.deck - 0.36 * k, R: wsteps.map((r) => r * k), hl: wfr.map((f) => f * hlMax), z: wsteps.map((r) => bumperBack - 0.06 * k - r * k), bumperBack }; // the water tank at water step 0..3 (step 0: none): radius, half length (x), middle z; its front stays 6 cm behind the bumper
   o.rear = { z0: Math.min(o.shelf.z0, o.wtank.z[3] - o.wtank.R[3]) - 0.02 * k, hw: bw - 0.1 * k, yt: pTop }; // the tail: the rearmost point of what hangs there (hangar fit, the jaws' body box)
@@ -359,6 +360,25 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       tailG.add(TT.mesh(MAT));
       reel.x = rx; reel.y = yc - 0.12 * k; reel.z = rz; // where the hose leaves the coil when it is taken (model frame)
     }
+    // the sand vacuum's reel (designer change 2026-12-18; always shown with the machine): on the bed's right wall, two bolted pads, two arms, an axle along z, two steel flanges round a coil of thick ribbed sand-coloured hose and a wide-mouthed nozzle on the hose's tail (hidden while the vacuum is taken: setVacuumOut)
+    const vacG = new THREE.Group(), vacTailG = new THREE.Group(); root.add(vacG); vacG.add(vacTailG); const vac = { x: 0, y: 0, z: 0 };
+    { const v = o.vac, ax = v.x, zr = v.z, yc = v.yc, VB = new Batch(), VH = '#c9a45a', VR = '#8a6a32';
+      for (const sz of [-1, 1]) {
+        VB.box(0.06 * k, 0.2 * k, 0.09 * k, K.dark, -(bw + 0.01 * k), yc, zr + sz * 0.17 * k); // the pad bolted on the wall (2 cm of it sunk into the wall)
+        VB.box(0.23 * k, 0.06 * k, 0.035 * k, K.dark, -(bw + 0.145 * k), yc, zr + sz * 0.17 * k); // the arm out to the axle (starts inside the pad)
+      }
+      VB.cyl(0.03 * k, 0.03 * k, 0.44 * k, 8, K.steel, ax, yc, zr, Math.PI / 2, 0, 0); // the axle along z
+      for (const sz of [-1, 1]) VB.cyl(0.19 * k, 0.19 * k, 0.03 * k, 12, K.steel, ax, yc, zr + sz * 0.1 * k, Math.PI / 2, 0, 0); // the flanges
+      VB.cyl(0.12 * k, 0.12 * k, 0.17 * k, 12, '#1f2124', ax, yc, zr, Math.PI / 2, 0, 0); // the coil's core
+      for (const d of [-0.05, 0, 0.05]) VB.cyl(0.15 * k, 0.15 * k, 0.03 * k, 12, VH, ax, yc, zr + d * k, Math.PI / 2, 0, 0); // the turns of thick hose ...
+      for (const d of [-0.025, 0.025]) VB.cyl(0.155 * k, 0.155 * k, 0.012 * k, 12, VR, ax, yc, zr + d * k, Math.PI / 2, 0, 0); // ... with dark ribs between them
+      vacG.add(VB.mesh(MAT));
+      const VT = new Batch(); // the tail leaves the coil's underside: a short ribbed hose and a wide flared nozzle
+      VT.cyl(0.04 * k, 0.04 * k, 0.07 * k, 8, VH, ax, yc - 0.14 * k, zr);
+      VT.cyl(0.05 * k, 0.085 * k, 0.06 * k, 8, VR, ax, yc - 0.185 * k, zr); // (the nozzle's mouth flares; its lowest point stays above the mudguards' arch)
+      vacTailG.add(VT.mesh(MAT));
+      vac.x = ax; vac.y = yc - 0.12 * k; vac.z = zr; // where the vacuum hose leaves the coil (model frame)
+    }
     // the treasure chest on its shelf at the back (designer change 2026-12-18; before, on the rear deck): a plate bolted on the bed's rear wall with two wall plates, the hollow wooden chest (floor, four walls) with steel corner posts and two straps, a padlock on its front face
     // (the wall side); the lid hinges on the REAR edge and swings up and back while its prompt is up. A gold-and-gem heap shows inside when it holds finds (hidden when empty).
     const chestLid = new THREE.Group(), chestFinds = new THREE.Group(); chestFinds.visible = false;
@@ -433,7 +453,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { o, root, radarG, needles, tankGs, reelG, tailG, reel, gaugeFills, tankFillHs, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
+    return { o, root, radarG, needles, tankGs, reelG, tailG, reel, vacG, vacTailG, vac, gaugeFills, tankFillHs, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: ho.z - bd.z0 - 0.05 * k, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot, chestLid, chestFinds, chestPt: { x: o.chest.x, y: o.chest.yt + o.chest.h, z: o.chest.z }, chestTop: o.chest.top };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -523,6 +543,10 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     tarpSolid() { return tarp.solid(); },
     /** The hose has been taken off its reel (`out`): the tail and its nozzle on the reel disappear. Safe to call every frame. */
     setHoseOut(out) { for (const L of looks) L.tailG.visible = !out; },
+    /** The sand vacuum has been taken off its reel (`out`): the tail and its nozzle on the reel disappear. Safe to call every frame. */
+    setVacuumOut(out) { for (const L of looks) L.vacTailG.visible = !out; },
+    /** Where the sand vacuum's hose leaves its reel (the truck's right side), in world space (writes to and returns `out`; the look in view). */
+    vacReelWorld(out) { const L = cur(); return out.set(L.vac.x, L.vac.y, L.vac.z).applyQuaternion(group.quaternion).add(group.position); },
     /** The treasure chest: how many finds it holds (the heap inside shows when > 0) and whether its prompt is up (`open`: the lid swings open, eased in update()). Safe to call every frame. */
     setChest(count, open) { chestWant = open ? 1 : 0; for (const L of looks) L.chestFinds.visible = count > 0; },
     /** The chest's middle (on the rear deck, at the hinge's height) in world space, for the on-foot range test (writes to and returns `out`; the look in view). */

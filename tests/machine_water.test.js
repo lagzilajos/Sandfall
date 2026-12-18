@@ -83,14 +83,11 @@ test('unload never pours more than the evaporator takes', () => {
   const m = mk({ water: 100 }), e = newEvaporator(); e.tank = FURNACE.size[0] - 3;
   expect(unloadWater(m, e, 5, ms).taken).toBeCloseTo(3); expect(m.water).toBeCloseTo(97); expect(e.tank).toBeCloseTo(FURNACE.size[0]);
 });
-test('what a hold-E in the cab acts on: sand / fuel (the nearer) first, then the evaporator; seawater is no longer a target', () => {
-  expect(suckTarget(5, Infinity, true)).toBe('sand');
+test('what a hold-E in the cab acts on (designer change 2026-12-18): only the cauldron\'s fuel; the sand and the evaporator are the hoses\' job on foot', () => {
   expect(suckTarget(Infinity, 4, true)).toBe('fuel');
-  expect(suckTarget(3, 2, true)).toBe('fuel'); expect(suckTarget(2, 3, false)).toBe('sand'); expect(suckTarget(2, 2, false)).toBe('sand');
-  expect(suckTarget(Infinity, Infinity, true)).toBe('evap');
-  expect(suckTarget(Infinity, Infinity, false)).toBe(null); // open water alone: nothing (the hose does that on foot)
-  expect(suckTarget(Infinity, 4, true, true)).toBe('evap'); expect(suckTarget(5, 4, true, true)).toBe('evap'); // carrying water: the evaporator wins over the cauldron next to it
-  expect(suckTarget(Infinity, 4, false, true)).toBe('fuel');
+  expect(suckTarget(5, Infinity, true)).toBe(null); expect(suckTarget(2, Infinity, false)).toBe(null); // the hourglass in range: no hold-E sand any more
+  expect(suckTarget(Infinity, Infinity, true)).toBe(null); expect(suckTarget(Infinity, Infinity, true, true)).toBe(null); // the evaporator in range: no hold-E unload any more
+  expect(suckTarget(3, 2, true, true)).toBe('fuel'); expect(suckTarget(Infinity, Infinity, false)).toBe(null);
 });
 
 // ---- what counts as water for the hose: a fake heightfield (land inside a cap round the pole, sea outside) ----

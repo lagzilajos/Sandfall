@@ -10,7 +10,7 @@ import { slackBow } from '../game/hose.js';
 import { Batch } from './batch.js';
 
 const SEG = 32, SEGB = 16, SIDES = 8, RAD = 0.052, COLLAR = 0.8, MAXC = 56, PIPE_L = 1.05, SINK = 0.08;
-const BODY = '#26292d', ACCENT = '#f0a028', STEEL = '#aab4ba';
+const BODY = '#26292d', ACCENT = '#f0a028', STEEL = '#aab4ba', VAC_BODY = '#c9a45a', VAC_ACCENT = '#8a6a32', VAC_THICK = 1.4; // (the sand vacuum's hose: thick, sand-coloured, dark ribs)
 const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 
 /** A tube mesh (rings x SIDES) whose positions are rewritten each frame. */
@@ -31,6 +31,7 @@ export function createHoseLine(scene, heightfield) {
   const A = tubeMesh(scene, SEG + 1, mat), B = tubeMesh(scene, SEGB + 1, mat);
   // the collars: one ring (axis along z) instanced
   const ringGeo = new THREE.CylinderGeometry(RAD * 1.5, RAD * 1.5, 0.075, SIDES, 1).rotateX(Math.PI / 2), ringMat = new THREE.MeshLambertMaterial({ color: ACCENT, flatShading: true });
+  let vac = false; // the hose in hand is the sand vacuum's (st.kind === 'vacuum')
   const rings = new THREE.InstancedMesh(ringGeo, ringMat, MAXC); rings.count = 0; rings.visible = false; rings.frustumCulled = false; scene.add(rings);
   // the suction pipe: built standing on its bottom (y up), placed with a matrix each frame
   const pb = new Batch();
@@ -40,7 +41,13 @@ export function createHoseLine(scene, heightfield) {
   pb.cyl(0.11, 0.08, 0.16, 8, '#7d868c', 0, PIPE_L - 0.04, 0); // the coupling that takes the hose's end
   const pipeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), pipe = pb.mesh(pipeMat);
   pipe.matrixAutoUpdate = false; pipe.visible = false; pipe.frustumCulled = false; scene.add(pipe);
-  const swirl = createSwirl(scene, { kind: 'water' });
+  const vb = new Batch(); // the vacuum's pipe: a fat sand-coloured tube with a wide flared mouth, ribs and the coupling
+  vb.cyl(0.085, 0.085, PIPE_L, 8, VAC_BODY, 0, PIPE_L / 2 + 0.06, 0);
+  vb.cyl(0.085, 0.14, 0.2, 8, VAC_ACCENT, 0, 0.1, 0); // the flared mouth (its lip a hair above the ground at the tip)
+  for (const y of [0.4, 0.76]) vb.cyl(0.108, 0.108, 0.07, 8, VAC_ACCENT, 0, y, 0); // two ribs
+  vb.cyl(0.13, 0.1, 0.16, 8, '#7d868c', 0, PIPE_L + 0.02, 0); // the coupling that takes the hose's end
+  const pipeV = vb.mesh(pipeMat); pipeV.matrixAutoUpdate = false; pipeV.visible = false; pipeV.frustumCulled = false; scene.add(pipeV);
+  const swirl = createSwirl(scene, { kind: 'water' }), swirlSand = createSwirl(scene, { kind: 'sand' });
   const V = () => new THREE.Vector3();
   const a0 = V(), b0 = V(), P = V(), D = V(), T = V(), S = V(), U = V(), Q = V(), up = V(), pdir = V(), top = V(), c1 = V(), c2 = V(), base = V(), X = V(), Y = V(), Z = V();
   const dirs = Array.from({ length: SEG + 1 }, V), ctr = Array.from({ length: SEG + 1 }, V), ctrB = Array.from({ length: SEGB + 1 }, V);
@@ -69,8 +76,10 @@ export function createHoseLine(scene, heightfield) {
     /** st: { on, start (world: where the hose leaves the reel), len (the hose's length in m), hip (world: behind and below the camera, where both tubes meet), grip (world: ahead of and below the view's edge, the second control point), eye (the camera), fwd / right (unit, horizontal), tip (world: where the pipe stands: on the water's surface, or the pipe's
      *  bottom in the air when not aiming), aim (the tip is on the water), sucking } */
     update(dt, st) {
-      if (!st.on) { A.mesh.visible = B.mesh.visible = rings.visible = pipe.visible = false; swirl.update(dt, false); return; }
-      A.mesh.visible = B.mesh.visible = rings.visible = pipe.visible = true; clock += dt; eye.copy(st.eye);
+      if (!st.on) { A.mesh.visible = B.mesh.visible = rings.visible = pipe.visible = pipeV.visible = false; swirl.update(dt, false); swirlSand.update(dt, false); return; }
+      vac = st.kind === 'vacuum'; mat.color.set(vac ? VAC_BODY : BODY); ringMat.color.set(vac ? VAC_ACCENT : ACCENT);
+      A.mesh.visible = B.mesh.visible = rings.visible = true; pipe.visible = !vac; pipeV.visible = vac; clock += dt; eye.copy(st.eye);
+      const RADV = vac ? RAD * VAC_THICK : RAD;
       // ---- A: reel -> grip along the ground
       a0.copy(st.start).normalize(); b0.copy(st.hip).normalize();
       const th = Math.acos(Math.max(-1, Math.min(1, a0.dot(b0)))), d = th * R, sinT = Math.sin(th);
@@ -92,7 +101,7 @@ export function createHoseLine(scene, heightfield) {
         const t = i / SEG;
         T.copy(ctr[Math.min(SEG, i + 1)]).sub(ctr[Math.max(0, i - 1)]);
         U.copy(dirs[i]); S.crossVectors(U, T); if (S.lengthSq() < 1e-12) S.set(1, 0, 0); S.normalize(); Q.crossVectors(S, T).normalize(); if (Q.dot(U) < 0) Q.negate();
-        let r = RAD;
+        let r = RADV;
         if (st.sucking) r *= 1 + 0.3 * Math.max(0, Math.sin(Math.PI * 2 * (t * 5 + clock * 2.2))); // swellings run towards the reel
         for (let j = 0; j < SIDES; j++) {
           const a = j * Math.PI * 2 / SIDES + 0.5, k = (i * SIDES + j) * 3;
@@ -108,7 +117,7 @@ export function createHoseLine(scene, heightfield) {
       base.copy(st.tip).addScaledVector(up, st.aim ? -SINK : 0);
       top.copy(base).addScaledVector(pdir, PIPE_L);
       X.crossVectors(pdir, st.fwd); if (X.lengthSq() < 1e-8) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, pdir); // the pipe's own frame (y = its axis)
-      mx.makeBasis(X, pdir, Z).setPosition(base); pipe.matrix.copy(mx); pipe.matrixWorldNeedsUpdate = true;
+      mx.makeBasis(X, pdir, Z).setPosition(base); const pp = vac ? pipeV : pipe; pp.matrix.copy(mx); pp.matrixWorldNeedsUpdate = true;
       // ---- B: grip -> the pipe's top (a cubic curve: forward, drooping, then straight down into the pipe)
       const dist = P.copy(top).sub(st.grip).length(), swing = st.sucking ? 0 : Math.sin(clock * 1.3) * 0.04;
       c1.copy(st.grip).addScaledVector(st.fwd, 0.2 * dist).addScaledVector(up, st.aim ? -0.1 * dist : -0.25 * dist - 0.2); // (a sag when it hangs)
@@ -122,7 +131,7 @@ export function createHoseLine(scene, heightfield) {
         const t = i / SEGB;
         T.copy(ctrB[Math.min(SEGB, i + 1)]).sub(ctrB[Math.max(0, i - 1)]).normalize();
         S.crossVectors(T, st.right); if (S.lengthSq() < 1e-8) S.set(0, 1, 0); S.normalize(); Q.crossVectors(S, T).normalize();
-        let r = RAD;
+        let r = RADV;
         if (st.sucking) r *= 1 + 0.3 * Math.max(0, Math.sin(Math.PI * 2 * ((1 + t * 0.4) * 5 + clock * 2.2)));
         for (let j = 0; j < SIDES; j++) {
           const a = j * Math.PI * 2 / SIDES + 0.5, k = (i * SIDES + j) * 3;
@@ -139,10 +148,11 @@ export function createHoseLine(scene, heightfield) {
       collarsRev(ctr, SEG);
       rings.count = nC; rings.instanceMatrix.needsUpdate = true;
       swirlOn = !!(st.sucking && st.aim);
-      if (swirlOn) swirl.setAt(st.tip, up);
-      swirl.update(dt, swirlOn);
+      const sw = vac ? swirlSand : swirl; (vac ? swirl : swirlSand).update(dt, false);
+      if (swirlOn) sw.setAt(st.tip, up);
+      sw.update(dt, swirlOn);
     },
-    dispose() { scene.remove(A.mesh); scene.remove(B.mesh); scene.remove(rings); scene.remove(pipe); A.geo.dispose(); B.geo.dispose(); ringGeo.dispose(); pipe.geometry.dispose(); pipeMat.dispose(); mat.dispose(); ringMat.dispose(); swirl.dispose(); },
+    dispose() { scene.remove(A.mesh); scene.remove(B.mesh); scene.remove(rings); scene.remove(pipe); A.geo.dispose(); B.geo.dispose(); ringGeo.dispose(); pipe.geometry.dispose(); pipeV.geometry.dispose(); scene.remove(pipeV); pipeMat.dispose(); mat.dispose(); ringMat.dispose(); swirl.dispose(); swirlSand.dispose(); },
   };
 
   /** collars along a chain walked from its LAST point back to the first (the chain A runs reel -> grip) */
