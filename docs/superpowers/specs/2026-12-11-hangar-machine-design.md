@@ -422,3 +422,5 @@ Crane column directly behind the cab on a pedestal deck (in front of the bed), s
 
 
 - **Designer change 2026-12-17 (truck key row):** the Truck key is a key row at the bottom of the hangar menu (not a column; `STATIONS.hangar.columns` has no `machine`), bought through the same `machine` step; it is not sold in the shop.
+
+- Designer change 2026-12-18: the cab's front lower panel is now glass (headlamps on the front bumper); the ladder and ledge reach out past the tracks / wheels, spots moved.

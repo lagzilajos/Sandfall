@@ -83,3 +83,5 @@ The game saves automatically every 30 seconds, when you pause, and when you clos
 - **Truck key (designer change 2026-12-17):** the Truck key is sold only at the hangar bench, as a key row at the bottom of the hangar menu (key icon, price in coins, Buy; the row disappears once owned), no longer a column and not in the shop. It sets `levels.machine = 1` as before.
 
 > **Designer change 2026-12-18:** the sand you carry rides in a bag at your hip and your hand is empty while you walk (slot 1). Click dips the right hand into the bag (about 0.18 s), then throws as before; the hose can now be taken with sand carried (no more 'hand full'). Tools (shovel, bucket) still hold their sand in the hand.
+
+- Designer change 2026-12-18: the cab's front lower panel is now glass (headlamps moved to the front bumper) and the ladder hangs outside the wheels / tracks.

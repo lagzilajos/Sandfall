@@ -179,8 +179,22 @@ describe('the crane pedestal, the seat, the ledge and ladder (designer change 20
       expect(ld.z0).toBeGreaterThanOrEqual(w.z[1]); expect(ld.z1).toBeLessThanOrEqual(w.z[0] - w.ext - 0.04 * o.k); // not over the front arch (and the rear wheel is far behind)
       expect(ld.yb).toBeGreaterThan(o.deck + 0.03 * o.k); // above the tank's top
       expect(ld.x1).toBeLessThan(-(bw + 0.3 * o.k)); expect(ld.x0).toBeGreaterThan(-bw); // out of the body's side, its inner end sunk into the pedestal deck
-      expect(l.spot.x).toBeLessThan(-l.radius); expect(Math.abs(l.spot.x - (-(bw + 0.85 * o.k)))).toBeLessThan(0.2 * o.k); // the spot is by the ladder's foot, outside the circle (the machine's solid)
+      expect(l.spot.x).toBeLessThan(-l.radius); expect(Math.abs(l.spot.x - (o.ladder.xF - 0.1 * o.k))).toBeLessThan(0.05 * o.k); // the spot is by the ladder's foot, outside the circle (the machine's solid)
       expect(l.spot.z).toBeCloseTo((ld.z0 + ld.z1) / 2, 2);
+    });
+  });
+});
+
+describe('the ladder stays out of the wheels and tracks (designer change 2026-12-18)', () => {
+  it('at every look and bed step the ladder (rails, rungs, ledge) does not overlap a wheel or a track box', () => {
+    LOOKS_STEPS.flat().forEach((o) => {
+      const k = o.k, ld = o.ledge, lad = o.ladder, lz = (ld.z0 + ld.z1) / 2, bw = o.hw - 0.05;
+      const xmin = Math.min(lad.xT, lad.xF) - lad.rw, xmax = Math.max(lad.xT, lad.xF) + lad.rw, z0 = lz - 0.17 * k - lad.rw, z1 = lz + 0.17 * k + lad.rw; // |x| of the rails / rungs: x is negative on the right, so compare the outer sides
+      const wx0 = bw + 0.08 * k, wx1 = wx0 + o.wheels.w, tx0 = bw + 0.04 * k, tx1 = tx0 + o.tracks.w; // the right wheels' / tracks' x range (absolute, outer edge)
+      const ladX0 = -xmax, ladX1 = -xmin;
+      expect(ladX0).toBeGreaterThan(Math.max(wx1, tx1) + 0.02 * k);
+      expect(ladX0).toBeGreaterThan(0); expect(z1).toBeGreaterThan(z0);
+      expect(-ld.x1).toBeGreaterThan(Math.max(wx1, tx1)); // (the ledge reaches out past them too)
     });
   });
 });

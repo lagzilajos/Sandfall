@@ -96,7 +96,7 @@ function deriveLook(i, step) {
   o.ped = { z0: o.bed.z1 - 0.05 * k, z1: o.cab.z0 + 0.12 * k, hw: bw - 0.02 * k, yb: o.deck, yt: pTop }; // the pedestal deck: its rear end tucked 5 cm into the bed's front wall (0.1 k thick), its front into the cab's lower body
   const zs = o.crane.z - cfg.eyeBack; // the seat sits eyeBack behind the column, a little to its right (-x: the boom's path along the middle line passes beside the head; the column is then well behind the sideways views)
   o.seat = { px: o.crane.x + cfg.eyeSide, zs, yt: pTop, cTop, eyeY: cTop + 0.75 * k, u: Math.sqrt(k) };
-  o.ledge = { x0: -(bw - 0.1 * k), x1: -(bw + 0.45 * k), z0: Math.max(zs - 0.33 * k, wh.z[1]), z1: Math.min(zs + 0.3 * k, wh.z[0] - wh.ext - 0.05 * k), yb: o.deck + 0.035 * k, yt: o.deck + 0.085 * k }; // the ledge outside the body between the wheel arches; the ladder hangs from its outer edge
+  o.ledge = { x0: -(bw - 0.1 * k), x1: -(bw + 0.17 * k + o.tracks.w), z0: Math.max(zs - 0.33 * k, wh.z[1]), z1: Math.min(zs + 0.3 * k, wh.z[0] - wh.ext - 0.05 * k), yb: o.deck + 0.035 * k, yt: o.deck + 0.085 * k }; o.ladder = { xT: o.ledge.x1 + 0.05 * k, xF: o.ledge.x1 - 0.3 * k, rw: 0.045 * k }; // (designer change 2026-12-18: the ledge reaches out past the tracks' / wheels' outer edge, the ladder hangs outside them) the ledge outside the body between the wheel arches; the ladder hangs from its outer edge
   o.rear = { z0: cfg.body.tail - grow, z1: -o.hl - o.rs - grow + 0.3, hw: bw - 0.1 * k, yb: o.deck - 0.26 * k, yt: pTop }; // the rear deck behind the bed: a slab across the machine, its front end tucked under the bed floor, into the chassis frame and the bumper
   o.chest = { x: -0.25 * k, z: o.rear.z0 + 0.36 * k, w: 0.7 * k, d: 0.44 * k, h: 0.3 * k, top: pTop + 0.44 * k }; // the treasure chest on the rear deck's right / middle
   o.reel = { x: 0.5 * k, z: o.rear.z0 + 0.3 * k, yc: pTop + 0.21 * k }; // the hose reel's axle (along x) at the rear left corner
@@ -197,14 +197,21 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const cy0 = c.riser || o.deck, sill = eye - 0.8 * Math.sqrt(k), cl = c.z1 - c.z0, cz = (c.z0 + c.z1) / 2, p = 0.11 * k, roofT = 0.14 * k;
     const roofTop = c.y1 + 0.03, roofBot = roofTop - roofT;
     if (c.riser) { B.box(2 * c.hw - 0.2, c.riser - o.deck, cl - 0.2, K.paint2, 0, (c.riser + o.deck) / 2, cz); }
-    B.box(2 * c.hw, sill - cy0, cl, K.paint, 0, (sill + cy0) / 2, cz);
     for (const sx of [-1, 1]) for (const ez of [c.z0, c.z1]) B.box(p, roofBot - sill, p, K.paint, sx * (c.hw - p / 2), (sill + roofBot) / 2, ez + (ez === c.z0 ? p / 2 : -p / 2));
     B.box(2 * c.hw + 0.12 * k, roofT, cl + 0.16 * k, K.paint2, 0, roofTop - roofT / 2, cz); // roof
     G.box(2 * (c.hw - 0.2 * p), roofBot - sill + 0.04 * k, cl - p * 1.2, '#ffffff', 0, (sill + roofBot) / 2, cz); // glass box: inside the pillar frame (its faces sit inside the pillars' thickness), from the sill to the roof
-    // front: grille, headlights, a beacon on the roof
-    B.box(2 * c.hw - 0.3, 0.5 * k, 0.1, K.dark, 0, cy0 + 0.35 * k, c.z1 + 0.05); // grille (its back on the cab's front)
-    for (const sx of [-1, 1]) B.box(0.22 * k, 0.16 * k, 0.06 * k, K.light, sx * (c.hw - 0.3 * k), cy0 + 0.5 * k, c.z1 + 0.1 + 0.03 * k); // headlights on the grille
-    for (const sx of [-1, 1]) L.box(0.15 * k, 0.1 * k, 0.04 * k, '#ffffff', sx * (c.hw - 0.3 * k), cy0 + 0.5 * k, c.z1 + 0.1 + 0.06 * k); // lamp lenses centred on the headlights' front faces (they stand 2 cm out of them, their sides inside the headlight)
+    // front: the lower body is solid behind the dashboard; in front of it (under the dashboard, the driver's view of the ground) it is a low solid base, two side walls and a GLASS panel (designer change 2026-12-18)
+    const sk = Math.sqrt(k), ex = 0, ez = cz - 0.1; // (the eye: cabWorld)
+    const dFront = c.z1 - 0.85 * p, dDepth = 0.4 * sk, dBack = dFront - dDepth, dH = 0.24 * sk, dTop = sill + dH, dHW = c.hw - 0.5 * p;
+    const zg0 = Math.max(c.z0 + 0.25 * k, dBack - 0.2 * sk), yg0 = cy0 + 0.4 * (sill - cy0), hb = yg0 - cy0; // the glass floor's rear edge / the base strip's top
+    B.box(2 * c.hw, sill - cy0, zg0 - c.z0, K.paint, 0, (sill + cy0) / 2, (c.z0 + zg0) / 2); // the solid lower body behind the glass
+    B.box(2 * c.hw, hb, c.z1 - zg0, K.paint, 0, cy0 + hb / 2, (zg0 + c.z1) / 2); // the base strip under the glass (and the grille's wall)
+    for (const sx of [-1, 1]) B.box(p, sill - yg0 + 0.02 * k, c.z1 - zg0 - 0.02 * k, K.paint, sx * (c.hw - p / 2), (sill + yg0 - 0.02 * k) / 2, (zg0 + c.z1 - 0.02 * k) / 2); // the side walls of the glass part (sunk 2 cm into the base strip)
+    G.box(2 * (c.hw - 0.8 * p), sill - yg0 + 0.05 * k, c.z1 - 0.7 * p - zg0 + 0.06 * sk, '#ffffff', 0, (sill + 0.01 * k + yg0 - 0.04 * k) / 2, (zg0 - 0.06 * sk + c.z1 - 0.7 * p) / 2); // the glass panel: between the side walls, from inside the base strip up to the windscreen (rear edge sunk into the solid body)
+    B.box(2 * c.hw - 0.3, 0.8 * hb, 0.1, K.dark, 0, cy0 + hb / 2, c.z1 + 0.04); // grille on the base strip (its back 1 cm into the cab's front)
+    // the headlamps sit on the front bumper (a solid part), lenses centred on the housings' front faces (2 cm proud, their sides inside the housing)
+    for (const sx of [-1, 1]) B.box(0.22 * k, 0.16 * k, 0.06 * k, K.light, sx * (bw - 0.3 * k), o.deck - 0.3 * k, o.hl + 0.15 + 0.02 * k);
+    for (const sx of [-1, 1]) L.box(0.15 * k, 0.1 * k, 0.04 * k, '#ffffff', sx * (bw - 0.3 * k), o.deck - 0.3 * k, o.hl + 0.15 + 0.05 * k);
     B.box(0.2 * k, 0.12 * k, 0.2 * k, '#f08a1c', 0, roofTop + 0.06 * k, cz);
     // a railing round the deck beside the cab and bed of the giant look, on a walkway plate along each side of the riser
     if (o.rail) {
@@ -228,7 +235,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       const lz = (ld.z0 + ld.z1) / 2, lw = ld.z1 - ld.z0, lx = (ld.x0 + ld.x1) / 2, lL = ld.x0 - ld.x1;
       B.box(lL, ld.yt - ld.yb, lw, K.steel, lx, (ld.yt + ld.yb) / 2, lz);
       for (const ez of [ld.z0, ld.z1]) B.box(lL - 0.06 * k, 0.05 * k, 0.03 * k, K.light, lx - 0.01 * k, ld.yt + 0.015 * k, ez + (ez === ld.z0 ? 0.0 : -0.0)); // edge strips (raised 5 cm on the plate's top, flush at the ends)
-      const xT = -(bw + 0.4 * k), xF = -(bw + 0.85 * k), yT = ld.yt - 0.01 * k, dx = xT - xF, LL = Math.hypot(dx, yT), tilt = -Math.asin(dx / LL), rw = 0.045 * k;
+      const xT = o.ladder.xT, xF = o.ladder.xF, yT = ld.yt - 0.01 * k, dx = xT - xF, LL = Math.hypot(dx, yT), tilt = -Math.asin(dx / LL), rw = 0.045 * k;
       for (const dz of [-0.17 * k, 0.17 * k]) B.box(rw, LL, rw, K.dark, (xT + xF) / 2, yT / 2, lz + dz, 0, 0, tilt); // the two rails, leaning out towards the ground
       for (let j = 1; j <= 4; j++) { const u = j / 5, rx = lerp(xF, xT, u), ry = yT * u; B.box(rw * 0.8, rw * 0.8, 0.34 * k + 2 * rw, K.steel, rx, ry, lz); } // the rungs, through the rails
       // the rear deck behind the bed: a slab across the machine (its front end tucked under the bed floor, into the chassis frame and the bumper) carrying the treasure chest and the hose reel
@@ -244,9 +251,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     // the dashboard (designer change 2026-12-17): a low panel across the cab's front under the windscreen (its ends sunk into the front pillars, its foot into the cab's lower body) with a slight lip along the driver's edge, a steering wheel on a column
     // in front of the driver (the eye sits on the middle line), two small round gauges on the left (fuel and water: their needles follow the tanks, setGauges) and, on the driver's right, the treasure radar's screen set into it, turned and tilted to face the
     // eye. Nothing else stands in the radar's place. Sizes follow the cab's human scale (sk = sqrt of the look's scale, as the eye height does); every part overlaps what it sits on by a visible margin (no shared faces).
-    const sk = Math.sqrt(k), ex = 0, ez = cz - 0.1; // (the eye: cabWorld)
-    const dFront = c.z1 - 0.85 * p, dDepth = 0.4 * sk, dBack = dFront - dDepth, dH = 0.24 * sk, dTop = sill + dH, dHW = c.hw - 0.5 * p;
-    B.box(2 * dHW, dH + 0.03 * sk, dDepth, K.dark, 0, sill + (dH - 0.03 * sk) / 2, dFront - dDepth / 2); // the panel
+    B.box(2 * (dHW - 0.04 * sk), 0.07 * sk, dDepth, K.dark, 0, dTop - 0.035 * sk, dFront - dDepth / 2); // the dashboard: now a slim shelf (the panel under it is glass) ...
+    for (const sx of [-1, 1]) B.box(0.08 * sk, dH + 0.02 * k - 0.02 * sk, dDepth - 0.04 * sk, K.dark, sx * (dHW - 0.04 * sk), (sill - 0.02 * k + dTop - 0.02 * sk) / 2, dFront - dDepth / 2); // ... held by two cheeks standing on the side walls (sunk 2 cm into them, their tops 2 cm under the shelf's)
     B.box(2 * dHW - 0.1 * sk, 0.05 * sk, 0.07 * sk, K.grey, 0, dTop + 0.01 * sk, dBack + 0.015 * sk); // the lip: a raised, rounded-off strip along the driver's edge, 2 cm proud of the panel's back face
     const needles = [];
     { // the steering wheel: a ring with three spokes and a hub on a column that leans down and forward into the panel; the wheel faces the eye
