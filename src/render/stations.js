@@ -79,6 +79,8 @@ function bigStation(S) {
   return g;
 }
 const BUILDERS = [null, barrel, station, bigStation];
+/** The wooden water barrel on its plank deck as one mesh (front / tap toward +z, ground at y = 0): also the always-full barrel at the lair dock (render/ferry.js). */
+export function barrelModel(mat) { const S = new Batch(); barrel(S); return S.mesh(mat); }
 
 export function createStationsView(scene, heightfield) {
   const outlineGeo = outlineGeometry();

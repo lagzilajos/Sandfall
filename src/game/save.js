@@ -18,11 +18,12 @@ import { planetToSave, planetFromSave } from './planet.js';
 import { stationsToSave, stationsFromSave } from './stations.js';
 import { clockToSave, clockFromSave } from './daynight.js';
 import { gunToSave, gunFromSave, gunStats, burstRefund } from './gun.js';
+import { lairToSave, lairFromSave } from './lair.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 
-export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock, gun }) {
+export function serialize({ heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock, gun, lair }) {
   const cells = [];
   for (const i of heightfield.changedCells()) {
     const h = heightfield.height(i);
@@ -51,6 +52,7 @@ export function serialize({ heightfield, player, sand, surv, upgrades, evap, wal
     stations: stations ? stationsToSave(stations) : null,
     clock: clock ? clockToSave(clock) : null,
     gun: gun ? gunToSave(gun) : null,
+    lair: lair ? lairToSave(lair) : null,
     upgrades: upgrades ? { bank: upgrades.bank, levels: { ...upgrades.levels }, shop: { ...upgrades.shop } } : undefined,
   });
 }
@@ -123,6 +125,7 @@ export function deserialize(str, heightfield) {
     planet: planetFromSave(d.planet), // older saves: 1 ring open; main.js then works it out from the land (updatePlanet)
     clock: clockFromSave(d.clock), // older saves: morning
     gun: gunFromSave(d.gun, gunStats(up.shop.gun)), // older saves: an empty magazine (and no gun)
+    lair: lairFromSave(d.lair), // older saves: a fresh vortex (nothing in it)
     stations: stationsL.st, stationsAt: stationsL.at, // stationsAt: when it was saved, to refill for the time you were away
     wall, // also already set on the heightfield; null when none was saved
   };

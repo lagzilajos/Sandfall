@@ -573,6 +573,19 @@ describe('the pour pipe (the Machine grab column\'s top step): no jaws, sand pou
     const deep = { groundHeight: () => -50, baseGroundHeight: () => -50, addSand: () => 0, addSandCells: () => 0 };
     expect(pourBlock(m, deep, t, ms)).toBe('build'); expect(pourSand(m, deep, t, ms, 1)).toBe(0); expect(m.bed).toBe(100);
   });
+  it('the lair vortex (a sink, game/lair.js lairSink): the pipe pours into it however deep it is, and what it swallows leaves the bed; the jaws may drop there too', () => {
+    const { m, ms, t } = setup();
+    const deep = { groundHeight: () => -40, baseGroundHeight: () => -40, addSand: () => 0, addSandCells: () => 0 };
+    let got = 0; const sink = { at: () => true, take: (a) => { const k = Math.min(a, 5); got += k; return k; } };
+    expect(pourBlock(m, deep, t, ms, null, sink)).toBeNull();
+    expect(pourBlock(m, deep, t, ms, null, { at: () => false, take: () => 0 })).toBe('build');
+    expect(pourSand(m, deep, t, ms, 1, null, sink)).toBe(5); expect(got).toBe(5); expect(m.bed).toBe(95);
+    const g = Object.assign(parkedAt(), { fuel: 10, grabLoad: 20 }), gs = msFor({ mbed: 3, mgrab: 2, mreach: 2 }); g.crane.yaw = 0; g.crane.ext = 9;
+    const gt = craneTarget(g, gs, new THREE.Vector3());
+    expect(overBed(g, gs)).toBe(false); expect(jawFloor(g, gs)).toBeLessThanOrEqual(0);
+    expect(grabBlock(g, deep, gt, gs)).toBe('build'); expect(grabBlock(g, deep, gt, gs, null, sink)).toBeNull();
+    expect(finishGrab(g, deep, gt, gs, null, sink).used).toBe(5); expect(g.grabLoad).toBe(15);
+  });
   it('a load left in the jaws goes back into the bed on load (up to what fits) and the animation stops', () => {
     const ms = pipe(), d = machineToSave((() => { const m = parkedAt(); m.bed = 40; m.grabLoad = 25; return m; })());
     const back = machineFromSave(d, ms); expect(back.grabLoad).toBe(0); expect(back.bed).toBe(65);

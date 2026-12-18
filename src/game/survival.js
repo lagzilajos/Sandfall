@@ -1,7 +1,7 @@
 // Heat and thirst: a water meter that drains in the sun, a mug to drink from, the pond and shade to recover.
 import {
   WATER_MAX, DRAIN_BASE, PLAYER_SAND_MULT, GRASS_MULT, GRASS_HEIGHT, SHADE_RADIUS, POND_RADIUS, INTERACT_RANGE,
-  MUG_SIPS, SIP_RESTORE, MAX_DT, HEALTH_MAX, SWIM_DAMAGE, SHALLOW_DAMAGE, HEALTH_REGEN, DEATH_MONEY_LOSS,
+  MUG_SIPS, SIP_RESTORE, MAX_DT, PLANET_RADIUS, HEALTH_MAX, SWIM_DAMAGE, SHALLOW_DAMAGE, HEALTH_REGEN, DEATH_MONEY_LOSS,
 } from '../config.js';
 import { HOURGLASS_DIR, POND_DIR, groundDistance, insideHut, insideHangar } from '../world/landmarks.js';
 import { angleFromPole } from '../world/seabed.js';
@@ -87,9 +87,14 @@ export function loseCoins(wallet) {
   return lost;
 }
 
-/** After passing out: wake at home, lose the carried sand (the coins go when you faint, see loseCoins). */
-export function respawn(game) {
+/** After passing out: wake at home, lose the carried sand (the coins go when you faint, see loseCoins).
+ *  `at` ({ dir, facing }: unit vectors, e.g. game/lair.js wakeSpot) wakes you there instead (the lair dock on the far-side atoll). */
+export function respawn(game, at = null) {
   const fresh = spawnState(game.heightfield);
+  if (at) {
+    fresh.pos.copy(at.dir).normalize().multiplyScalar(PLANET_RADIUS + Math.max(0, game.heightfield.groundHeight(at.dir)));
+    fresh.forward.copy(at.facing);
+  }
   game.player.pos.copy(fresh.pos); game.player.forward.copy(fresh.forward); game.player.pitch = 0;
   game.player.vy = 0; game.player.grounded = true; game.player.swimming = false; game.player.inWater = null;
   game.player.lastSafe?.copy(fresh.pos);

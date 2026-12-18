@@ -38,12 +38,13 @@ export const ADMIN_GIFTS = [
   { id: 'sand', name: '+1000 sand', amount: 1000 },
   { id: 'time', name: 'dusk / morning', amount: 0 }, // key 5: by day jump to dusk, at night back to the morning (`adminJump` in game/daynight.js)
   { id: 'ferry', name: 'lair dock / home', amount: 0 }, // key 6: jump to the lair atoll's ferry dock, from the far side back to the home dock (step 7; game/ferry.js adminFerryDock)
+  { id: 'vortex', name: '+500 vortex', amount: 500 }, // key 7: pour 500 sand straight into the lair's vortex (step 7 task 2, for testing; game/lair.js addLairSand)
 ];
 /** "1 Grid ✓ · 2 Treasure glow ✗" */
 export function adminLayerLine(layers) {
   return ADMIN_LAYERS.map((l, i) => `${i + 1} ${l.name} ${layers[l.id] ? '\u2713' : '\u2717'}`).join(' \u00b7 ');
 }
-/** "3 +1000 coins · 4 +1000 sand · 5 dusk / morning · 6 lair dock / home" */
+/** "3 +1000 coins · 4 +1000 sand · 5 dusk / morning · 6 lair dock / home · 7 +500 vortex" */
 export const adminGiftLine = () => ADMIN_GIFTS.map((g, i) => `${ADMIN_LAYERS.length + i + 1} ${g.name}`).join(' \u00b7 ');
 /** Where a number key goes (slot 0..8 = keys 1..9, -1 = none): in admin mode it toggles a layer (or, for the keys after the layers, gives a
  *  gift) and never reaches the hotbar; otherwise only keys 1..7 reach it. Returns { slot, toggled, gift } (the hotbar slot to use or -1, the

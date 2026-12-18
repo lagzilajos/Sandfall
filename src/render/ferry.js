@@ -7,6 +7,8 @@ import { FERRY, PLANET_RADIUS as R } from '../config.js';
 import { Batch } from './batch.js';
 import { DOCKS } from '../game/ferry.js';
 import { LAIR_DIR, LAIR_ROCKS, lairPoint } from '../world/landmarks.js';
+import { LAIR_BARREL } from '../game/lair.js';
+import { barrelModel } from './stations.js';
 
 const K = { wood1: '#b9884f', wood2: '#a87a45', woodD: '#6e4a26', post: '#5b4128', yellow: '#f2c230', iron: '#4a5058', rope: '#cdb07a',
   hull: '#f2f0ea', hullLow: '#2f5d8a', stripe: '#d9473a', deck: '#c99660', cabin: '#f6f3ec', glass: '#2b3d4c', roof: '#d9473a', rail: '#c4ccd1', ring: '#ff7a2f', rock: '#8d8a83', rockD: '#77746e' };
@@ -104,6 +106,10 @@ export function createFerryView(scene, hf) {
     g.add(S.mesh(mat));
     const face = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.68), new THREE.MeshLambertMaterial({ map: signTexture(dock.id === 'home' ? 'to The Abyss' : 'home') }));
     face.position.set(sx0, sg + 1.85, sz - 0.11 - 0.052); face.rotation.y = Math.PI; g.add(face);
+    if (dock.id === 'lair') { // the always-full water barrel on the beach beside the jetty's land end (game/lair.js), its tap toward the jetty
+      const bx = -LAIR_BARREL.across, bz = LAIR_BARREL.along, barrel = barrelModel(mat);
+      barrel.position.set(bx, Math.min(ground(bx - 0.9, bz), ground(bx + 0.9, bz), ground(bx, bz - 0.9), ground(bx, bz + 0.9)), bz); barrel.rotation.y = Math.PI / 2; g.add(barrel);
+    }
     // the moored boat, alongside the sea end (bow to the sea)
     const boat = boatMesh(mat), bx = -(FERRY.deck.half + 1.45), bz = half - 3.2;
     boat.position.set(bx, ly(bx, bz, 0), bz); g.add(boat);

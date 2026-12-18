@@ -289,6 +289,14 @@ pad with its load. No input, thirst or damage during the ride; the game saves on
 the truck can't drive onto it. Later tasks: pour 3000 sand into the vortex → the boss crawls out; build walls round the vortex (and upgrade
 them) to trap it and shoot it; then fill its hole with 6000 sand → a fly-around and the ending screen.
 
+**Designer change 2026-12-18 (step 7, task 2: the vortex):** the pit holds a whirlpool (spinning water, a funnel into the middle, foam spirals and a
+foam ring, faint glow at night). Sand that lands within `LAIR.vortexR` (14 m) of its centre — thrown from hands or a tool, poured by the truck's pour
+pipe or dropped by the grab — goes into `lair.fill` instead of the ground (the pit is too deep to fill cell by cell); what it can't take stays with
+the thrower. It spins faster and its funnel sinks deeper as it fills. Within 120 m a `Vortex n / 3000` bar replaces the planet meter. At
+`LAIR.wakeFill` (3000) the stage becomes `boss`: a rumble (camera shake), `Something is waking up…`, the whirlpool goes still and the game saves
+(saved as `lair: { fill, stage }`; older saves start with an empty vortex). Passing out within `LAIR.rimOut + 30` m of the atoll's centre wakes you
+at the lair dock instead of at home. An always-full water barrel stands beside the lair jetty's land end (E fills the mug). Admin key 7 adds 500.
+
 ### 7.11 Shop
 On the home island. Sells all upgrades for money. (Some things — stations —
 cost sand instead.) The first slice (sand tools after the toy shovel, and the hand pump) is built: see §7.18.

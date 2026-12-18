@@ -55,6 +55,9 @@ import { createCauldron } from './render/cauldron.js';
 import { setObstacleRadius, setObstacleEnabled, setMachineObstacle, OBSTACLES, JETTY_OBSTACLES, HUT_DOOR_ID, HANGAR_DOOR_ID, TARP_ID } from './world/collision.js';
 import { DOCKS, dockAt, ferryBlock, ferryHint, truckOnPad, rideTarget, ridePhase, seaPoint, adminFerryDock } from './game/ferry.js';
 import { createFerryView } from './render/ferry.js';
+import { newLair, addLairSand, lairSink, vortexTakes, nearLair, wakeSpot, nearBarrel, barrelFill } from './game/lair.js';
+import { createVortexView } from './render/vortex.js';
+import { LAIR } from './config.js';
 import { createPumpStation } from './render/pumpStation.js';
 import { saveGame, loadGame, hasSave, clearSave } from './game/save.js';
 import { MACHINE } from './config.js';
@@ -112,7 +115,7 @@ function refuse() { hotbar.shake(); }
 /** Throw the sand you carry at `target` (the unit direction under the ring): the sand lands, the projectile flies, the hand flicks. */
 function throwSandNow(target) {
   const land = target.clone().multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(target)));
-  const { used } = throwSand(sand, target, heightfield, ...throwPower(), heightfield.wall, poolNow());
+  const { used } = throwSand(sand, target, heightfield, ...throwPower(), heightfield.wall, poolNow(), vortexSink);
   if (used > 0) { throwFx.launch(camera.position.clone().addScaledVector(_view, 0.6), land); hands.throwFlick(); }
 }
 /** E at a water station spot: build the barrel there (sand from the bank), or fill the mug from a built one. */
@@ -126,6 +129,12 @@ function stationE(spot) {
   if (b) { hud.toast('Take out your mug'); refuse(b); return; }
   const r = stationFillMug(stations, spot, surv, stats.mugSips);
   if (r.ok) { hands.scoopWater(); save(); } else { hud.toast(r.reason === 'empty' ? 'Station empty' : 'Your mug is full'); refuse(); }
+}
+/** E at the lair dock's water barrel: it never runs dry, E fills the mug you hold (step 7: the far side is thirsty work). */
+function barrelE() {
+  const b = actionBlock(inv, 'fillMug');
+  if (b) { hud.toast('Take out your mug'); refuse(b); return; }
+  if (barrelFill(surv, stats.mugSips).ok) { hands.scoopWater(); save(); } else { hud.toast('Your mug is full'); refuse(); }
 }
 /** checkPlacement plus the planet's rule: no wall in a ring that is still closed (reason 'ring'). */
 function checkWall(c, rot) {
@@ -222,6 +231,16 @@ const crabsView = createCrabsView(scene, heightfield);
 const gunBalls = createGunBalls(scene);
 const ferryView = createFerryView(scene, heightfield); // the ferry docks on the home island and the lair atoll, the boats, the ride's fade (step 7)
 const ferry = { riding: false, t: 0, from: null, target: null, truck: false, arrived: false }; // the ride in progress (never saved: a ride is 8 s)
+const lair = newLair(); // the boss's lair on the far-side atoll (step 7): sand into the vortex wakes the boss
+const vortexView = createVortexView(scene, scenery.water.material); // the whirlpool in the atoll's pit
+let shakeT = 0, vortexSplashT = 0; const _shake = new THREE.Vector3(), _vSplash = new THREE.Vector3();
+/** Sand landed in the vortex (hands, the pour pipe, a grab drop or the admin key): the glints flare, a small splash (not every pour step), and when it is full: the rumble and "Something is waking up…". */
+function onVortexTake(taken, woke, dir) {
+  vortexView.feed(taken);
+  if (dir && vortexSplashT <= 0) { vortexSplashT = 0.3; throwFx.splash(_vSplash.copy(dir).multiplyScalar(PLANET_RADIUS + 0.15)); }
+  if (woke) { shakeT = 1.8; vortexView.rumble(1.8); hud.ringToast('Something is waking up\u2026'); save(); }
+}
+const vortexSink = lairSink(lair, onVortexTake); // where thrown / poured / dropped sand lands in the vortex it goes into lair.fill (game/sand.js throwSand)
 const _fPos = new THREE.Vector3(), _fHead = new THREE.Vector3(), _fSide = new THREE.Vector3(), _fLook = new THREE.Vector3();
 const crabCtx = { hf: heightfield, clock, playerPos: null, surv: null, stations, inCab: false }; // (filled each frame: no allocation)
 for (const sp of STATION_SPOTS) OBSTACLES.push({ kind: 'circle', dir: sp.dir, radius: 0.6, top: -Infinity }); // solid once built
@@ -324,7 +343,7 @@ function seatFrame(inp, dt, ms) {
   craneTarget(machine, ms, _aimCap);
   if (ms.pipe) { pipeFrame(inp, dt, ms); cabTail(dt, ms); return; }
   const loaded = machine.grabLoad > 0, over = overBed(machine, ms), floor = jawFloor(machine, ms);
-  const why = loaded ? grabBlock(machine, heightfield, _aimCap, ms, heightfield.wall) : pickBlock(machine, ms);
+  const why = loaded ? grabBlock(machine, heightfield, _aimCap, ms, heightfield.wall, vortexSink) : pickBlock(machine, ms);
   marker.visible = true;
   marker.scale.setScalar((loaded && !over ? ms.dropRadius : 0.5 * ms.craneS) / THROW_RADIUS); // (over the bed, or with empty jaws, the ring is just the jaws' size)
   marker.material.color.set(why === 'busy' || why === null ? (loaded ? '#fff3c4' : '#ffd23a') : '#ff5a4a');
@@ -344,7 +363,7 @@ function seatFrame(inp, dt, ms) {
 /** The crane seat with the pour pipe (the ring is already at `_aimCap`): the ring shows where the stream lands (yellow = it can pour, red = it can't); HOLD the left button to pour from the bed at the pour rate until the
  *  bed is empty or you let go; a red ring pours nothing (one note and shake per press). */
 function pipeFrame(inp, dt, ms) {
-  const why = pourBlock(machine, heightfield, _aimCap, ms, heightfield.wall), floor = jawFloor(machine, ms);
+  const why = pourBlock(machine, heightfield, _aimCap, ms, heightfield.wall, vortexSink), floor = jawFloor(machine, ms);
   marker.visible = true;
   marker.scale.setScalar(ms.dropRadius / THROW_RADIUS);
   marker.material.color.set(why === null ? (inp.fireHeld ? '#fff3c4' : '#ffd23a') : '#ff5a4a');
@@ -358,7 +377,7 @@ function pipeFrame(inp, dt, ms) {
     if (why === null) {
       pouring = true; pourAcc += dt; _pourArg.to.copy(_aimCap).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_aimCap)));
       if (pourAcc >= POUR_STEP) { // (the sand lands in steps of a tenth of a second: the heightfield's landing work is not done every frame)
-        const used = pourSand(machine, heightfield, _aimCap, ms, pourAcc, heightfield.wall); pourAcc = 0;
+        const used = pourSand(machine, heightfield, _aimCap, ms, pourAcc, heightfield.wall, vortexSink); pourAcc = 0;
         if (used <= 0) { pouring = false; pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = 'No room for sand there'; cabNoteT = 1.6; }
       }
     } else { pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = why === 'empty' ? 'Bed empty' : why === 'machine' ? 'Not on the machine' : why === 'reach' ? 'Out of reach' : "Can't pour there"; cabNoteT = 1.4; }
@@ -485,7 +504,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { gun, heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock };
+const game = { gun, heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock, lair };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -520,6 +539,7 @@ function applyLoaded(l) {
   shelf.sync(treasure.shelf);
   recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
   Object.assign(clock, l.clock); // (older saves: morning)
+  Object.assign(lair, l.lair); // (older saves: a fresh vortex)
   clearBalls(gun); gun.ammo = l.gun.ammo; // (the ammo is saved, the balls in flight are not)
   clearCrabs(crabs); crabsView.clear(); surv.regenPause = 0; // (crabs are not saved)
   stations.built = l.stations.built; stationsView.reset(); syncStationSolids();
@@ -630,7 +650,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { lair, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -688,9 +708,12 @@ function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position);
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
-  if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); }
+  if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); }
   renderer.info.reset();
+  const shaking = shakeT > 0 && !fc;
+  if (shaking) { const k = 0.09 * Math.min(1, shakeT); _shake.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k); camera.position.add(_shake); } // the boss wakes: a short rumble
   renderer.render(scene, camera);
+  if (shaking) camera.position.sub(_shake);
   if (!withHands) return;
   renderer.autoClear = false;
   renderer.clearDepth();
@@ -744,14 +767,16 @@ function frame(now) {
   if (window.__debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
   hud.setVisible(playing);
   if (updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
-  hud.setPlanet(benchOpen || shopOpen ? null : planetProgress(planet));
+  { const atLair = lair.stage === 'vortex' && nearLair(player.pos) && !ferry.riding; // near the lair the vortex bar takes the planet meter's place
+    hud.setPlanet(benchOpen || shopOpen || atLair ? null : planetProgress(planet));
+    hud.setVortex(benchOpen || shopOpen || !atLair ? null : { fill: lair.fill, goal: LAIR.wakeFill }); }
   hud.setClock(benchOpen || shopOpen ? null : { text: clockText(clock), night: isNight(clock) });
   stationsView.update(playing ? dt : 0, camera.position, planet.open, stations);
   if (playing) tickStations(stations, dt);
   if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
     if (r.gift && ferry.riding) r.gift = null; // (not mid-ride)
-    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const d = adminFerryDock(player.pos); arriveAt(rideTarget(d === DOCKS.home ? DOCKS.lair : DOCKS.home), false); hud.toast(d === DOCKS.home ? 'Home dock' : 'Lair dock'); } else if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (r.gift.id !== 'time' && r.gift.id !== 'ferry') hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
+    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const d = adminFerryDock(player.pos); arriveAt(rideTarget(d === DOCKS.home ? DOCKS.lair : DOCKS.home), false); hud.toast(d === DOCKS.home ? 'Home dock' : 'Lair dock'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (r.gift.id !== 'time' && r.gift.id !== 'ferry' && r.gift.id !== 'vortex') hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
   if (adminOn) {
     if (adminLayers.grid) adminOverlay.update(dt, player.pos);
     const cell = heightfield.cellAt(player.pos);
@@ -790,6 +815,7 @@ function frame(now) {
     signalReady(); requestAnimationFrame(frame); return;
   }
   ferryView.update(dt); // the moored boats bob
+  vortexView.update(dt, camera.position, lair); vortexSplashT = Math.max(0, vortexSplashT - dt); shakeT = Math.max(0, shakeT - dt);
   if (ferry.riding) {
     tickPile(sand, dt, stats.pileRate, stats.pileMax);
     ferryFrame(dt);
@@ -813,7 +839,7 @@ function frame(now) {
     hud.setFaint(true, surv.faintCause || 'heat', faintLoss);
     hands.setSwimming(false);
     faintTimer += dt;
-    if (faintTimer > 2) { respawn({ player, sand, surv, heightfield }); surv.mugSips = stats.mugSips; faintTimer = 0; faintCharged = false; hud.setFaint(false); eyeH = EYE_HEIGHT; save(); }
+    if (faintTimer > 2) { respawn({ player, sand, surv, heightfield }, wakeSpot(player.pos)); surv.mugSips = stats.mugSips; faintTimer = 0; faintCharged = false; hud.setFaint(false); eyeH = EYE_HEIGHT; save(); }
   } else if (inCab) {
     gunAiming = false; updateZoom(dt, false);
     cabFrame(inp, dt);
@@ -836,6 +862,7 @@ function frame(now) {
     const nearGlass = distanceToHourglass(player.pos) <= SCOOP_RANGE, atPond = nearPond(player.pos);
     const inHut = insideHut(player.pos);
     const dockNow = swimming ? null : dockAt(player.pos); // a ferry jetty's boarding spot within reach
+    const barrelNow = !swimming && !dockNow && nearBarrel(player.pos); // the always-full water barrel at the lair dock
     const stationNow = nearestSpot(planet, player.pos); // a water station spot (outline or built) of an open ring within reach, swimming or not
     const benchDist = groundDistance(player.pos, WORKBENCH_DIR), doorDist = groundDistance(player.pos, HUT_DOOR_DIR);
     // the locked door: just outside it (never from inside the hut); at the door the door wins over the bench beside it
@@ -994,6 +1021,7 @@ function frame(now) {
     }
     if (inp.interact && !swimming) {
       if (dockNow && !hose.out) ferryE(dockNow);
+      else if (barrelNow && !hose.out) barrelE();
       else if (nearDoor) {
         if (unlock(hut).ok) { camera.updateMatrixWorld(); hutView.startUnlock(camera.localToWorld(_keyFrom.set(0.14, -0.16, -0.4))); hands.keyPush(); save(); } else refuse();
       }
@@ -1113,7 +1141,7 @@ function frame(now) {
     } else hands.setDrinking(false);
     // click: throw sand (hands or tool)
     const fillWall = wallThrow(heightfield, target, wall); // drained wall: the throw fills its inside
-    const canBuild = fillWall || canBuildAt(heightfield, target, wall, throwPower()[1]);
+    const canBuild = fillWall || vortexTakes(lair, target) || canBuildAt(heightfield, target, wall, throwPower()[1]); // (the lair's vortex swallows sand however deep it is)
     if (inp.throw && swimming) refuse();
     else if (inp.throw && handSea.sips > 0) { // spill the water: a small splash just ahead
       spillHandSea(handSea); hands.throwFlick(); throwFx.splash(camera.position.clone().addScaledVector(_view, 1.6));
@@ -1155,6 +1183,7 @@ function frame(now) {
     if (hintText) { /* the hose's hint wins */ }
     else if (stationNow) hintText = stationHint(stations, stationNow);
     else if (dockNow) hintText = ferryHint(dockNow, planet.open);
+    else if (barrelNow) hintText = surv.mugSips < stats.mugSips - 1e-6 ? 'E \u2014 fill your mug' : 'Water barrel';
     else if (nearHopper && pailHeld && !pailPourBlock(evap, pail)) hintText = 'F — pour seawater in';
     else if (nearHopper && pumpHeld && !pumpPourBlock(evap, pump)) hintText = 'F — empty the sack';
     else if (nearTank && pailHeld && !pailPourBlock(evap, pail, true)) hintText = 'F — pour seawater in';
@@ -1242,7 +1271,7 @@ function frame(now) {
         else _grab.to.copy(_grabTarget).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_grabTarget)));
         if (machine.grabLoad > 0) throwFx.fall(_fallFrom, _grab.to);
       }
-      if (machine.grabT <= 0) { if (grabKind < 0 && finishGrab(machine, heightfield, _grabTarget, ms, heightfield.wall).used <= 0 && machine.grabLoad > 0) { cabNote = 'No room for sand there'; cabNoteT = 1.6; machineBar.shake(); } grabKind = 0; grabFall = false; save(); }
+      if (machine.grabT <= 0) { if (grabKind < 0 && finishGrab(machine, heightfield, _grabTarget, ms, heightfield.wall, vortexSink).used <= 0 && machine.grabLoad > 0) { cabNote = 'No room for sand there'; cabNoteT = 1.6; machineBar.shake(); } grabKind = 0; grabFall = false; save(); }
     }
     _mvArgs.grab = machine.grabT > 0 && grabKind !== 0 ? _grab : null;
     { const ms = stats.machine; clampCraneDrop(machine, ms); _craneArg.yaw = machine.crane.yaw; _craneArg.ext = machine.crane.ext; _craneArg.lift = machine.crane.lift; _craneArg.drop = machine.crane.drop; _craneArg.floor = jawFloor(machine, ms); _craneArg.load = ms.grab > 0 ? machine.grabLoad / ms.grab : 0; craneTarget(machine, ms, _craneArg.at); _craneArg.at.multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_craneArg.at))); _mvArgs.crane = _craneArg; } // the boom follows the arm's state (the jaws hang over the ring)

@@ -272,42 +272,42 @@ export function pickSand(m, ms) {
   return n;
 }
 /** Why the jaws can't let go now (null = they can): not while busy, with sand in them, over the bed's inside only when it has room, not over the rest of the machine, in reach and where sand can lie. */
-export function grabBlock(m, hf, targetDir, ms, wall = null) {
+export function grabBlock(m, hf, targetDir, ms, wall = null, sink = null) {
   if (m.grabT > 0) return 'busy';
   if (m.grabLoad <= EPS) return 'empty';
   if (overBed(m, ms)) return m.bed >= ms.bedMax - EPS ? 'full' : null;
   if (jawFloor(m, ms) > 0) return 'machine';
   if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach'; // the arm's reach is measured from the crane post
-  if (!canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
+  if (!(sink && sink.at(targetDir)) && !canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build'; // (the lair's vortex swallows sand however deep it is)
   return null;
 }
 
 /** Why the pour pipe can't pour now (null = it can): the bed holds sand, the ring is not over the machine's own body (the bed, deck, cab), it is in the arm's reach and sand can lie there (the jaws' drop rules). */
-export function pourBlock(m, hf, targetDir, ms, wall = null) {
+export function pourBlock(m, hf, targetDir, ms, wall = null, sink = null) {
   if (m.bed <= EPS) return 'empty';
   if (jawFloor(m, ms) > 0) return 'machine';
   if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach';
-  if (!canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
+  if (!(sink && sink.at(targetDir)) && !canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
   return null;
 }
 /** The pipe pours for `dt` seconds: `pourRate` x dt leaves the bed (at most what it holds) and falls at targetDir with the landing rules of a throw (what can't land stays in the bed). Returns the amount that left the bed. */
-export function pourSand(m, hf, targetDir, ms, dt, wall = null) {
+export function pourSand(m, hf, targetDir, ms, dt, wall = null, sink = null) {
   const amount = Math.min((ms.pourRate ?? MACHINE.pourRate) * Math.max(0, dt), m.bed);
   if (amount <= 0) return 0;
-  return throwSand(m, targetDir, hf, amount, ms.dropRadius, wall, 'bed').used;
+  return throwSand(m, targetDir, hf, amount, ms.dropRadius, wall, 'bed', sink).used;
 }
 
 /** The grab's open / close animation starts (it takes the crane's grab time). */
 export function startGrab(m, ms) { m.grabT = ms.grabTime ?? MACHINE.grabTime; }
 
 /** The jaws let go: over the bed the sand goes back into it (up to what fits, the rest stays in the jaws), elsewhere it falls at targetDir (what can't land stays in the jaws). Returns `used`: the amount that left the jaws. */
-export function finishGrab(m, hf, targetDir, ms, wall = null) {
+export function finishGrab(m, hf, targetDir, ms, wall = null, sink = null) {
   if (overBed(m, ms)) {
     const used = Math.max(0, Math.min(m.grabLoad, ms.bedMax - m.bed));
     m.bed += used; m.grabLoad = Math.max(0, m.grabLoad - used); if (m.grabLoad < 1e-4) m.grabLoad = 0;
     return { used, toBed: true };
   }
-  const { used } = throwSand(m, targetDir, hf, m.grabLoad, ms.dropRadius, wall, 'grabLoad');
+  const { used } = throwSand(m, targetDir, hf, m.grabLoad, ms.dropRadius, wall, 'grabLoad', sink);
   return { used, toBed: false };
 }
 

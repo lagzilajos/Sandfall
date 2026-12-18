@@ -31,6 +31,7 @@ export function createHud() {
     <div class="toast"></div>
     <div class="ringtoast"></div>
     <div class="planet"><div class="pbar"><i></i></div><div class="ptext"></div></div>
+    <div class="planet vortex"><div class="pbar"><i></i></div><div class="ptext"></div></div>
     <div class="dnclock"><svg class="sunic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#ffd54a" stroke="#fff" stroke-width="1.4"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1" stroke="#ffd54a" stroke-width="1.9" stroke-linecap="round"/></svg><svg class="moonic" viewBox="0 0 24 24"><path d="M19.6 14.6A8.4 8.4 0 0 1 9.4 4.4a8.4 8.4 0 1 0 10.2 10.2z" fill="#dfe8ff" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="dtext"></span></div>
     <div class="vig vig-swim"></div>
     <div class="vig vig-hurt"></div>
@@ -58,7 +59,9 @@ export function createHud() {
   const gcross = $('.gcross'), scopeEl = $('.scopeview');
   let scopeOn = false;
   const hint = $('.hint'), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
-  const planetEl = $('.planet'), planetFill = $('.planet .pbar > i'), planetText = $('.planet .ptext');
+  const planetEl = $('.planet:not(.vortex)'), planetFill = $('.planet:not(.vortex) .pbar > i'), planetText = $('.planet:not(.vortex) .ptext');
+  const vortexEl = $('.planet.vortex'), vortexFill = $('.planet.vortex .pbar > i'), vortexText = $('.planet.vortex .ptext');
+  let vortexShown = '';
   const clockEl = $('.dnclock'), clockText = $('.dnclock .dtext');
   let planetShown = '', clockShown = '';
   const fmt = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
@@ -119,6 +122,13 @@ export function createHud() {
       if (!p) return;
       const text = p.name ? `${p.name} \u00b7 ${fmt(p.area)} / ${fmt(p.goal)} m\u00b2` : `All rings open \u00b7 ${fmt(p.area)} m\u00b2`;
       if (text !== planetShown) { planetShown = text; planetText.textContent = text; planetFill.style.width = `${(p.name ? Math.min(1, p.area / p.goal) * 100 : 100).toFixed(1)}%`; }
+    },
+    /** The vortex bar near the lair (same place and look as the planet meter, which main.js hides meanwhile): { fill, goal } or null to hide it. */
+    setVortex(v) {
+      vortexEl.classList.toggle('show', !!v);
+      if (!v) return;
+      const text = `Vortex \u00b7 ${fmt(v.fill)} / ${fmt(v.goal)}`;
+      if (text !== vortexShown) { vortexShown = text; vortexText.textContent = text; vortexFill.style.width = `${(Math.min(1, v.fill / v.goal) * 100).toFixed(1)}%`; }
     },
     /** The day / night clock (next to the planet meter): { text: 'Night in 3:20', night } or null to hide it (menus open). */
     setClock(c) {

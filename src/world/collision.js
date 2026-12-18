@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { LAIR_ROCKS, lairPoint, PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, TARPFRAME, CRANEBENCH, GUNSHOP, hutPoint, hangarPoint, gunshopPoint, dirFromPole, groundDistance } from './landmarks.js';
 import { PLANET_RADIUS as R } from '../config.js';
 import { DOCKS } from '../game/ferry.js';
+import { LAIR_BARREL_DIR, LAIR_BARREL_SOLID } from '../game/lair.js';
 
 export const PLAYER_RADIUS = 0.35;
 export const HUT_DOOR_ID = 'hutDoor';
@@ -23,6 +24,7 @@ export const OBSTACLES = [
   ...hangarObstacles(),
   ...gunshopObstacles(),
   ...LAIR_ROCKS.map(([m, b, size]) => ({ kind: 'circle', dir: lairPoint(m, b), radius: size * 0.75, top: Infinity })), // the rocks on the lair atoll's beach
+  { kind: 'circle', dir: LAIR_BARREL_DIR, radius: LAIR_BARREL_SOLID, top: Infinity }, // the water barrel beside the lair dock
 ];
 
 export const MACHINE_ID = 'machine';

@@ -64,11 +64,12 @@ export function throwTarget(eyePos, viewDir, heightfield, out = null, range = TH
   return ret(_p.copy(eyePos).addScaledVector(_h, range).normalize());
 }
 
-/** Throw up to `amount` at targetDir, spread over `radius`. Sand that can't land stays in hand. */
-export function throwSand(sand, targetDir, heightfield, amount = THROW_AMOUNT, radius = THROW_RADIUS, wall = null, key = 'carried') {
+/** Throw up to `amount` at targetDir, spread over `radius`. Sand that can't land stays in hand.
+ *  `sink` (optional, see game/lair.js lairSink): where `sink.at(targetDir)` is true the sand goes into it (`sink.take(amount, dir)`) instead of the heightfield. */
+export function throwSand(sand, targetDir, heightfield, amount = THROW_AMOUNT, radius = THROW_RADIUS, wall = null, key = 'carried', sink = null) {
   amount = Math.min(sand[key] || 0, amount);
   if (amount <= 0) return { sand, used: 0 };
-  const used = Math.min(amount, wallThrow(heightfield, targetDir, wall)
+  const used = Math.min(amount, sink && sink.at(targetDir) ? sink.take(amount, targetDir) : wallThrow(heightfield, targetDir, wall)
     ? heightfield.addSandCells(insideCells(heightfield, wall), amount)
     : heightfield.addSand(targetDir, amount, radius));
   sand[key] = Math.max(0, sand[key] - used);
