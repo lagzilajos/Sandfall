@@ -31,7 +31,7 @@ export function createHourglass(scene, groundH) {
   let holeLevel = -1, holeR = 0.2;
   function setHole(level) {
     holeLevel = level;
-    holeR = 0.18 + 0.16 * level; // crack 0 → 0.18 m, broken bottom → 0.98 m
+    holeR = 0.18 + 0.16 * Math.min(level, 5) + 0.07 * Math.max(0, level - 5); // crack 0 → 0.18 m, broken bottom → 0.98 m, sand geyser → 1.12 m (designer change 2026-12-18: two more steps)
     upper.geometry?.dispose();
     upper.geometry = new THREE.CylinderGeometry(BULB, holeR, H - NECK - 0.4, 16, 1, true);
     rim.geometry?.dispose();

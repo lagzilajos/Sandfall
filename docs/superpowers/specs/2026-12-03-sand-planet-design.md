@@ -331,7 +331,7 @@ and at the pond with the mug out); there are no tutorial hints (designer request
 upgrades with banked sand for now; money from the steam loop (7.5) replaces this later.
 While the screen is open you don't move or get thirsty, but the hourglass keeps dripping.
 Five branches, each a ladder (first step cheap, then steadily more expensive):
-- **Hourglass crack:** sand per minute 8 → 15 → 27 → 45 → 72 → 120 (costs 4, 12, 30, 70, 150)
+- **Hourglass crack:** sand per minute 8 → 24 → 48 → 90 → 150 → 240 → 360 → 600 (costs 4, 12, 30, 70, 150, 300, 600; designer change 2026-12-18: was 8 → 15 → 27 → 45 → 72 → 120 with five steps — the boss vortex needs a lot of sand)
 - **Sand tools** (the §7.3 ladder with carrying merged in, designer request): each step carries more and throws more.
   On the workbench (paid with sand): One hand (carry 2, throw 1) → Both hands (4, 2) → Work gloves (5, 3) →
   Spoon (6, 4) → Toy shovel (8, 5); costs 3, 6, 12, 25. Then in the shop, paid with money (designer request):

@@ -5,6 +5,8 @@ A first-person browser game: turn an ocean planet into land, one handful of sand
 Step 1 (the core) is playable: scoop sand from the giant broken hourglass, throw it into the sea,
 watch new beach rise out of the water, walk on it — and keep an eye on your water in the heat.
 
+The workbench's **Hourglass crack** ladder speeds the sand up: 8 → 24 → 48 → 90 → 150 → 240 → 360 → 600 sand a minute (designer change 2026-12-18: faster, with two new steps, Shattered glass and Sand geyser, for 300 and 600 sand).
+
 ## Play
 
 ```bash
