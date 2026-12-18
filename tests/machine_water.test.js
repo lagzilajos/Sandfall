@@ -8,21 +8,21 @@ import { makeWall } from '../src/game/wall.js';
 import { dirFromPole } from '../src/world/landmarks.js';
 import { MACHINE, FURNACE } from '../src/config.js';
 
-const ms = { bedMax: 300, fuelMax: 100, waterMax: 60, radius: 1.5 };
+const ms = { bedMax: 300, fuelMax: 100, waterMax: 100, radius: 1.5 };
 const mk = (o = {}) => Object.assign(newMachine(), { fuel: 10 }, o);
 
-test('the ladder: none, then 60 / 120 / 240 sips for 1200 / 3000 / 7000 coins, no stats entry, locked without the key', () => {
+test('the ladder: none, then 100 / 200 / 400 sips for 1200 / 3000 / 7000 coins, no stats entry, locked without the key', () => {
   const b = BRANCHES.find((x) => x.id === 'mwater');
   expect(b.station).toBe('hangar'); expect(b.noStats).toBe(true);
-  expect(b.levels.map((l) => l.v)).toEqual([0, 60, 120, 240]); expect(b.costs).toEqual([1200, 3000, 7000]);
-  expect(b.levels.map((l) => l.name)).toEqual(['No water tank', 'Water tank 60', 'Water tank 120', 'Water tank 240']);
-  expect(b.show(b.levels[0])).toBe('no water tank under the bed'); expect(b.show(b.levels[2])).toBe('120 sips');
+  expect(b.levels.map((l) => l.v)).toEqual([0, 100, 200, 400]); expect(b.costs).toEqual([1200, 3000, 7000]);
+  expect(b.levels.map((l) => l.name)).toEqual(['No water tank', 'Water tank 100', 'Water tank 200', 'Water tank 400']);
+  expect(b.show(b.levels[0])).toBe('no water tank at the back'); expect(b.show(b.levels[2])).toBe('200 sips');
   const up = newUpgrades(), w = { money: 20000 };
   expect(branchLocked(up, 'mwater')).toBe(true); expect(buy(up, 'mwater', 'hangar', w)).toEqual({ ok: false, reason: 'locked' });
   expect(machineStats(up).waterMax).toBe(0);
   buy(up, 'machine', 'hangar', w); expect(machineStats(up).waterMax).toBe(0);
-  expect(buy(up, 'mwater', 'hangar', w)).toEqual({ ok: true }); expect(w.money).toBe(13800); expect(machineStats(up).waterMax).toBe(60);
-  buy(up, 'mwater', 'hangar', w); buy(up, 'mwater', 'hangar', w); expect(machineStats(up).waterMax).toBe(240);
+  expect(buy(up, 'mwater', 'hangar', w)).toEqual({ ok: true }); expect(w.money).toBe(13800); expect(machineStats(up).waterMax).toBe(100);
+  buy(up, 'mwater', 'hangar', w); buy(up, 'mwater', 'hangar', w); expect(machineStats(up).waterMax).toBe(400);
   expect(buy(up, 'mwater', 'hangar', w)).toEqual({ ok: false, reason: 'max' });
 });
 test('the tank is meaningful beside the evaporator and the pumps (the biggest step beats the first pot sizes)', () => {
@@ -38,7 +38,7 @@ test('save: water is stored and clamped to the tank you own (none = 0), older sa
   const m = mk({ water: 40 }); m.placed = true;
   expect(machineToSave(m).water).toBe(40);
   expect(machineFromSave(machineToSave(m), ms).water).toBe(40);
-  expect(machineFromSave({ ...machineToSave(m), water: 500 }, ms).water).toBe(60);
+  expect(machineFromSave({ ...machineToSave(m), water: 500 }, ms).water).toBe(100);
   expect(machineFromSave({ ...machineToSave(m), water: 40 }, { ...ms, waterMax: 0 }).water).toBe(0);
   expect(machineFromSave({ ...machineToSave(m), water: -3 }, ms).water).toBe(0);
   expect(machineFromSave({ ...machineToSave(m), water: NaN }, ms).water).toBe(0);
@@ -50,8 +50,8 @@ test('suck water: the default rate from the sea, burns fuel like sand', () => {
   expect(m.fuel).toBeCloseTo(10 - MACHINE.burn);
 });
 test('suck water stops at the tank size, then refuses full', () => {
-  const m = mk({ water: 55 });
-  expect(suckWater(m, 1, ms, 'wall', { water: 99 }).taken).toBeCloseTo(5); expect(m.water).toBeCloseTo(60);
+  const m = mk({ water: 95 });
+  expect(suckWater(m, 1, ms, 'wall', { water: 99 }).taken).toBeCloseTo(5); expect(m.water).toBeCloseTo(100);
   expect(suckWater(m, 1, ms, 'sea')).toMatchObject({ ok: false, taken: 0, reason: 'full' });
 });
 test('suck water refuses with no tank, no fuel, or no water in reach', () => {
@@ -80,8 +80,8 @@ test('unload refuses when the machine is empty or the evaporator has no room (an
   expect(unloadWater(m, e, 1, ms)).toMatchObject({ ok: false, reason: 'full' }); expect(m.water).toBe(30);
 });
 test('unload never pours more than the evaporator takes', () => {
-  const m = mk({ water: 60 }), e = newEvaporator(); e.tank = FURNACE.size[0] - 3;
-  expect(unloadWater(m, e, 5, ms).taken).toBeCloseTo(3); expect(m.water).toBeCloseTo(57); expect(e.tank).toBeCloseTo(FURNACE.size[0]);
+  const m = mk({ water: 100 }), e = newEvaporator(); e.tank = FURNACE.size[0] - 3;
+  expect(unloadWater(m, e, 5, ms).taken).toBeCloseTo(3); expect(m.water).toBeCloseTo(97); expect(e.tank).toBeCloseTo(FURNACE.size[0]);
 });
 test('what a hold-E in the cab acts on: sand / fuel (the nearer) first, then the evaporator; seawater is no longer a target', () => {
   expect(suckTarget(5, Infinity, true)).toBe('sand');

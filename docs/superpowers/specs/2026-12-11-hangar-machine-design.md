@@ -367,7 +367,7 @@ The phase-4 ladders also count toward the machine's look.
 "An upgrade: under the sand bed a flat box goes in that can hold water, and you suck it up."
 
 - **Upgrade:** a new hangar column `mwater` ('Machine water tank', coins, locked and sanitized to 0 without the machine key, `noStats`): none, then
-  60 / 120 / 240 sips for 1200 / 3000 / 7000 coins (`MACHINE.water`, `MACHINE.costs.water`). It does not count toward the machine's look.
+  100 / 200 / 400 sips (was 60 / 120 / 240 until 2026-12-18) for 1200 / 3000 / 7000 coins (`MACHINE.water`, `MACHINE.costs.water`). It does not count toward the machine's look.
   `machineStats.waterMax` (0 = none); machine state `water` (sips) is saved and clamped to the tank you own (older saves: empty).
   For scale: the evaporator's pot holds 30..160 sips and the pump sacks 20..400, so one full load of the biggest tank fills the biggest pot and starts the reserve.
 - **Model:** a flat blue-grey box hung under the chassis frame between the wheels (its top sunk 0.05 k into the frame's underside, clear of the rear deck, the wheels
@@ -424,3 +424,8 @@ Crane column directly behind the cab on a pedestal deck (in front of the bed), s
 - **Designer change 2026-12-17 (truck key row):** the Truck key is a key row at the bottom of the hangar menu (not a column; `STATIONS.hangar.columns` has no `machine`), bought through the same `machine` step; it is not sold in the shop.
 
 - Designer change 2026-12-18: the cab's front lower panel is now glass (headlamps on the front bumper); the ladder and ledge reach out past the tracks / wheels, spots moved.
+
+## Designer change 2026-12-18: the truck's back end
+- **No rear platform:** the reel hangs on brackets on the bed's rear wall, the chest on a shelf on the same wall, the water tank is a horizontal cylinder across the tail behind the rear bumper (0 / 100 / 200 / 400 sips: `MACHINE.water`, one bigger tank model per water step). Chest and reel stay reachable from the ground behind the machine: `MACHINE.chest.range` and `MACHINE.hoseRange` are 1.8 m now.
+- **Tracks grow with the bed** (rear end with the rear axle; road wheels evenly spaced, a fourth one once the belt is long: small look from the third bed step).
+- **Lamps at night:** one warm spot light on the front bumper (off by day / under the tarp, no shadows) lights the sand ahead; an orange beacon on the cab roof glows and pulses.

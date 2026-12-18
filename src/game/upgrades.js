@@ -122,12 +122,12 @@ export const BRANCHES = [
     value: (l) => l.v,
     show: (l) => (l.v ? 'the tarp is off: drive, suck sand, grab and drop' : 'the machine stays under its tarp'),
   },
-  ...[['mbed', 'Bed', 'bed', ['Small bed', 'Bed 600', 'Bed 1200', 'Bed 2400'], 'sand'], ['mgrab', 'Grab', 'grab', ['Small grab', 'Grab 35', 'Grab 60', 'Pour pipe'], 'sand per grab'], ['mtank', 'Fuel tank', 'tank', ['Small tank', 'Tank 200', 'Tank 400', 'Tank 800'], 'fuel'], ['mwater', 'Water tank', 'water', ['No water tank', 'Water tank 60', 'Water tank 120', 'Water tank 240'], 'sips']].map(([id, title, key, names, unit]) => ({
+  ...[['mbed', 'Bed', 'bed', ['Small bed', 'Bed 600', 'Bed 1200', 'Bed 2400'], 'sand'], ['mgrab', 'Grab', 'grab', ['Small grab', 'Grab 35', 'Grab 60', 'Pour pipe'], 'sand per grab'], ['mtank', 'Fuel tank', 'tank', ['Small tank', 'Tank 200', 'Tank 400', 'Tank 800'], 'fuel'], ['mwater', 'Water tank', 'water', ['No water tank', 'Water tank 100', 'Water tank 200', 'Water tank 400'], 'sips']].map(([id, title, key, names, unit]) => ({
     id, title: `Machine ${title.toLowerCase()}`, unit, station: 'hangar', noStats: true, locked: (up) => machineLocked(up),
     levels: names.map((name, i) => ({ name, v: MACHINE[key][i], ...(id === 'mgrab' && i === 3 ? { pipe: true } : {}), ...(i > 0 ? { currency: 'coins' } : {}) })), // (the grab column's top step is the pour pipe: no jaws, sand pours straight from the bed)
     costs: MACHINE.costs[key],
     value: (l) => l.v,
-    show: (l) => (l.pipe ? 'pours sand straight from the bed' : l.v === 0 && unit === 'sips' ? 'no water tank under the bed' : `${l.v} ${unit}`),
+    show: (l) => (l.pipe ? 'pours sand straight from the bed' : l.v === 0 && unit === 'sips' ? 'no water tank at the back' : `${l.v} ${unit}`),
   })),
   ...[['mreach', 'Arm reach', 'reach', ['Arm 6 m', 'Arm 9 m', 'Arm 13 m', 'Arm 18 m'], 'm'], ['mspeed', 'Crane speed', 'crane', ['Crane 1 s', 'Crane 0.7 s', 'Crane 0.5 s', 'Crane 0.35 s'], 's per grab'], ['mengine', 'Engine', 'engine', ['Engine 11', 'Engine 13', 'Engine 15', 'Engine 17'], 'm/s'], ['msuck', 'Suction', 'suck', ['Suction 15', 'Suction 25', 'Suction 40', 'Suction 60'], 'sand/s'], ['mwsuck', 'Water suction', 'wsuck', ['Water suction 8', 'Water suction 14', 'Water suction 22', 'Water suction 35'], 'sips/s']].map(([id, title, key, names, unit]) => ({
     // The crane bench's five ladders (coins, hangar's second station; locked without the machine key): how far the arm reaches, how fast it grabs, the top speed, the suction and the water hose's suction.
@@ -237,7 +237,7 @@ export function machineStats(up) {
   const sum = bed + grab + tank + reach + crane + engine + suck;
   const look = sum < MACHINE.lookAt[0] ? 0 : sum < MACHINE.lookAt[1] ? 1 : 2;
   const pipe = grab >= 3, g = pipe ? 0 : MACHINE.grab[grab], tracks = (lv.mtrack || 0) >= 1, speed = MACHINE.engine[engine], suckRate = MACHINE.suck[suck];
-  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, pipe, fuelMax: MACHINE.tank[tank], waterMax: MACHINE.water[water], hoseLen: MACHINE.hose[water], waterRate: MACHINE.wsuck[wsuck], ...lookAtStep(MACHINE.looks[look], bed), bedStep: bed, dropRadius: pipe ? MACHINE.pipeRadius : 3 + 2 * (g - 20) / 80,
+  return { owned, covered: !owned, look, tracks, turn: tracks ? MACHINE.trackTurn : MACHINE.turn, bedMax: MACHINE.bed[bed], grab: g, pipe, fuelMax: MACHINE.tank[tank], waterMax: MACHINE.water[water], waterStep: water, hoseLen: MACHINE.hose[water], waterRate: MACHINE.wsuck[wsuck], ...lookAtStep(MACHINE.looks[look], bed), bedStep: bed, dropRadius: pipe ? MACHINE.pipeRadius : 3 + 2 * (g - 20) / 80,
     reach: MACHINE.reach[reach], grabTime: MACHINE.crane[crane], pourRate: MACHINE.pourRate / MACHINE.crane[crane], speed, reverse: speed * MACHINE.reverse / MACHINE.speed, suckRate, fuelRate: suckRate * MACHINE.fuelRate / MACHINE.suckRate };
 }
 /** How high the hourglass pile can grow: PILE_MAX, or the machine's bed size once you own the machine and it is bigger. */
