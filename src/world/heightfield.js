@@ -3,6 +3,7 @@ import { CELL_COUNT, dirToCell, cellToDir, faceUVToDir, dirToFaceUV } from './cu
 import { seabedHeight } from './seabed.js';
 import { BEACH_HEIGHT, PLANET_RADIUS, GRID_N, WADE_DEPTH, WADE_DIST } from '../config.js';
 import { onBand, inside, level, bagAt, freezeCols, WALL_TOP } from '../game/wall.js';
+import { deckHeight } from '../game/ferry.js';
 
 export const CELL_SIZE = (PLANET_RADIUS * Math.PI / 2) / GRID_N;
 
@@ -82,10 +83,10 @@ export class Heightfield {
   }
   /** Put a wall in the world (or take it away with null). */
   setWall(w) { this.wall = w || null; if (w && !w.cols) freezeCols(this, w); } // (the bag columns are frozen on the terrain as it is now)
-  /** The ground you stand on: the terrain, except on top of the wall, which is ground at WALL_TOP wherever a bag column stands (frozen when
+  /** The ground you stand on: the terrain (or a ferry jetty's deck over it), except on top of the wall, which is ground at WALL_TOP wherever a bag column stands (frozen when
    *  the wall was placed, so sand filled in under it later doesn't lower it) or the sea floor is below sea level; on island columns the wall adds nothing. */
-  groundHeight(dir) {
-    const g = this.baseGroundHeight(dir), w = this.wall;
+  groundHeight(dir, decks = true) {
+    const g = decks ? Math.max(this.baseGroundHeight(dir), deckHeight(dir)) : this.baseGroundHeight(dir), w = this.wall; // (the ferry jetties' decks are ground too)
     if (!w || !onBand(w, dir.x, dir.y, dir.z)) return g;
     return g < 0 || bagAt(w, dir.x, dir.y, dir.z) ? Math.max(g, WALL_TOP) : g;
   }
@@ -103,7 +104,7 @@ export class Heightfield {
       ? h00 + (h10 - h00) * fx + (h01 - h00) * fy
       : h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fy);
   }
-  /** Is there dry ground within `dist` metres of dir? Checked on two rings of points around it, measured from the
+  /** Is there dry ground (not counting the ferry jetties' decks) within `dist` metres of dir? Checked on two rings of points around it, measured from the
    *  real (sloped) shoreline, so the wading zone hugs the shore smoothly. */
   nearLand(dir, dist = this.wadeDist) {
     const l = Math.hypot(dir.x, dir.y, dir.z), n = { x: dir.x / l, y: dir.y / l, z: dir.z / l };
@@ -115,7 +116,7 @@ export class Heightfield {
     for (const r of [dist, dist * 0.5]) for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2, ox = Math.cos(a) * r / PLANET_RADIUS, oy = Math.sin(a) * r / PLANET_RADIUS;
       p.x = n.x + ox * t1.x + oy * t2.x; p.y = n.y + ox * t1.y + oy * t2.y; p.z = n.z + ox * t1.z + oy * t2.z;
-      if (this.groundHeight(p) >= 0) return true;
+      if (this.groundHeight(p, false) >= 0) return true; // (a jetty's deck is not shore: you can't step off it into the sea beside it; it works like a rail)
     }
     return false;
   }

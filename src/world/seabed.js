@@ -1,5 +1,24 @@
-// Natural seabed: home island at the north pole (+Y), ocean deepening outward in rings.
-import { ISLAND_ANGLE, RING_ANGLES } from '../config.js';
+// Natural seabed: home island at the north pole (+Y), ocean deepening outward in rings, and the lair atoll on the far side (step 7).
+import { ISLAND_ANGLE, RING_ANGLES, LAIR, PLANET_RADIUS } from '../config.js';
+
+/** The lair atoll's centre (unit vector; world/landmarks.js LAIR_DIR is the same point as a THREE.Vector3). */
+export const LAIR_CENTRE = { x: Math.sin(LAIR.angle) * Math.sin(LAIR.phi), y: Math.cos(LAIR.angle), z: Math.sin(LAIR.angle) * Math.cos(LAIR.phi) };
+const LAIR_REACH = 90; // m from the atoll's centre where its slope has met the ocean floor again
+const COS_REACH = Math.cos(LAIR_REACH / PLANET_RADIUS);
+const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+/** Natural height of the atoll `d` metres from its centre, `base` = the ocean floor it rises from (for d >= LAIR_REACH: base itself).
+ *  The pit (the whirlpool, -40 m) inside vortexR - 4 m, its wall up to -4 m at vortexR, a gentle slope up to the beach at rimIn, the beach ring (0.3..0.44 m, never grass)
+ *  out to rimOut, a wading strip down to -0.5 m 7 m further out, then down to the ocean floor. */
+export function atollHeight(d, base) {
+  const { vortexR, rimIn, rimOut } = LAIR;
+  if (d <= vortexR - 4) return -40;
+  if (d <= vortexR) return -40 + 36 * smooth((d - (vortexR - 4)) / 4);
+  if (d <= rimIn) return -4 + 4.3 * smooth((d - vortexR) / (rimIn - vortexR));
+  if (d <= rimOut) return 0.3 + 0.14 * Math.sin(Math.PI * (d - rimIn) / (rimOut - rimIn));
+  if (d <= rimOut + 7) return 0.3 - 0.8 * (d - rimOut) / 7;
+  if (d >= LAIR_REACH) return base;
+  return Math.min(-0.3, -0.5 + (base + 0.5) * smooth((d - rimOut - 7) / (LAIR_REACH - rimOut - 7)));
+}
 
 export function angleFromPole(dir) {
   const l = Math.hypot(dir.x, dir.y, dir.z);
@@ -47,5 +66,8 @@ export function seabedHeight(dir) {
   if (a < ISLAND_ANGLE) { const t = a / ISLAND_ANGLE; return 0.3 + 0.3 * (1 - t * t); }
   const l = Math.hypot(dir.x, dir.y, dir.z);
   const n = valueNoise((dir.x / l) * 40, (dir.y / l) * 40, (dir.z / l) * 40) * 0.3;
-  return Math.min(-0.3, profile(a) + n);
+  const sea = Math.min(-0.3, profile(a) + n);
+  const c = (dir.x * LAIR_CENTRE.x + dir.y * LAIR_CENTRE.y + dir.z * LAIR_CENTRE.z) / l;
+  if (c <= COS_REACH) return sea;
+  return atollHeight(Math.acos(Math.min(1, c)) * PLANET_RADIUS, sea);
 }

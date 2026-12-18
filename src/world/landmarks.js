@@ -1,6 +1,6 @@
 // Fixed places on the home island. The hourglass stands on the north pole (+Y).
 import * as THREE from 'three';
-import { PLANET_RADIUS as R, POND_OFFSET, SPAWN_OFFSET } from '../config.js';
+import { PLANET_RADIUS as R, POND_OFFSET, SPAWN_OFFSET, LAIR } from '../config.js';
 
 /** Direction `metres` away from the north pole, toward compass angle phi. */
 export function dirFromPole(metres, phi = 0) {
@@ -163,3 +163,15 @@ export const HOURGLASS_PILLARS = [0, 1, 2, 3].map((k) => {
   const a = (k * Math.PI) / 2 + Math.PI / 4;
   return [6, Math.atan2(Math.cos(a) * 6, Math.sin(a) * 6)];
 });
+
+// ---- the boss's lair (step 7): a natural atoll on the far side of the planet, with the whirlpool pit in its middle ----
+/** The atoll's centre (the same point as world/seabed.js LAIR_CENTRE). */
+export const LAIR_DIR = dirFromPole(LAIR.angle * R, LAIR.phi);
+const LAIR_QUAT = frameQuat(LAIR_DIR, 0); // (2.95 rad from the pole: well clear of the antipode, where a frame turned from +Y is singular)
+/** Direction `metres` from the atoll's centre toward the atoll's own compass angle `bearing` (its frame: +Y turned onto LAIR_DIR by the shortest arc). */
+export function lairPoint(metres, bearing = 0) {
+  _v.set(Math.sin(bearing) * metres, 0, Math.cos(bearing) * metres).applyQuaternion(LAIR_QUAT).addScaledVector(LAIR_DIR, R);
+  return _v.clone().normalize();
+}
+/** A few rocks on the atoll's beach ring: [metres from its centre, bearing, size (m)]. Kept off the ferry dock's side (bearing 0.6). Solid (world/collision.js). */
+export const LAIR_ROCKS = [[24, 1.9, 1.1], [33, 2.6, 0.8], [27, 3.4, 1.4], [38, 4.1, 0.9], [22, 4.9, 1.0], [31, 5.6, 1.2], [40, 2.2, 0.7], [36, 3.9, 0.6]];

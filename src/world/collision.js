@@ -2,8 +2,9 @@
 // shelf, a door blocker that is switched off once the hut is unlocked) and the cauldron. Obstacles with a finite `top` (kind 'ring')
 // can be jumped over; none are in use right now.
 import * as THREE from 'three';
-import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, TARPFRAME, CRANEBENCH, GUNSHOP, hutPoint, hangarPoint, gunshopPoint, dirFromPole, groundDistance } from './landmarks.js';
+import { LAIR_ROCKS, lairPoint, PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, EVAP_TANK_DIR, CAULDRON_DIR, HUT, HUT_INSIDE, HANGAR, TARPFRAME, CRANEBENCH, GUNSHOP, hutPoint, hangarPoint, gunshopPoint, dirFromPole, groundDistance } from './landmarks.js';
 import { PLANET_RADIUS as R } from '../config.js';
+import { DOCKS } from '../game/ferry.js';
 
 export const PLAYER_RADIUS = 0.35;
 export const HUT_DOOR_ID = 'hutDoor';
@@ -21,6 +22,7 @@ export const OBSTACLES = [
   ...hutObstacles(),
   ...hangarObstacles(),
   ...gunshopObstacles(),
+  ...LAIR_ROCKS.map(([m, b, size]) => ({ kind: 'circle', dir: lairPoint(m, b), radius: size * 0.75, top: Infinity })), // the rocks on the lair atoll's beach
 ];
 
 export const MACHINE_ID = 'machine';
@@ -171,3 +173,6 @@ export function obstacleNormal(dir, feetAboveGround, obstacles = OBSTACLES, marg
   }
   return null;
 }
+
+/** The ferry jetties, solid for the truck only (main passes them to driveMachine with OBSTACLES): it cannot drive out onto a deck. */
+export const JETTY_OBSTACLES = Object.values(DOCKS).map((d) => segmentObstacle(d.local(-d.len / 2, 0), d.local(d.len / 2, 0), 1.1));

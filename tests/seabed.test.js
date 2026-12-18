@@ -21,3 +21,46 @@ test('ocean is never above -0.3 and gets deeper further out', () => {
   for (let i = 1; i < r.length; i++) expect(r[i]).toBeLessThan(r[i - 1]);
 });
 test('island peak is at most 0.6 m', () => { expect(seabedHeight({ x: 0, y: 1, z: 0 })).toBeLessThanOrEqual(0.6 + 1e-9); });
+
+// ---- the lair atoll on the far side (step 7) ----
+import { LAIR_CENTRE, atollHeight } from '../src/world/seabed.js';
+import { LAIR_DIR, lairPoint } from '../src/world/landmarks.js';
+import { LAIR, PLANET_RADIUS } from '../src/config.js';
+import { Heightfield } from '../src/world/heightfield.js';
+import { generateCell, createField } from '../src/game/treasure.js';
+
+test('LAIR_DIR is the same point as the seabed\'s atoll centre, 2.95 rad from the pole', () => {
+  expect(LAIR_DIR.x).toBeCloseTo(LAIR_CENTRE.x, 9); expect(LAIR_DIR.y).toBeCloseTo(LAIR_CENTRE.y, 9); expect(LAIR_DIR.z).toBeCloseTo(LAIR_CENTRE.z, 9);
+  expect(angleFromPole(LAIR_DIR)).toBeCloseTo(LAIR.angle, 9);
+  expect(lairPoint(30, 1.2).angleTo(LAIR_DIR) * PLANET_RADIUS).toBeCloseTo(30, 1);
+});
+test('the atoll: natural land at 30 m from its centre all round, the pit deep in the middle, the open sea between deep', () => {
+  for (let k = 0; k < 24; k++) {
+    const b = (k / 24) * Math.PI * 2;
+    const ring = seabedHeight(lairPoint(30, b));
+    expect(ring).toBeGreaterThanOrEqual(0.3); expect(ring).toBeLessThanOrEqual(0.45); // beach, never grass
+    for (const m of [19, 25, 40, 44]) expect(seabedHeight(lairPoint(m, b))).toBeGreaterThanOrEqual(0.3);
+    expect(seabedHeight(lairPoint(5, b))).toBeLessThan(-35); // the pit
+    expect(seabedHeight(lairPoint(12, b))).toBeLessThan(-4);
+    expect(seabedHeight(lairPoint(60, b))).toBeLessThan(-0.5); // past the wading strip it drops away
+    expect(seabedHeight(lairPoint(120, b))).toBeLessThan(-30); // open sea beyond
+  }
+  expect(seabedHeight(LAIR_DIR)).toBe(-40);
+  expect(atollHeight(200, -36)).toBe(-36);
+});
+test('the true antipode is unchanged (the atoll is 190 m away from it)', () => {
+  const anti = { x: 0, y: -1, z: 0 };
+  expect(Math.acos(-LAIR_DIR.y) * PLANET_RADIUS).toBeGreaterThan(150);
+  const h = seabedHeight(anti);
+  expect(h).toBeLessThan(-38); expect(h).toBeGreaterThan(-41);
+});
+test('the atoll reads as natural land: not player sand, no capacity for sand, no treasure on it, not counted by the planet meter', () => {
+  const hf = new Heightfield();
+  const d = lairPoint(30, 2), c = hf.cellAt(d);
+  expect(hf.seabed(c)).toBeGreaterThan(0); expect(hf.isPlayerSand(c)).toBe(false); expect(hf.capacity(c)).toBe(0);
+  expect(hf.groundHeight(d)).toBeGreaterThan(0.25); expect(hf.standable(d)).toBe(true);
+  expect(hf.changedCells().next().done).toBe(true); // nothing changed: the meter (which counts changed player-sand cells) sees nothing there
+  const f = createField(); f.update(d.clone().multiplyScalar(PLANET_RADIUS)); for (let i = 0; i < 200; i++) f.update(d.clone().multiplyScalar(PLANET_RADIUS));
+  expect(f.list.length).toBeGreaterThan(0); // (finds on the sea round it)
+  for (const t of f.list) { const dir = { x: t.dir[0], y: t.dir[1], z: t.dir[2] }; expect(seabedHeight(dir)).toBeLessThan(0); }
+});

@@ -2,6 +2,7 @@
 // the water blend to dark navy (nightFactor 0..1 from game/daynight.js) with a warm orange blend at dusk and dawn.
 import * as THREE from 'three';
 import { PLANET_RADIUS } from '../config.js';
+import { LAIR_DIR } from '../world/landmarks.js';
 import { OCEAN_W, OCEAN_H } from './ocean.js';
 import { nightFactor, sunAngle } from '../game/daynight.js';
 
@@ -54,7 +55,10 @@ export function createScenery(scene) {
 
   const _up = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
   const _c = new THREE.Color(), _c2 = new THREE.Color();
-  const _lookAt = new THREE.Matrix4();
+  const _lookAt = new THREE.Matrix4(), _qLair = new THREE.Quaternion().setFromUnitVectors(_Y, LAIR_DIR), _q2 = new THREE.Quaternion();
+  /** The sky's turn for an eye straight above `up`: the shortest arc from the pole's up, except on the far half of the planet (the lair atoll, step 7), where that arc
+   *  swings round fast near the antipode: there the pole's sky is first carried to the atoll's centre, then by the shortest arc from there (smooth all over the atoll). */
+  const skyTurn = (up, out) => (up.y >= 0 ? out.setFromUnitVectors(_Y, up) : out.multiplyQuaternions(_q2.setFromUnitVectors(LAIR_DIR, up), _qLair));
 
   return {
     sun, water, waterMats, sunDisc, moonDisc,
@@ -65,7 +69,7 @@ export function createScenery(scene) {
       // to where you stand by the shortest rotation from the pole's up to yours (smooth everywhere but the far pole). The old east = Y x up flipped
       // round as you walked across the pole, where the island is (designer bug report 2026-12-17: the sun moved when you moved).
       _up.copy(camPos).normalize();
-      _q.setFromUnitVectors(_Y, _up);
+      skyTurn(_up, _q);
       _dir.set(Math.cos(a), sinA, 0.6).normalize().applyQuaternion(_q); // toward the sun (below the horizon at night)
       // sky and fog
       _c.copy(SKY).lerp(SKY_NIGHT, nf).lerp(SKY_WARM, warm * 0.7);
@@ -87,7 +91,7 @@ export function createScenery(scene) {
       moonDisc.visible = sinA < 0.02 && nf > 0.02; if (moonDisc.visible) { camLook(moonDisc, _dir.negate(), SKY_DIST); moonDisc.material.color.set('#e6ecff').multiplyScalar(0.3 + 0.7 * nf); _dir.negate(); }
       // stars
       starFrame.visible = nf > 0.1; starMat.opacity = nf * nf; // (they only show once the sky is dark)
-      if (starFrame.visible) { starFrame.position.copy(camPos); starFrame.quaternion.setFromUnitVectors(_Y, _up); stars.rotation.y = clock.t * 0.004; }
+      if (starFrame.visible) { starFrame.position.copy(camPos); starFrame.quaternion.copy(_q); stars.rotation.y = clock.t * 0.004; }
       // the water: darker, with a duller shine
       for (const m of waterMats) { m.color.copy(WATER).lerp(WATER_NIGHT, nf); m.specular.copy(SPEC).lerp(SPEC_NIGHT, nf); }
     },

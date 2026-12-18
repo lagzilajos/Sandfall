@@ -209,6 +209,7 @@ test('walking straight into deep water just stops (no jitter)', () => {
 });
 test('following the real (wiggly) island coast, angled 15° into the water, keeps sliding', () => {
   const s = spawnState(hf);
+  { const d = dirFromPole(11, 1.0); s.pos.copy(d).multiplyScalar(PLANET_RADIUS + hf.groundHeight(d)); s.forward.copy(dirFromPole(12, 1.0)).sub(d).projectOnPlane(d).normalize(); } // (step 7: start a little further round, so the walk has ~95 m of coast before it reaches the ferry jetty at compass 5.2; see the next test)
   run(s, { ...idle, moveZ: 1 }, 10, hf, undefined, []); // at the coast
   let travelled = 0; const prev = s.pos.clone();
   for (let t = 0; t < 60 * 20; t++) {
@@ -221,6 +222,19 @@ test('following the real (wiggly) island coast, angled 15° into the water, keep
     travelled += s.pos.distanceTo(prev); prev.copy(s.pos);
   }
   expect(travelled).toBeGreaterThan(50); // the old slide got ~30 m, then stuck on a wiggle for good
+});
+test('walking the coast into the ferry jetty (step 7): you may step up onto its deck but never off its side into the sea', () => {
+  const s = spawnState(hf);
+  run(s, { ...idle, moveZ: 1 }, 10, hf, undefined, []);
+  for (let t = 0; t < 60 * 20; t++) {
+    const up = s.pos.clone().normalize();
+    const out = new THREE.Vector3(0, 1, 0).projectOnPlane(up).normalize().negate();
+    const tang = out.clone().cross(up).normalize(), a = (15 * Math.PI) / 180;
+    s.forward.copy(tang).multiplyScalar(Math.cos(a)).addScaledVector(out, Math.sin(a)).normalize();
+    stepPlayer(s, { ...idle, moveZ: 1 }, 1 / 60, hf, []);
+    expect(hf.walkable(s.pos)).toBe(true);
+    expect(s.swimming).toBeFalsy();
+  }
 });
 
 // ---- Part 4: falling in and swimming ----

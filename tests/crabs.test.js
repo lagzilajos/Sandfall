@@ -214,3 +214,11 @@ test('a crab never walks through a placed wall: it slides round it', () => {
   expect(onBand).toBe(false); // never up on the wall top
   expect(protectedSpot(s.hf, c.dir, s.st)).toBe(false); // never inside it
 });
+
+// step 7: crabs on the far side belong to the lair atoll (they roam its shore, not the home island's 3 km away)
+import { homeOf } from '../src/game/crabs.js';
+import { LAIR_DIR as _LAIR, lairPoint as _lp, dirFromPole as _dfp } from '../src/world/landmarks.js';
+test('homeOf: the lair atoll on the far side, the home island elsewhere', () => {
+  expect(homeOf(_lp(60, 1))).toBe(_LAIR);
+  expect(homeOf(_dfp(60, 1)).y).toBe(1);
+});

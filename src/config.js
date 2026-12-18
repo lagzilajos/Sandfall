@@ -316,3 +316,13 @@ export const GUN = {
   zoomLerp: 12, // how fast the view zooms in and out
   sensZoom: true, // look speed shrinks with the zoom
 };
+/** The boss's lair (step 7, designer 2026-12-18): a natural atoll on the far side of the planet, `angle` rad from the pole toward compass `phi` (not the exact antipode, where frames
+ *  built from +Y are singular). `vortexR`: the deep pit (the whirlpool) in its middle; `rimIn`..`rimOut`: the ring of beach (metres from its centre); `wakeFill` / `holeFill`: sand that wakes
+ *  the boss / fills its hole (later tasks). */
+export const LAIR = { angle: 2.95, phi: 3.5, vortexR: 14, rimIn: 18, rimOut: 45, wakeFill: 3000, holeFill: 6000 };
+/** The ferry (step 7): a jetty with a moored boat and a truck pad on the home island and on the lair atoll; E at the boarding spot (once The Abyss is open) rides to the other one.
+ *  home / lair: where each dock is (`at` metres from its island's centre, toward `bearing`: compass from the pole for home, the atoll's own compass for the lair, see world/landmarks.js lairPoint);
+ *  pad: the truck pad's centre and radius (m from the island centre); deck: the jetty's land and sea ends (m from the island centre), half width and top height above the sea;
+ *  board: metres from the deck's sea end where you board, range: E works this close to it; ride: seconds of the trip; truckRange: the truck within this of the pad's centre goes along. */
+export const FERRY = { home: { bearing: 5.2 }, lair: { bearing: 0.6 }, pad: { home: 32, lair: 36, radius: 6 }, deck: { home: [38.6, 54], lair: [42.6, 58], half: 1.1, top: 0.7 },
+  board: 1.2, range: 3, ride: 8, truckRange: 6 };

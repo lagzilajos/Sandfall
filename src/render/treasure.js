@@ -154,7 +154,7 @@ export function createTreasureView(scene, hf) {
       const keep = new Set();
       for (let i = 0; i < cands.length && i < W.maxModels; i++) keep.add(cands[i][1].id);
       for (const [id, it] of items) if (!keep.has(id)) remove(it);
-      for (let i = 0; i < cands.length && i < W.maxModels; i++) if (!items.has(cands[i][1].id)) add(cands[i][1]);
+      for (let i = 0; i < cands.length && i < W.maxModels; i++) { const f = cands[i][1], it = items.get(f.id); if (!it) add(f); else it.find = f; } // (a cell forgotten and made again, e.g. after the ferry, gives a new object with the same id)
       for (const it of items.values()) {
         const f = it.find, fade = f.fade, dist = cands.find((c) => c[1] === f)[0], g = R + f.h;
         it.g.position.set(f.dir[0] * g, f.dir[1] * g, f.dir[2] * g);

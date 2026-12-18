@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { blocked, moveBlocked, OBSTACLES, HUT_DOOR_ID, setObstacleEnabled, segmentObstacle } from '../src/world/collision.js';
-import { PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, SHELF_DIR, WALLBENCH_DIR, CLOSET_DIR, HUT_INSIDE, CAULDRON_DIR, EVAP_TANK_DIR, POND_DIR, HUT, HUT_DIR, HUT_DOOR_DIR, HANGAR, HANGAR_DIR, HANGAR_MENU_DIR, GUNSHOP, GUNSHOP_DIR, GUNSHOP_STAND_DIR, GUNSHOP_STAND, gunshopPoint, gunshopLocal, hangarPoint, hutPoint, hutLocal, insideHut, dirFromPole, groundDistance } from '../src/world/landmarks.js';
+import { LAIR_ROCKS, PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EVAPORATOR_DIR, SHOP_DIR, SHELF_DIR, WALLBENCH_DIR, CLOSET_DIR, HUT_INSIDE, CAULDRON_DIR, EVAP_TANK_DIR, POND_DIR, HUT, HUT_DIR, HUT_DOOR_DIR, HANGAR, HANGAR_DIR, HANGAR_MENU_DIR, GUNSHOP, GUNSHOP_DIR, GUNSHOP_STAND_DIR, GUNSHOP_STAND, gunshopPoint, gunshopLocal, hangarPoint, hutPoint, hutLocal, insideHut, dirFromPole, groundDistance } from '../src/world/landmarks.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { spawnState, stepPlayer } from '../src/player/controller.js';
 import { scoop } from '../src/game/sand.js';
@@ -28,7 +28,7 @@ test('palm and pillar block, open ground does not', () => {
   expect(blocked(dirFromPole(11, 0), 0)).toBe(false);
   const [pm, pphi] = HOURGLASS_PILLARS[0];
   expect(blocked(dirFromPole(pm, pphi), 5)).toBe(true);
-  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 4 + 1); // the gun shop (back, two sides, counter) + the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
+  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 4 + 1 + LAIR_ROCKS.length); // (+ the rocks on the lair atoll, step 7) // the gun shop (back, two sides, counter) + the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
 });
 test('the workbench is solid, on dry land, and clear of palms, pond and spawn', () => {
   expect(blocked(WORKBENCH_DIR, 0)).toBe(true);

@@ -278,6 +278,17 @@ to get out before a monster grabs them and pulls them under. Build this with thi
 - Defeat it, then fill its lair with sand → the planet is all land → game ends
   (ending screen).
 
+**Designer change 2026-12-18 (step 7):** the monster lives in a big **vortex (whirlpool) on the far side of the planet**, in the middle of a
+natural **atoll** (`LAIR` in `config.js`: centred 2.95 rad from the pole toward compass 3.5 (not the exact antipode); the pit is 14 m in radius
+and ~40 m deep, a sand beach ring 18–45 m from the centre at 0.3–0.44 m, gentle slopes into the pit and down to the sea). The planet keeps
+R = 1000 (shrinking it was ruled out). You get there by a **ferry**: a jetty on the home island's beach (about 38 m from the pole, compass 5.2)
+with a moored boat and a 6 m truck pad, and the same jetty on the atoll's outer edge facing out. E within 3 m of the boarding spot: before
+The Abyss is open (`planet.open < 4`) `Opens with The Abyss`; then an 8 s ride (fade, the boat on the open sea, fade) puts you at the other
+dock facing the land (`E — take the ferry` / `E — ferry home`); the truck parked on the pad (within 6 m, nobody in it) goes along to the other
+pad with its load. No input, thirst or damage during the ride; the game saves on arrival. The deck is walkable but you can't step off its sides;
+the truck can't drive onto it. Later tasks: pour 3000 sand into the vortex → the boss crawls out; build walls round the vortex (and upgrade
+them) to trap it and shoot it; then fill its hole with 6000 sand → a fly-around and the ending screen.
+
 ### 7.11 Shop
 On the home island. Sells all upgrades for money. (Some things — stations —
 cost sand instead.) The first slice (sand tools after the toy shovel, and the hand pump) is built: see §7.18.

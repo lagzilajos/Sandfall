@@ -3,18 +3,22 @@
 // drained wall's inside or a water station's sand. A crab's position is a unit direction on the planet (like everything else); no allocation per frame.
 // The sand gun calls `hitCrab`. State: { list, bubbles (a fixed pool), pops (a fixed pool of pop effects for the picture), spawnT, rng, out: { hit } }.
 import * as THREE from 'three';
-import { CRABS as C, PLANET_RADIUS as R, ISLAND_ANGLE, HEALTH_MAX, MAX_DT } from '../config.js';
+import { CRABS as C, PLANET_RADIUS as R, ISLAND_ANGLE, HEALTH_MAX, MAX_DT, LAIR } from '../config.js';
 import { dirToCell, cellToDir } from '../world/cubeSphere.js';
 import { cellsInDisc } from '../world/heightfield.js';
 import { angleFromPole, ringOf } from '../world/seabed.js';
 import { moveBlocked, blocked, OBSTACLES } from '../world/collision.js';
-import { insideHut, insideHangar } from '../world/landmarks.js';
+import { insideHut, insideHangar, LAIR_DIR } from '../world/landmarks.js';
 import { onBand, inside } from './wall.js';
 import { SPOTS } from './stations.js';
 import { isNight, phase } from './daynight.js';
 
 const POLE = new THREE.Vector3(0, 1, 0);
 const SHORE = ISLAND_ANGLE * R + 4; // m from the pole: where a crab with no player land roams (just off the home island's beach)
+const LAIR_SHORE = LAIR.rimOut + 4; // the same off the lair atoll's beach (step 7), m from its centre
+/** The island a crab at unit `dir` belongs to: the lair atoll on the far side of the planet, else the home island (its centre, a unit vector). */
+export function homeOf(dir) { return dir.x * LAIR_DIR.x + dir.y * LAIR_DIR.y + dir.z * LAIR_DIR.z > dir.y ? LAIR_DIR : POLE; }
+const _t2 = new THREE.Vector3();
 const POPS = 8;
 
 export function newCrabs(rng = Math.random) {
@@ -108,10 +112,10 @@ export function maxAlive(playerPos) { return C.maxAlive[Math.min(C.maxAlive.leng
 /** Put a crab at `dir` (any length) of tier `tier` (default: by the ring of the spot). Returns the crab. */
 export function spawnCrab(cs, dir, tier = tierAt(dir)) {
   const spec = C.tiers[tier], d = new THREE.Vector3().copy(dir).normalize();
-  const fwd = new THREE.Vector3(); headingTo(d, POLE, fwd) || fwd.set(1, 0, 0);
+  const fwd = new THREE.Vector3(); headingTo(d, homeOf(d), fwd) || fwd.set(1, 0, 0);
   const c = {
     id: cs.nextId++, tier, hp: spec.hp, hpMax: spec.hp, speed: spec.speed, scale: spec.scale,
-    dir: d, fwd, state: 'walk', target: new THREE.Vector3(), anchor: new THREE.Vector3().copy(POLE), hasTarget: false,
+    dir: d, fwd, state: 'walk', target: new THREE.Vector3(), anchor: new THREE.Vector3().copy(homeOf(d)), hasTarget: false,
     washT: 0, washed: false, retreat: false, bubbleT: C.bubbleEvery * 0.5, flash: 0, deadT: 0, walk: 0, retargetT: 0, stuckT: 0, bestD: Infinity,
     leaveT: 0, leaveCheckT: 0, roamSign: cs.rng() < 0.5 ? -1 : 1, roamT: 0, shooting: false, hurtT: 0,
   };
@@ -232,12 +236,14 @@ function tickCrab(cs, c, ctx, canShoot, dt) {
     return;
   }
   // no player land in reach: roam the home island's shore (never washing it)
-  c.state = 'roam'; c.anchor.copy(POLE);
+  const home = homeOf(c.dir), shore = home === POLE ? SHORE : LAIR_SHORE;
+  c.state = 'roam'; c.anchor.copy(home);
   c.roamT -= dt; if (c.roamT <= 0) { c.roamT = C.roamStep * (0.6 + cs.rng() * 0.8); c.roamSign = -c.roamSign; }
-  const a = SHORE / R, l = Math.hypot(c.dir.x, c.dir.z) || 1;
-  _a.set(Math.sin(a) * c.dir.x / l, Math.cos(a), Math.sin(a) * c.dir.z / l); // the shore point on this crab's bearing
+  const a = shore / R;
+  _t2.copy(c.dir).addScaledVector(home, -c.dir.dot(home)); if (_t2.lengthSq() < 1e-14) _t2.copy(c.fwd); _t2.normalize();
+  _a.copy(home).multiplyScalar(Math.cos(a)).addScaledVector(_t2, Math.sin(a)); // the shore point on this crab's bearing from its island's centre
   if (dist(c.dir, _a) > 2.5) headingTo(c.dir, _a, _h);
-  else { _h.crossVectors(POLE, c.dir).multiplyScalar(c.roamSign); if (_h.lengthSq() < 1e-12) _h.copy(c.fwd); _h.normalize(); }
+  else { _h.crossVectors(home, c.dir).multiplyScalar(c.roamSign); if (_h.lengthSq() < 1e-12) _h.copy(c.fwd); _h.normalize(); }
   walkStep(hf, c, _h, metres);
 }
 
@@ -260,7 +266,7 @@ export function tickCrabs(cs, ctx, dt) {
   const canShoot = night && exposed(playerPos, ctx.inCab) && !surv.passedOut;
   for (let i = cs.list.length - 1; i >= 0; i--) {
     const c = cs.list[i];
-    if ((!night || ph === 'dawn') && c.state !== 'dead' && !c.retreat) { c.retreat = true; leave(c, c.hasTarget ? c.target : POLE); } // dawn: everybody goes home
+    if ((!night || ph === 'dawn') && c.state !== 'dead' && !c.retreat) { c.retreat = true; leave(c, c.hasTarget ? c.target : homeOf(c.dir)); } // dawn: everybody goes home
     tickCrab(cs, c, ctx, canShoot, dt);
     if (c.state === 'gone' || (c.state === 'dead' && c.deadT > C.deadTime) || (c.state !== 'dead' && dist(c.dir, _pn) > C.farAway)) { cs.list[i] = cs.list[cs.list.length - 1]; cs.list.pop(); }
   }
