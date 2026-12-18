@@ -89,6 +89,15 @@ test('the hose in your hand takes the place of the slot\'s item until you switch
   expect(selectSlot(inv, 0, { carried: 0, sack: 0 }).ok).toBe(true); expect(inv.hose).toBe(false); expect(held(inv)).toBe('hands'); // another slot: the hose goes back
 });
 
+test('the hose can be taken while you carry sand (it rides in the bag at your hip); the throw reach stays short', async () => {
+  const inv = newInventory(); expect(held(inv)).toBe('hands');
+  const ms = machineStats(up({ mwater: 1 })), m = newMachine(); m.owned = true; m.covered = false;
+  expect(takeBlock(newHose(), ms, true, 0.5)).toBe(null); // takeBlock never looks at carried sand
+  inv.hose = true; expect(held(inv)).toBe('hose'); inv.hose = false; expect(held(inv)).toBe('hands');
+  const { BAG_REACH } = await import('../src/render/hands.js');
+  expect(BAG_REACH).toBeGreaterThan(0.1); expect(BAG_REACH).toBeLessThanOrEqual(0.25);
+});
+
 test('where the view ray meets the sea: the first crossing within reach', () => {
   const out = new THREE.Vector3(), eye = new THREE.Vector3(0, R + 1.7, 0), look = new THREE.Vector3(0, -0.6, -0.8).normalize();
   expect(surfaceHit(eye, look, R, 4, out)).toBe(true); expect(out.length()).toBeCloseTo(R, 6);

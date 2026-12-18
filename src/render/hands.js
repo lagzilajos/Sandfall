@@ -10,6 +10,8 @@ import { keyGeometry, KEY_MAT } from './keyModel.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const HELD_SIZE = 0.075; // the longest side of a treasure find held in the hand (metres in the hand scene)
+/** Seconds the right hand takes to dip to the sand bag at the hip and come back up with a handful before a throw (designer 2026-12-18). */
+export const BAG_REACH = 0.18;
 const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs from the fist by its bail, a little left so the arm does not hide it
 const CAN_SCALE = [1, 1.12, 1.25, 1.4]; // the held can grows with the Fuel can upgrade
 const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the wrist for the fuel can: palm down, back of the hand up
@@ -851,6 +853,7 @@ export function createHands() {
   let switchT = 1; // 0..1: drop down then up
   let throwT = 1; // 0..1 animation progress
   let punchT = 1; // the fist jab (0..1 over 0.25 s)
+  let bagT = 1, inHand = false; // the reach into the hip bag (0..1 over BAG_REACH); inHand: the handful is in the hand (from the end of the reach until the throw is done)
   let drinking = false, drinkK = 0, slurpT = 1; // mug at the mouth (0..1, eased) and a little pulse per slurp
   let bobT = 0, trickleT = 0, mugTilt = 0, scoopT = 1, fillT = 1;
   const _qIdent = new THREE.Quaternion(), _G = new THREE.Vector3(), _w = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -920,7 +923,9 @@ export function createHands() {
     setSwimming(on) { swimming = on; },
     /** True once the hands are completely out of view (the caller can skip drawing them). */
     isHidden() { return swimK >= 0.995; },
-    throwFlick() { throwT = 0; },
+    throwFlick() { throwT = 0; bagT = 1; inHand = true; },
+    /** Click with sand carried: the hand dips back to the sand bag at the hip and returns with a handful (call throwFlick when it is up). */
+    reachBag() { bagT = 0; inHand = false; },
     /** A punch (bare hands, click with nothing in them): the right fist jabs forward and back. */
     punch() { punchT = 0; },
     keyPush() { grabT = 0; }, // putting the key in the lock: just the small dip of the hand, no throw (no sand, no two-hand pose)
@@ -959,7 +964,11 @@ export function createHands() {
     /** E at the pond (mug) or at the water inside the wall (pail): dip down and forward, tip it in, lift it back. */
     scoopWater() { fillT = 0; },
     resize(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
-    update(dt, { carried, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carried, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0 }) {
+    update(dt, { carried: carriedIn, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carriedIn, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0 }) {
+      bagT = Math.min(1, bagT + dt / BAG_REACH);
+      if (throwT >= 1 && scoopT >= 1 && bagT >= 1) inHand = false; // the carried sand rides in the bag at your hip; it is in the hand only for a scoop or a throw
+      const carried = shown === 'hands' && handSips <= 0 && !inHand && scoopT >= 1 && carriedIn > 0 ? 0 : carriedIn; // bare hands: empty at rest
+      const bagNow = shown === 'hands' && bagT < 1 && carriedIn > 0;
       // switch: first half drops out of view, swap, second half comes back
       if (switchT < 1) { switchT = Math.min(1, switchT + dt / 0.36); if (switchT >= 0.5) shown = want; }
       const drop = switchT < 1 ? Math.sin(switchT * Math.PI) * 0.32 : 0;
@@ -981,7 +990,7 @@ export function createHands() {
       // "Both hands": two palms-up hands cupped together like a bowl (the one-hand look keeps the pinch)
       // (designer) the cupped pair only while you carry sand (also during the scoop that picks it up and the throw that lets go of it);
       // empty-handed you have the normal single right hand. The change dips the hands out of view and back, like a slot switch.
-      const wantPair = shown === 'hands' && (handSips > 0 || ((carryLook === 'both' || carryLook === 'pockets') && (carried > 0 || scoopT < 1 || throwT < 1))); // (water in the cupped hands always uses the pair)
+      const wantPair = shown === 'hands' && handSips > 0; // (designer 2026-12-18: sand rides in the bag at the hip, so only water is cupped in two hands) // (water in the cupped hands always uses the pair)
       if (shown !== 'hands') { pairActive = false; pairPending = false; }
       else if (wantPair === pairActive) pairPending = false;
       else {
@@ -1021,6 +1030,7 @@ export function createHands() {
         const fling = t < 0.3 ? -0.3 * ease(t / 0.3) : Math.sin(((t - 0.3) / 0.7) * Math.PI);
         z -= 0.12 * fling; y += 0.05 * fling + 0.02 * wind; rx += 0.6 * fling - 0.3 * wind;
       }
+      if (bagNow) { const k = Math.sin(bagT * Math.PI); y -= 0.16 * k; x += 0.07 * k; z += 0.06 * k; rx -= 0.5 * k; } // dip to the bag at the hip and back up
       if (shown === 'hands' && punchT < 1) { const k = Math.sin(punchT * Math.PI); z -= 0.26 * k; y += 0.06 * k; x -= 0.08 * k; rx -= 0.35 * k; } // the jab: out ahead and back
       if (shown === 'hands' && grabT < 1 && !pairHands) { const k = Math.sin(grabT * Math.PI); y -= 0.03 * k; z -= 0.04 * k; rx -= 0.25 * k; } // a little dip as the hand closes on the find
       if (shown === 'hands' && scoopT < 1) {

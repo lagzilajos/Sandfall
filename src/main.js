@@ -14,7 +14,7 @@ import { PLANET_RADIUS, PILE_MAX, SCOOP_RANGE, WATER_MAX, THROW_RADIUS, EYE_HEIG
 import { newSurvival, survivalContext, tickSurvival, slurp, usePond, nearPond, respawn, loseCoins } from './game/survival.js';
 import { createHud } from './ui/hud.js';
 import { createHotbar } from './ui/hotbar.js';
-import { createHands } from './render/hands.js';
+import { createHands, BAG_REACH } from './render/hands.js';
 import { createLegs } from './render/legs.js';
 import { newInventory, selectSlot, cycleSlot, held, actionBlock, holdsSand } from './game/inventory.js';
 import { createAdminOverlay } from './render/adminOverlay.js';
@@ -107,6 +107,12 @@ const gun = newGun(); // the sand gun's magazine and the balls in flight (spec Â
 let zoomNow = 1, gunAiming = false, gunHintT = 0; // zoomNow: the scope's current zoom (1 = none); gunHintT: seconds the 'R â€” reload' hint stays after a click on an empty magazine
 // Refused actions just shake the hotbar (no text hints).
 function refuse() { hotbar.shake(); }
+/** Throw the sand you carry at `target` (the unit direction under the ring): the sand lands, the projectile flies, the hand flicks. */
+function throwSandNow(target) {
+  const land = target.clone().multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(target)));
+  const { used } = throwSand(sand, target, heightfield, ...throwPower(), heightfield.wall, poolNow());
+  if (used > 0) { throwFx.launch(camera.position.clone().addScaledVector(_view, 0.6), land); hands.throwFlick(); }
+}
 /** E at a water station spot: build the barrel there (sand from the bank), or fill the mug from a built one. */
 function stationE(spot) {
   if (!stationBuilt(stations, spot)) {
@@ -225,6 +231,7 @@ const hut = newHut(); // the shop hut's lock: whether you carry its key and whet
 const machine = newMachine(); // the big machine's state (bought in the hangar)
 const gunLock = newGunLock(); // the gun shop's lock: whether you carry its key and whether its shutter is up for good
 const hangar = newHangar(); // the hangar's lock : whether you carry its key and whether it is open for good
+let bagReachT = 0; // seconds left of the hand's reach into the sand bag at your hip before the throw leaves (designer 2026-12-18)
 const punchState = newPunch(); // the punch's cooldown
 const hutView = createHut(scene, heightfield);
 const hangarView = createHangar(scene, heightfield);
@@ -911,7 +918,7 @@ function frame(now) {
         if (n > 0) { hands.throwFlick(); hud.toast(chestAct.kind === 'store' ? `Stored ${n} ${n === 1 ? 'find' : 'finds'} (${machine.chest.length}/${MACHINE.chest.size})` : `Took ${n} ${n === 1 ? 'find' : 'finds'} (${treasure.bag.length}/${stats.bagMax})`); save(); } else refuse();
       }
       else if (hoseE && hangHoseNow) { dropHose(); hands.throwFlick(); }
-      else if (hoseE) { if (holdsSand(held(inv)) && poolAmount() > 0) refuse('handFull'); else { inv.hose = true; hose.out = true; hoseRefused = false; hands.setHeld('hose'); hands.throwFlick(); } } // (sand in your hand keeps it from taking the hose)
+      else if (hoseE) { inv.hose = true; hose.out = true; hoseRefused = false; bagReachT = 0; hands.setHeld('hose'); hands.throwFlick(); } // (the carried sand rides in the bag at your hip, so the hose can be taken with it; designer 2026-12-18)
       else if (machineDoorE) enterCab(nearMachineSeat);
       else if (nearCraneBench) openBench('cranebench');
       else if (nearHangarMenu) openBench('hangar');
@@ -1019,17 +1026,21 @@ function frame(now) {
     if (inp.throw && swimming) refuse();
     else if (inp.throw && handSea.sips > 0) { // spill the water: a small splash just ahead
       spillHandSea(handSea); hands.throwFlick(); throwFx.splash(camera.position.clone().addScaledVector(_view, 1.6));
-    } else if (inp.throw && held(inv) === 'hands' && poolAmount() > 0 && punchTarget(crabs, player.pos, _view)) { // sand in your hands and a crab in reach: punch it (the sand stays in your hands; designer 2026-12-17)
+    } else if (inp.throw && held(inv) === 'hands' && poolAmount() > 0 && punchTarget(crabs, player.pos, _view)) { // sand in the bag and a crab in reach: punch it (designer 2026-12-17)
+      bagReachT = 0;
       if (punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab }).ok) hands.punch();
     } else if (inp.throw && holdsSand(held(inv))) {
       if (held(inv) === 'hands' && poolAmount() <= 0) { // bare, empty hands: a punch (a miss still plays the jab; nothing else happens)
         if (punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab }).ok) hands.punch();
-      } else if (poolAmount() > 0 && !canBuild) refuse(); // too deep: sand stays in your hand (the ring is red)
+      } else if (poolAmount() > 0 && !canBuild) refuse(); // too deep: the sand stays in the bag (the ring is red)
       else if (poolAmount() > 0) {
-        const land = target.clone().multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(target)));
-        const { used } = throwSand(sand, target, heightfield, ...throwPower(), wall, poolNow());
-        if (used > 0) { throwFx.launch(camera.position.clone().addScaledVector(_view, 0.6), land); hands.throwFlick(); }
+        if (held(inv) !== 'hands') throwSandNow(target);
+        else if (bagReachT <= 0) { hands.reachBag(); bagReachT = BAG_REACH; } // bare hands: reach into the bag first, the throw leaves when the hand comes back up
       }
+    }
+    if (bagReachT > 0) {
+      if (swimming || held(inv) !== 'hands' || poolAmount() <= 0) bagReachT = 0;
+      else { bagReachT -= dt; if (bagReachT <= 0) { bagReachT = 0; if (canBuild) throwSandNow(target); else refuse(); } }
     }
     const showMarker = !swimming && handSand() > 0;
     marker.visible = showMarker && !fillWall;
