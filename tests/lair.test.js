@@ -16,7 +16,7 @@ import { vortexLook } from '../src/render/vortex.js';
 const hf = new Heightfield();
 
 test('a fresh lair is an empty vortex', () => {
-  expect(newLair()).toEqual({ fill: 0, stage: 'vortex' });
+  const l0 = newLair(); expect(l0.fill).toBe(0); expect(l0.stage).toBe('vortex'); expect(l0.boss.hp).toBe(900); expect(l0.barricade.tier).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   expect(LAIR.wakeFill).toBe(3000); expect(LAIR.holeFill).toBe(6000);
 });
 test('addLairSand fills up to wakeFill, then the boss wakes once (stage boss) and nothing more goes in', () => {
@@ -77,13 +77,13 @@ test('the HUD range: near the atoll, not at home', () => {
 });
 test('save round trip and old saves', () => {
   const l = newLair(); addLairSand(l, 1234.5678);
-  expect(lairFromSave(JSON.parse(JSON.stringify(lairToSave(l))))).toEqual({ fill: 1234.568, stage: 'vortex' });
+  expect(lairFromSave(JSON.parse(JSON.stringify(lairToSave(l))))).toMatchObject({ fill: 1234.568, stage: 'vortex' });
   expect(lairFromSave(undefined)).toEqual(newLair());
   expect(lairFromSave(null)).toEqual(newLair());
   expect(lairFromSave({ fill: 'x', stage: 'weird' })).toEqual(newLair());
-  expect(lairFromSave({ fill: 99999, stage: 'vortex' })).toEqual({ fill: LAIR.wakeFill, stage: 'boss' });
+  expect(lairFromSave({ fill: 99999, stage: 'vortex' })).toMatchObject({ fill: LAIR.wakeFill, stage: 'boss' });
   expect(lairFromSave({ fill: -4, stage: 'vortex' })).toEqual(newLair());
-  expect(lairFromSave({ fill: 3000, stage: 'boss' })).toEqual({ fill: 3000, stage: 'boss' });
+  expect(lairFromSave({ fill: 3000, stage: 'boss' })).toMatchObject({ fill: 3000, stage: 'boss' });
   expect(lairFromSave({ fill: 10, stage: 'hole' }).stage).toBe('hole');
 });
 test('the lair goes through the whole-game save (key `lair`), and an old save without it loads a fresh vortex', () => {
@@ -92,8 +92,8 @@ test('the lair goes through the whole-game save (key `lair`), and an old save wi
   const base = { heightfield: h, player, sand: { pile: 10, carried: 0, sack: 0 }, surv: newSurvival() };
   const l = newLair(); addLairSand(l, 2222);
   const str = serialize({ ...base, lair: l });
-  expect(JSON.parse(str).lair).toEqual({ fill: 2222, stage: 'vortex' });
-  expect(deserialize(str, new Heightfield()).lair).toEqual({ fill: 2222, stage: 'vortex' });
+  expect(JSON.parse(str).lair).toMatchObject({ fill: 2222, stage: 'vortex' });
+  expect(deserialize(str, new Heightfield()).lair).toMatchObject({ fill: 2222, stage: 'vortex' });
   const old = JSON.parse(str); delete old.lair;
   expect(deserialize(JSON.stringify(old), new Heightfield()).lair).toEqual(newLair());
 });

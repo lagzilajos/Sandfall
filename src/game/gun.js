@@ -7,6 +7,9 @@ import * as THREE from 'three';
 import { GUN, PLANET_RADIUS as R, SCOOP_RANGE } from '../config.js';
 import { hitCrab } from './crabs.js';
 import { distanceToHourglass } from './sand.js';
+import { EYES, BODY, hitBoss } from './boss.js';
+import { blocked, BARRICADE_OBSTACLES } from '../world/collision.js';
+import { LAIR_DIR } from '../world/landmarks.js';
 
 export const GUN_KEYS = ['owned', 'mag', 'scope', 'acc', 'rate', 'power'];
 export const GUN_MAX = { owned: 1, mag: GUN.mag.length - 1, scope: GUN.scope.length - 1, acc: GUN.acc.length - 1, rate: GUN.rate.length - 1, power: GUN.powerPrices.length };
@@ -38,7 +41,7 @@ export function newGun() {
   const balls = [], puffs = [];
   for (let i = 0; i < GUN.maxBalls; i++) balls.push({ alive: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0 });
   for (let i = 0; i < GUN.maxPuffs; i++) puffs.push({ pos: new THREE.Vector3(), water: false });
-  return { ammo: 0, cd: 0, balls, puffs, puffN: 0, kick: 0, out: { hits: 0, kills: 0, puffs: 0 } };
+  return { ammo: 0, cd: 0, balls, puffs, puffN: 0, kick: 0, out: { hits: 0, kills: 0, puffs: 0, bossHits: 0, eyeHits: 0 } };
 }
 /** Forget every ball in flight (a load starts with none). The ammo is kept. */
 export function clearBalls(gun) { for (const b of gun.balls) b.alive = false; gun.puffN = 0; gun.cd = 0; gun.kick = 0; }
@@ -142,10 +145,33 @@ function strike(cs, crab, from, st, out) {
   out.kills += kills;
   return kills;
 }
-/** Advance every ball: gravity toward the planet's centre, a hit test against the crabs (`cs`), the ground and the sea. `from` = the player's unit direction (for the push).
- *  Returns gun.out = { hits, kills, puffs } for this call (the puffs are in gun.puffs, the newest `puffs` of them). */
-export function tickBalls(gun, st, hf, cs, from, dt) {
-  const out = gun.out; out.hits = 0; out.kills = 0; out.puffs = 0;
+const _hp = new THREE.Vector3();
+/** The point of the segment p0 -> p1 nearest `c` (into `out`). */
+function nearestOnSeg(p0, p1, c, out) {
+  _seg.copy(p1).sub(p0);
+  const l2 = _seg.lengthSq(), t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, _hp.copy(c).sub(p0).dot(_seg) / l2));
+  return out.copy(p0).addScaledVector(_seg, t);
+}
+const COS_LAIR = Math.cos(30 / R); // balls within 30 m of the atoll's centre test the barricade
+/** The sea monster's spheres (eyes first, then the body; only while it is above the sea at all): a ball stops on them, hitBoss takes the damage
+ *  (nothing while it is diving / rising). Returns true when this piece of flight hit it. */
+function bossStrike(boss, p0, p1, st, out) {
+  if (!boss || boss.rise < 0.25 || boss.state === 'dead') return false;
+  for (let i = 0; i < EYES.length + BODY.length; i++) {
+    const c = i < EYES.length ? boss.eyeW[i] : boss.bodyW[i - EYES.length], r = (i < EYES.length ? EYES[i].r : BODY[i - EYES.length].r) + GUN.ballRadius;
+    if (!segHits(p0, p1, c, r)) continue;
+    nearestOnSeg(p0, p1, c, _hp);
+    const hp0 = boss.hp, eye = hitBoss(boss, _hp, st.dmg);
+    if (boss.hp < hp0 || eye) { out.bossHits++; if (eye) out.eyeHits++; }
+    return true;
+  }
+  return false;
+}
+/** Advance every ball: gravity toward the planet's centre, a hit test against the crabs (`cs`), the sea monster and the barricade (`lair` = { boss,
+ *  near } or null), the ground and the sea. `from` = the player's unit direction (for the push).
+ *  Returns gun.out = { hits, kills, puffs, bossHits, eyeHits } for this call (the puffs are in gun.puffs, the newest `puffs` of them). */
+export function tickBalls(gun, st, hf, cs, from, dt, lair = null) {
+  const out = gun.out; out.hits = 0; out.kills = 0; out.puffs = 0; out.bossHits = 0; out.eyeHits = 0;
   gun.cd = Math.max(0, gun.cd - dt); gun.kick = Math.max(0, gun.kick - dt / GUN.kick);
   for (const b of gun.balls) {
     if (!b.alive) continue;
@@ -164,7 +190,9 @@ export function tickBalls(gun, st, hf, cs, from, dt) {
         }
         if (!b.alive) break;
       }
+      if (lair && lair.boss && bossStrike(lair.boss, _p0, b.pos, st, out)) { addPuff(gun, b.pos, false); b.alive = false; break; } // (balls stop on its body)
       const len = b.pos.length(), dir = _w.copy(b.pos).divideScalar(len), ground = hf.groundHeight(dir);
+      if (lair && dir.dot(LAIR_DIR) > COS_LAIR && len - R - Math.max(0, ground) < 1.6 && blocked(dir, 0, BARRICADE_OBSTACLES, GUN.ballRadius)) { addPuff(gun, b.pos, false); b.alive = false; break; } // a standing barricade segment: a puff
       if (len <= R + Math.max(0, ground)) { // into the sand or the sea: a puff there, nothing built
         const onLand = ground > 0;
         b.pos.setLength(R + Math.max(0, ground) + 0.02);

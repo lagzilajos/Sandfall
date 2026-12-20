@@ -6,12 +6,17 @@ import { LAIR_ROCKS, lairPoint, PALM_SPOTS, HOURGLASS_PILLARS, WORKBENCH_DIR, EV
 import { PLANET_RADIUS as R } from '../config.js';
 import { DOCKS } from '../game/ferry.js';
 import { LAIR_BARREL_DIR, LAIR_BARREL_SOLID } from '../game/lair.js';
+import { segEnds, SEGMENTS } from '../game/barricade.js';
+import { BARRICADE } from '../config.js';
 
 export const PLAYER_RADIUS = 0.35;
 export const HUT_DOOR_ID = 'hutDoor';
 export const HANGAR_DOOR_ID = 'hangarDoor';
 export const TARP_ID = 'tarp';
 const POLE = { x: 0, y: 1, z: 0 };
+/** The id of barricade segment i's solid line (setObstacleEnabled). */
+export const barricadeId = (i) => `barricade${i}`;
+
 
 export const OBSTACLES = [
   ...PALM_SPOTS.map(([m, phi]) => ({ kind: 'circle', dir: dirFromPole(m, phi), radius: 0.45, top: Infinity })),
@@ -25,7 +30,11 @@ export const OBSTACLES = [
   ...gunshopObstacles(),
   ...LAIR_ROCKS.map(([m, b, size]) => ({ kind: 'circle', dir: lairPoint(m, b), radius: size * 0.75, top: Infinity })), // the rocks on the lair atoll's beach
   { kind: 'circle', dir: LAIR_BARREL_DIR, radius: LAIR_BARREL_SOLID, top: Infinity }, // the water barrel beside the lair dock
+  ...barricadeObstacles(), // the 8 barricade segments round the lair's pit (off until built; off again while broken)
 ];
+function barricadeObstacles() { const out = []; for (let i = 0; i < SEGMENTS; i++) { const [a, b] = segEnds(i), o = segmentObstacle(a, b, BARRICADE.thick, barricadeId(i)); o.top = -Infinity; out.push(o); } return out; }
+/** Just the barricade's segments (the sand gun's balls puff on a standing one). */
+export const BARRICADE_OBSTACLES = OBSTACLES.filter((o) => typeof o.id === 'string' && o.id.startsWith('barricade'));
 
 export const MACHINE_ID = 'machine';
 /** The big machine: one moving circle (off until it is placed). main keeps it in step with the machine's position and look. */

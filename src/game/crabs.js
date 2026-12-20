@@ -23,7 +23,7 @@ const POPS = 8;
 
 export function newCrabs(rng = Math.random) {
   const bubbles = [], pops = [];
-  for (let i = 0; i < C.maxBubbles; i++) bubbles.push({ alive: false, dir: new THREE.Vector3(), fwd: new THREE.Vector3(), life: 0 });
+  for (let i = 0; i < C.maxBubbles; i++) bubbles.push({ alive: false, dir: new THREE.Vector3(), fwd: new THREE.Vector3(), life: 0, speed: C.bubbleSpeed, dmg: C.bubbleDamage, hitR: C.bubbleHit, big: false, always: false });
   for (let i = 0; i < POPS; i++) pops.push({ t: -1, dir: new THREE.Vector3(), h: 1 });
   return { list: [], bubbles, pops, spawnT: C.firstDelay, rng, nextId: 1, out: { hit: 0 } };
 }
@@ -36,6 +36,10 @@ export function clearCrabs(cs) {
 }
 export const aliveCount = (cs) => { let n = 0; for (const c of cs.list) if (c.state !== 'dead') n++; return n; };
 export const liveBubbles = (cs) => { let n = 0; for (const b of cs.bubbles) if (b.alive) n++; return n; };
+/** Crabs out hunting you (the sea monster's, step 7 task 3). */
+export const hunterCount = (cs) => { let n = 0; for (const c of cs.list) if (c.hunt && c.state !== 'dead') n++; return n; };
+/** The sea monster is beaten: its crabs stop hunting and behave like night crabs again (by day they go home). */
+export function releaseHunters(cs) { for (const c of cs.list) c.hunt = false; }
 
 // ---- small sphere helpers (a "dir" is a unit vector, a "heading" a unit tangent there) ----
 const _t = new THREE.Vector3(), _h = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _pn = new THREE.Vector3(), _cd = new THREE.Vector3(), _p = new THREE.Vector3(), _try = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -109,15 +113,16 @@ export function tierAt(dir) { return Math.min(C.tiers.length - 1, ringOf(angleFr
 /** How many crabs may be out at once: by the ring the PLAYER is in. */
 export function maxAlive(playerPos) { return C.maxAlive[Math.min(C.maxAlive.length - 1, ringOf(angleFromPole(playerPos)))]; }
 
-/** Put a crab at `dir` (any length) of tier `tier` (default: by the ring of the spot). Returns the crab. */
-export function spawnCrab(cs, dir, tier = tierAt(dir)) {
+/** Put a crab at `dir` (any length) of tier `tier` (default: by the ring of the spot). Returns the crab. `opts.hunt`: it goes for the player, day or night,
+ *  and never goes home at dawn (the sea monster's crabs, step 7 task 3). */
+export function spawnCrab(cs, dir, tier = tierAt(dir), opts = null) {
   const spec = C.tiers[tier], d = new THREE.Vector3().copy(dir).normalize();
   const fwd = new THREE.Vector3(); headingTo(d, homeOf(d), fwd) || fwd.set(1, 0, 0);
   const c = {
     id: cs.nextId++, tier, hp: spec.hp, hpMax: spec.hp, speed: spec.speed, scale: spec.scale,
     dir: d, fwd, state: 'walk', target: new THREE.Vector3(), anchor: new THREE.Vector3().copy(homeOf(d)), hasTarget: false,
     washT: 0, washed: false, retreat: false, bubbleT: C.bubbleEvery * 0.5, flash: 0, deadT: 0, walk: 0, retargetT: 0, stuckT: 0, bestD: Infinity,
-    leaveT: 0, leaveCheckT: 0, roamSign: cs.rng() < 0.5 ? -1 : 1, roamT: 0, shooting: false, hurtT: 0,
+    leaveT: 0, leaveCheckT: 0, roamSign: cs.rng() < 0.5 ? -1 : 1, roamT: 0, shooting: false, hurtT: 0, hunt: !!(opts && opts.hunt),
   };
   cs.list.push(c);
   return c;
@@ -141,8 +146,18 @@ function fireBubble(cs, c, toDir) {
   const b = cs.bubbles.find((x) => !x.alive);
   if (!b) return;
   b.alive = true; b.life = C.bubbleLife; b.dir.copy(c.dir);
+  b.speed = C.bubbleSpeed; b.dmg = C.bubbleDamage; b.hitR = C.bubbleHit; b.big = false; b.always = !!c.hunt; // (a hunter's bubbles hurt by day too)
   if (!headingTo(b.dir, toDir, b.fwd)) b.fwd.copy(c.fwd);
   advance(b.dir, b.fwd, 0.5 * c.scale); // (leaves the crab's mouth, not its middle)
+}
+/** Launch a bubble from `dir` (unit) along the tangent `fwd` with `o` = { speed, dmg, life, hitR, big } (the sea monster's: big ones that drift over
+ *  walls and hurt day or night). Returns false when the pool is full. */
+export function launchBubble(cs, dir, fwd, o) {
+  const b = cs.bubbles.find((x) => !x.alive);
+  if (!b) return false;
+  b.alive = true; b.dir.copy(dir).normalize(); b.fwd.copy(fwd).addScaledVector(b.dir, -fwd.dot(b.dir)).normalize();
+  b.life = o.life ?? C.bubbleLife; b.speed = o.speed ?? C.bubbleSpeed; b.dmg = o.dmg ?? C.bubbleDamage; b.hitR = o.hitR ?? C.bubbleHit; b.big = !!o.big; b.always = true;
+  return true;
 }
 function pop(cs, b) {
   b.alive = false;
@@ -152,23 +167,23 @@ function pop(cs, b) {
 /** The player is exposed to bubbles unless in the machine's cab / crane seat or inside the hut or hangar. */
 export const exposed = (playerPos, inCab) => !inCab && !insideHut(playerPos) && !insideHangar(playerPos);
 
-function hurt(cs, surv) {
+function hurt(cs, surv, dmg = C.bubbleDamage, cause = 'crab') {
   if (surv.passedOut) return;
-  surv.health = Math.max(0, (Number.isFinite(surv.health) ? surv.health : HEALTH_MAX) - C.bubbleDamage);
+  surv.health = Math.max(0, (Number.isFinite(surv.health) ? surv.health : HEALTH_MAX) - dmg);
   surv.regenPause = C.regenPause;
-  if (surv.health <= 0) { surv.passedOut = true; surv.faintCause = 'crab'; }
+  if (surv.health <= 0) { surv.passedOut = true; surv.faintCause = cause; }
   cs.out.hit++;
 }
-function tickBubbles(cs, ctx, canHit, dt) {
+function tickBubbles(cs, ctx, canHit, canHitAlways, dt) {
   for (const b of cs.bubbles) {
     if (!b.alive) continue;
     b.life -= dt;
-    let left = C.bubbleSpeed * dt, popped = false;
+    let left = b.speed * dt, popped = false;
     while (left > 1e-6 && !popped) {
       const step = Math.min(0.3, left); left -= step;
       advance(b.dir, b.fwd, step);
-      if (dist(b.dir, _pn) <= C.bubbleHit) { if (canHit) hurt(cs, ctx.surv); popped = true; }
-      else if (blocked(b.dir, 1.0, OBSTACLES, 0.15)) popped = true;
+      if (dist(b.dir, _pn) <= b.hitR) { if (b.always ? canHitAlways : canHit) hurt(cs, ctx.surv, b.dmg, b.big ? 'boss' : 'crab'); popped = true; }
+      else if (!b.big && blocked(b.dir, 1.0, OBSTACLES, 0.15)) popped = true; // (the sea monster's big bubbles drift over walls)
     }
     if (popped || b.life <= 0) pop(cs, b);
   }
@@ -196,6 +211,14 @@ function tickCrab(cs, c, ctx, canShoot, dt) {
   const { hf, stations } = ctx;
   if (c.flash > 0) c.flash = Math.max(0, c.flash - dt);
   if (c.state === 'dead') { c.deadT += dt; return; }
+  if (c.hunt) { // the sea monster's crab: straight for you, spitting bubbles once in range (day or night)
+    c.state = 'walk';
+    c.shooting = ctx.huntShoot && dist(c.dir, _pn) <= C.bubbleRange;
+    if (headingTo(c.dir, _pn, _h)) c.fwd.copy(_h);
+    if (c.shooting) { c.bubbleT -= dt; if (c.bubbleT <= 0) { c.bubbleT = C.bubbleEvery; fireBubble(cs, c, _pn); } return; }
+    if (dist(c.dir, _pn) > 1.2) walkStep(hf, c, _h.copy(c.fwd), c.speed * dt);
+    return;
+  }
   // the player is close: stop and spit bubbles
   c.shooting = canShoot && !c.retreat && dist(c.dir, _pn) <= C.bubbleRange;
   if (c.shooting) {
@@ -263,14 +286,15 @@ export function tickCrabs(cs, ctx, dt) {
       else cs.spawnT = 0.3;
     }
   } else cs.spawnT = C.firstDelay;
-  const canShoot = night && exposed(playerPos, ctx.inCab) && !surv.passedOut;
+  const canShootAny = exposed(playerPos, ctx.inCab) && !surv.passedOut, canShoot = night && canShootAny;
+  ctx.huntShoot = canShootAny;
   for (let i = cs.list.length - 1; i >= 0; i--) {
     const c = cs.list[i];
-    if ((!night || ph === 'dawn') && c.state !== 'dead' && !c.retreat) { c.retreat = true; leave(c, c.hasTarget ? c.target : homeOf(c.dir)); } // dawn: everybody goes home
+    if ((!night || ph === 'dawn') && c.state !== 'dead' && !c.retreat && !c.hunt) { c.retreat = true; leave(c, c.hasTarget ? c.target : homeOf(c.dir)); } // dawn: everybody goes home
     tickCrab(cs, c, ctx, canShoot, dt);
     if (c.state === 'gone' || (c.state === 'dead' && c.deadT > C.deadTime) || (c.state !== 'dead' && dist(c.dir, _pn) > C.farAway)) { cs.list[i] = cs.list[cs.list.length - 1]; cs.list.pop(); }
   }
-  tickBubbles(cs, ctx, canShoot, dt);
+  tickBubbles(cs, ctx, canShoot, canShootAny, dt);
   return cs.out;
 }
 

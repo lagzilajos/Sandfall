@@ -297,6 +297,21 @@ the thrower. It spins faster and its funnel sinks deeper as it fills. Within 120
 (saved as `lair: { fill, stage }`; older saves start with an empty vortex). Passing out within `LAIR.rimOut + 30` m of the atoll's centre wakes you
 at the lair dock instead of at home. An always-full water barrel stands beside the lair jetty's land end (E fills the mug). Admin key 7 adds 500.
 
+**Designer change 2026-12-18 (step 7, task 3: the sea monster and the barricade):** 8 barricade slots form an octagon on the beach round the pit
+(corners 19.7 m from the centre, middles ~18.2 m; nearer is still sea). E within 3 m builds a sandbag barricade (40 sand: carried first, then the
+truck's bed if it is parked within 8 m; HP 60), upgrades it to stone (150 coins, HP 150) and metal (500 coins, HP 400), or repairs a damaged one for
+half its tier's price. Standing segments are solid; a missing or broken (0 HP) one is a gap. At stage `boss` the monster waits under the water
+until all 8 stand or 60 s pass (hint `Build the barricade around the vortex`), rises, and fights from the pit day and night: HP 900, 3 phases of 300
+(`Sea monster — phase n` bar in the vortex bar's place), eyes ×3, a punch 1; between phases it dives for 3 s (untouchable, the barricade shakes).
+Phase 1: a ring of 12 slow big bubbles every 6 s (15 health; they drift over walls), 2 big hunting crabs every 20 s (they appear just outside the
+ring and go for you day or night), a claw slam on the segment it faces every 8 s (15 HP). Phase 2: two rings every 4.5 s, shifting eyes, 3 crabs every
+15 s, slams every 4 s. Phase 3: a spiral stream of 14 every 3 s, a ground slam every 9 s (1 s glow, then 25 health within 6 m outside the pit
+edge), 4 crabs every 12 s. While any gap is open it heals 2 HP/s (capped at its phase's start) and swipes a claw out through a gap every 3.5 s (20
+health within 8 m of the gap's outside). Passing out mid-fight: you wake at the lair dock; it keeps its phase and heals to that phase's start. At 0
+it sinks over 4.5 s, the pit drains to a dry sand bowl (placeholder for task 4), `The sea monster is beaten!`, its crabs stop hunting, stage →
+`hole` (fill 0), save. Saved as `lair.boss: { hp, phase }` and `lair.barricade: { tier, hp }` (old saves: full HP, no barricade); a loaded monster
+waits under the water again. Admin keys 8 (-100 HP) and 9 (build the barricade).
+
 ### 7.11 Shop
 On the home island. Sells all upgrades for money. (Some things — stations —
 cost sand instead.) The first slice (sand tools after the toy shovel, and the hand pump) is built: see §7.18.

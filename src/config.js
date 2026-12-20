@@ -286,7 +286,7 @@ export const CRABS = {
   farAway: 260, // m from the player: farther crabs are removed (they would only walk for ever)
   roamStep: 6, // s on one way round the home island's shore before the crab turns round
   bodyRadius: 0.5, // m: the crab's solid circle against palms, the hut and walls
-  maxBubbles: 12,
+  maxBubbles: 64, // (the sea monster's bubbles share the pool, step 7)
   bubbleRange: 8, bubbleEvery: 2, bubbleSpeed: 6, bubbleLife: 2.5, bubbleHit: 0.9, // m from the player / s / m/s / s / m (hit radius round you)
   bubbleDamage: 12, regenPause: 3, // health per hit; s the health regen on land waits after one
   hurtFlash: 0.2, // s a crab shows white after hitCrab
@@ -326,3 +326,34 @@ export const LAIR = { angle: 2.95, phi: 3.5, vortexR: 14, rimIn: 18, rimOut: 45,
  *  board: metres from the deck's sea end where you board, range: E works this close to it; ride: seconds of the trip; truckRange: the truck within this of the pad's centre goes along. */
 export const FERRY = { home: { bearing: 5.2 }, lair: { bearing: 0.6 }, pad: { home: 32, lair: 36, radius: 6 }, deck: { home: [38.6, 54], lair: [42.6, 58], half: 1.1, top: 0.7 },
   board: 1.2, range: 3, ride: 8, truckRange: 6 };
+
+/** The barricade round the lair's pit (step 7 task 3, designer 2026-12-18): 8 straight segments forming an octagon on the beach just outside the pit,
+ *  each covering 45°. Corners at `radius` m from the atoll's centre (the middles at radius·cos 22.5° ≈ 18.2 m: the brief's 16–17 m is still under the
+ *  sea on the pit's slope, so the ring sits where the beach starts). E within `range` m of a slot builds / upgrades / repairs it.
+ *  Tier 1 costs sand (from what you carry, then the truck's bed when it is parked within `truckRange` m); tiers 2–3 cost coins. Repair: half the tier's price. */
+export const BARRICADE = {
+  segments: 8, radius: 19.7, range: 3, truckRange: 8, thick: 0.45, // thick: half the solid width (the player / crabs / truck)
+  tiers: [
+    { id: 'sandbag', name: 'Sandbag barricade', sand: 40, coins: 0, hp: 60 },
+    { id: 'stone', name: 'Stone barricade', sand: 0, coins: 150, hp: 150 },
+    { id: 'metal', name: 'Metal barricade', sand: 0, coins: 500, hp: 400 },
+  ],
+};
+
+/** The sea monster (step 7 task 3, designer 2026-12-18): it lives in the lair's pit. HP 900 in 3 phases of 300; eyes take ×3; between phases it dives
+ *  for `diveTime` s (untouchable). Before the fight it stays under until the barricade ring is complete or `surfaceAfter` s pass. While a barricade
+ *  segment is missing or broken it heals `heal` HP/s (never above its phase's start) and swipes through the gap. */
+export const BOSS = {
+  hp: 900, phaseHp: 300, eyeMult: 3, diveTime: 3, riseTime: 2.5, dieTime: 4.5, surfaceAfter: 60, heal: 2, flash: 0.15, turn: 0.8, punchDmg: 1,
+  slamDmg: 15, // barricade HP a claw slam takes
+  swipeEvery: 3.5, swipeDmg: 20, swipeRange: 8, // through a gap: health off you within swipeRange m of the gap's outside
+  groundDmg: 25, groundRange: 6, groundTele: 1, // phase 3's ground slam: within groundRange m outside the pit's edge, after a groundTele s glow
+  bubbleDamage: 15, bubbleSpeed: 4.2, bubbleLife: 8.5, bubbleHit: 1.15, bubbleStart: 7, // its bubbles: health a hit, m/s, s, m (hit radius round you), m from the centre where they leave it
+  ringN: 12, spiralN: 14, spiralGap: 0.1, spiralTurn: 0.45, // bubbles in a ring; the spiral stream: bubbles, s between them, radians turned each
+  maxHunters: 8, crabTier: 2, crabSpawnR: 21.5, // big crabs that crawl out over the barricade and hunt you (at most maxHunters out at once), appearing crabSpawnR m from the centre
+  phases: [ // ring: s between bubble rings (rings: how many at once); spiral: s between spiral streams; crabs every crabEvery s; slam: s between claw slams on the barricade; ground: s between ground slams
+    { ring: 6, rings: 1, spiral: 0, crabs: 2, crabEvery: 20, slam: 8, ground: 0, eyesMove: false },
+    { ring: 4.5, rings: 2, spiral: 0, crabs: 3, crabEvery: 15, slam: 4, ground: 0, eyesMove: true },
+    { ring: 0, rings: 0, spiral: 3, crabs: 4, crabEvery: 12, slam: 4, ground: 9, eyesMove: true },
+  ],
+};

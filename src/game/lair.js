@@ -1,9 +1,11 @@
 // The boss's lair on the far-side atoll (step 7, designer 2026-12-18): a whirlpool in the atoll's 14 m pit. Sand that lands inside it is swallowed
 // (LAIR.wakeFill in all wakes the boss), then the boss fight (task 3) and the hole it leaves (task 4). Pure logic, no rendering.
-// `lair = { fill, stage }`: stage 'vortex' (being filled) | 'boss' (awake) | 'hole' (beaten: its hole to fill) | 'done' (the ending).
+// `lair = { fill, stage, boss (game/boss.js), barricade (game/barricade.js) }`: stage 'vortex' (being filled) | 'boss' (awake) | 'hole' (beaten: its hole to fill) | 'done' (the ending).
 import { LAIR } from '../config.js';
 import { LAIR_DIR, groundDistance } from '../world/landmarks.js';
 import { DOCKS, rideTarget } from './ferry.js';
+import { newBoss, bossToSave, bossFromSave } from './boss.js';
+import { newBarricade, barricadeToSave, barricadeFromSave } from './barricade.js';
 
 export const LAIR_STAGES = ['vortex', 'boss', 'hole', 'done'];
 /** The vortex bar shows within this many metres of the atoll's centre. */
@@ -11,7 +13,9 @@ export const LAIR_HUD_RANGE = 120;
 /** Passing out within this many metres of the atoll's centre wakes you at the lair dock (the truck is there), not at home. */
 export const ATOLL_RANGE = LAIR.rimOut + 30;
 
-export function newLair() { return { fill: 0, stage: 'vortex' }; }
+export function newLair() { return { fill: 0, stage: 'vortex', boss: newBoss(), barricade: newBarricade() }; }
+/** The sea monster is beaten (step 7 task 3): its pit is left as a hole to fill (task 4), starting empty. */
+export function bossBeaten(lair) { if (lair.stage !== 'boss') return false; lair.stage = 'hole'; lair.fill = 0; return true; }
 
 /** Pour `amount` sand into the vortex (only while it is the vortex): up to what it still lacks of LAIR.wakeFill. When it is full the stage
  *  becomes 'boss' and `woke` is true (once). Returns { taken, woke }: what it swallowed (the rest stays with the thrower). */
@@ -70,11 +74,14 @@ export function barrelFill(surv, mugMax) {
 }
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
-export function lairToSave(lair) { return { fill: Math.round(lair.fill * 1000) / 1000, stage: lair.stage }; }
+export function lairToSave(lair) {
+  return { fill: Math.round(lair.fill * 1000) / 1000, stage: lair.stage, boss: bossToSave(lair.boss || newBoss()), barricade: barricadeToSave(lair.barricade || newBarricade()) };
+}
 /** Older saves have none (a fresh vortex). A bad stage or fill is repaired. */
 export function lairFromSave(d) {
   const l = newLair();
   if (!d || typeof d !== 'object') return l;
+  l.boss = bossFromSave(d.boss); l.barricade = barricadeFromSave(d.barricade); // (older saves: a monster at full HP, no barricade)
   if (LAIR_STAGES.includes(d.stage)) l.stage = d.stage;
   if (fin(d.fill)) l.fill = Math.max(0, Math.min(l.stage === 'vortex' ? LAIR.wakeFill : LAIR.holeFill, d.fill));
   if (l.stage === 'vortex' && l.fill >= LAIR.wakeFill) l.stage = 'boss';

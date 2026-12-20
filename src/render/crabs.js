@@ -130,11 +130,12 @@ export function createCrabsView(scene, heightfield) {
       let nb = 0;
       for (const b of cs.bubbles) {
         if (!b.alive) continue;
-        const h = Math.max(0, heightfield.groundHeight(b.dir)) + 1.0, wob = 1 + Math.sin(time * 9 + b.life * 3) * 0.06;
+        const k = b.big ? 2.2 : 1; // (the sea monster's bubbles are big, and float higher: over the barricade)
+        const h = Math.max(0, heightfield.groundHeight(b.dir)) + (b.big ? 1.9 : 1.0), wob = 1 + Math.sin(time * 9 + b.life * 3) * 0.06;
         _p.copy(b.dir).multiplyScalar(R + h);
-        bubbles.setMatrixAt(nb, _M.compose(_p, _q.identity(), _s.set(wob, 1 / wob, wob)));
+        bubbles.setMatrixAt(nb, _M.compose(_p, _q.identity(), _s.set(wob * k, k / wob, wob * k)));
         _r.crossVectors(b.dir, b.fwd);
-        lights.setMatrixAt(nb, _M.compose(_p.addScaledVector(b.dir, 0.15).addScaledVector(_r, -0.1).addScaledVector(b.fwd, 0.14), _q.identity(), _s.set(1, 1, 1)));
+        lights.setMatrixAt(nb, _M.compose(_p.addScaledVector(b.dir, 0.15 * k).addScaledVector(_r, -0.1 * k).addScaledVector(b.fwd, 0.14 * k), _q.identity(), _s.set(k, k, k)));
         nb++;
       }
       bubbles.count = lights.count = nb; bubbles.instanceMatrix.needsUpdate = lights.instanceMatrix.needsUpdate = true;

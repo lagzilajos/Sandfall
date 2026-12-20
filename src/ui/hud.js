@@ -2,7 +2,7 @@
 import './hud.css';
 import { WATER_MAX, HEALTH_MAX } from '../config.js';
 
-const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…', crab: 'The crabs got you…' };
+const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…', crab: 'The crabs got you…', boss: 'The sea monster got you…' };
 
 export function createHud() {
   const root = document.createElement('div');
@@ -32,6 +32,7 @@ export function createHud() {
     <div class="ringtoast"></div>
     <div class="planet"><div class="pbar"><i></i></div><div class="ptext"></div></div>
     <div class="planet vortex"><div class="pbar"><i></i></div><div class="ptext"></div></div>
+    <div class="planet boss"><div class="pbar"><i></i></div><div class="ptext"></div></div>
     <div class="dnclock"><svg class="sunic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#ffd54a" stroke="#fff" stroke-width="1.4"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1" stroke="#ffd54a" stroke-width="1.9" stroke-linecap="round"/></svg><svg class="moonic" viewBox="0 0 24 24"><path d="M19.6 14.6A8.4 8.4 0 0 1 9.4 4.4a8.4 8.4 0 1 0 10.2 10.2z" fill="#dfe8ff" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="dtext"></span></div>
     <div class="vig vig-swim"></div>
     <div class="vig vig-hurt"></div>
@@ -62,6 +63,8 @@ export function createHud() {
   const planetEl = $('.planet:not(.vortex)'), planetFill = $('.planet:not(.vortex) .pbar > i'), planetText = $('.planet:not(.vortex) .ptext');
   const vortexEl = $('.planet.vortex'), vortexFill = $('.planet.vortex .pbar > i'), vortexText = $('.planet.vortex .ptext');
   let vortexShown = '';
+  const bossEl = $('.planet.boss'), bossFill = $('.planet.boss .pbar > i'), bossText = $('.planet.boss .ptext');
+  let bossShown = '';
   const clockEl = $('.dnclock'), clockText = $('.dnclock .dtext');
   let planetShown = '', clockShown = '';
   const fmt = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
@@ -129,6 +132,14 @@ export function createHud() {
       if (!v) return;
       const text = `Vortex \u00b7 ${fmt(v.fill)} / ${fmt(v.goal)}`;
       if (text !== vortexShown) { vortexShown = text; vortexText.textContent = text; vortexFill.style.width = `${(Math.min(1, v.fill / v.goal) * 100).toFixed(1)}%`; }
+    },
+    /** The sea monster's health bar (step 7 task 3; the vortex bar's place): { hp, max, phase (1..3), diving } or null to hide it. */
+    setBoss(v) {
+      bossEl.classList.toggle('show', !!v);
+      if (!v) return;
+      const text = `Sea monster \u2014 phase ${v.phase}${v.diving ? ' \u00b7 diving' : ''}`, w = `${(Math.max(0, Math.min(1, v.hp / v.max)) * 100).toFixed(1)}%`;
+      if (text !== bossShown) { bossShown = text; bossText.textContent = text; }
+      if (bossFill.style.width !== w) bossFill.style.width = w;
     },
     /** The day / night clock (next to the planet meter): { text: 'Night in 3:20', night } or null to hide it (menus open). */
     setClock(c) {

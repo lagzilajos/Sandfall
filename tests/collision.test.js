@@ -28,7 +28,7 @@ test('palm and pillar block, open ground does not', () => {
   expect(blocked(dirFromPole(11, 0), 0)).toBe(false);
   const [pm, pphi] = HOURGLASS_PILLARS[0];
   expect(blocked(dirFromPole(pm, pphi), 5)).toBe(true);
-  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 4 + 1 + LAIR_ROCKS.length + 1); // (+ the rocks on the lair atoll and its dock's water barrel, step 7) // the gun shop (back, two sides, counter) + the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
+  expect(OBSTACLES.length).toBe(PALM_SPOTS.length + HOURGLASS_PILLARS.length + 4 + 10 + 8 + 4 + 4 + 1 + LAIR_ROCKS.length + 1 + 8); // (+ the 8 barricade segments round the lair's pit, step 7 task 3) // (+ the rocks on the lair atoll and its dock's water barrel, step 7) // the gun shop (back, two sides, counter) + the hangar (5 walls, the counter, the crane bench, the door blocker, the four tarp curtains) + + workbench + evaporator + fuel cauldron + the evaporator's reserve tank + the hut (5 walls, the counter, the closet, the wall bench, the trophy shelf, the door blocker) + the machine (off until placed)
 });
 test('the workbench is solid, on dry land, and clear of palms, pond and spawn', () => {
   expect(blocked(WORKBENCH_DIR, 0)).toBe(true);

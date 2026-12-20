@@ -167,11 +167,22 @@ export const HOURGLASS_PILLARS = [0, 1, 2, 3].map((k) => {
 // ---- the boss's lair (step 7): a natural atoll on the far side of the planet, with the whirlpool pit in its middle ----
 /** The atoll's centre (the same point as world/seabed.js LAIR_CENTRE). */
 export const LAIR_DIR = dirFromPole(LAIR.angle * R, LAIR.phi);
-const LAIR_QUAT = frameQuat(LAIR_DIR, 0); // (2.95 rad from the pole: well clear of the antipode, where a frame turned from +Y is singular)
+export const LAIR_QUAT = frameQuat(LAIR_DIR, 0); // (2.95 rad from the pole: well clear of the antipode, where a frame turned from +Y is singular)
 /** Direction `metres` from the atoll's centre toward the atoll's own compass angle `bearing` (its frame: +Y turned onto LAIR_DIR by the shortest arc). */
 export function lairPoint(metres, bearing = 0) {
   _v.set(Math.sin(bearing) * metres, 0, Math.cos(bearing) * metres).applyQuaternion(LAIR_QUAT).addScaledVector(LAIR_DIR, R);
   return _v.clone().normalize();
+}
+const LAIR_QUAT_INV = LAIR_QUAT.clone().invert(), _lv = new THREE.Vector3();
+/** The atoll frame's local coordinates of `pos` (any length): `out.x` / `out.z` metres on the tangent plane (bearing = atan2(x, z), as lairPoint),
+ *  `out.y` unused (0). Accurate to centimetres within the atoll (step 7 task 3: the barricade slots, the monster's aim). */
+export function lairLocal(pos, out) {
+  const l = Math.hypot(pos.x, pos.y, pos.z) || 1;
+  _lv.set(pos.x / l, pos.y / l, pos.z / l);
+  const c = _lv.dot(LAIR_DIR), a = Math.acos(Math.max(-1, Math.min(1, c)));
+  _lv.addScaledVector(LAIR_DIR, -c).applyQuaternion(LAIR_QUAT_INV); // (the tangent part, turned into the frame)
+  const t = Math.hypot(_lv.x, _lv.z), k = t > 1e-12 ? (a * R) / t : 0; // (scaled to the true ground distance from the centre)
+  return out.set(_lv.x * k, 0, _lv.z * k);
 }
 /** A few rocks on the atoll's beach ring: [metres from its centre, bearing, size (m)]. Kept off the ferry dock's side (bearing 0.6). Solid (world/collision.js). */
 export const LAIR_ROCKS = [[24, 1.9, 1.1], [33, 2.6, 0.8], [27, 3.4, 1.4], [38, 4.1, 0.9], [22, 4.9, 1.0], [31, 5.6, 1.2], [40, 2.2, 0.7], [36, 3.9, 0.6]];
