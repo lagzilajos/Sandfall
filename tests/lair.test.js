@@ -103,7 +103,7 @@ test('passing out on the atoll wakes you at the lair dock, elsewhere at home', (
   expect(wakeSpot(lairPoint(ATOLL_RANGE + 5, 2))).toBeNull();
   const w = wakeSpot(lairPoint(20, 3).multiplyScalar(R));
   expect(w).not.toBeNull();
-  const t = rideTarget(DOCKS.home);
+  const t = rideTarget(DOCKS.islet);
   expect(groundDistance(w.dir, t.stand)).toBeLessThan(1e-6);
   expect(wakeSpot(lairPoint(LAIR.rimOut + 25, 4))).not.toBeNull(); // the wading strip / shallow sea round the atoll
   const h = new Heightfield(), sp = spawnState(h);

@@ -1,6 +1,6 @@
 // Fixed places on the home island. The hourglass stands on the north pole (+Y).
 import * as THREE from 'three';
-import { PLANET_RADIUS as R, POND_OFFSET, SPAWN_OFFSET, LAIR } from '../config.js';
+import { PLANET_RADIUS as R, POND_OFFSET, SPAWN_OFFSET, LAIR, FERRY } from '../config.js';
 
 /** Direction `metres` away from the north pole, toward compass angle phi. */
 export function dirFromPole(metres, phi = 0) {
@@ -186,3 +186,16 @@ export function lairLocal(pos, out) {
 }
 /** A few rocks on the atoll's beach ring: [metres from its centre, bearing, size (m)]. Kept off the ferry dock's side (bearing 0.6). Solid (world/collision.js). */
 export const LAIR_ROCKS = [[24, 1.9, 1.1], [33, 2.6, 0.8], [27, 3.4, 1.4], [38, 4.1, 0.9], [22, 4.9, 1.0], [31, 5.6, 1.2], [40, 2.2, 0.7], [36, 3.9, 0.6]];
+
+// ---- the ferry's hidden rock islet (designer 2026-12-20): out at sea in ring 0, nothing marks it; the home-side dock stands on it ----
+/** The islet's centre (the same point as world/seabed.js ISLET_CENTRE). */
+export const ISLET_DIR = dirFromPole(FERRY.islet.dist, FERRY.islet.phi);
+export const ISLET_QUAT = frameQuat(ISLET_DIR, 0); // (its frame: +Y turned onto ISLET_DIR by the shortest arc, so bearing FERRY.islet.phi points straight away from the pole)
+const _iv = new THREE.Vector3();
+/** Direction `metres` from the islet's centre toward the islet's own compass angle `bearing`. */
+export function isletPoint(metres, bearing = 0) {
+  _iv.set(Math.sin(bearing) * metres, 0, Math.cos(bearing) * metres).applyQuaternion(ISLET_QUAT).addScaledVector(ISLET_DIR, R);
+  return _iv.clone().normalize();
+}
+/** A few boulders on the islet: [metres from its centre, bearing, size (m)]. Scenery (not solid); kept off the pad and the deck's line (bearing 3.0). */
+export const ISLET_ROCKS = [[7.5, 6.1, 1.4], [8.6, 5.3, 1.0], [6.5, 0.6, 1.2], [9, 1.5, 0.9], [8.5, 4.6, 0.8], [5.5, 5.0, 0.7], [4.5, 0.4, 0.6]];

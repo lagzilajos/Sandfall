@@ -1,12 +1,13 @@
 // The ferry (step 7): at each dock a wooden jetty on posts with a hand rail, two bollards and a FERRY sign, the plank truck pad at its land end (yellow ends) and a small
 // moored ferry boat bobbing beside the deck's sea end; a few rocks on the lair atoll's beach; the ride's boat out on the open sea; the black fade of the ride.
+// The islet's dock, boat, sign and rocks are hidden beyond FERRY.hideDist from the camera (designer 2026-12-20: nothing marks the islet; you have to find it).
 // Draw calls: per dock one merged static mesh, one sign text and one boat (the lair's are past the horizon from home, so never drawn there), the rocks, the ride boat.
 // Models obey the no-coplanar-faces rule: touching parts overlap by a visible margin, never share a face.
 import * as THREE from 'three';
 import { FERRY, PLANET_RADIUS as R } from '../config.js';
 import { Batch } from './batch.js';
-import { DOCKS } from '../game/ferry.js';
-import { LAIR_DIR, LAIR_ROCKS, lairPoint } from '../world/landmarks.js';
+import { DOCKS, isletShown } from '../game/ferry.js';
+import { LAIR_DIR, LAIR_ROCKS, lairPoint, ISLET_DIR, ISLET_ROCKS, isletPoint } from '../world/landmarks.js';
 import { LAIR_BARREL } from '../game/lair.js';
 import { barrelModel } from './stations.js';
 
@@ -67,11 +68,11 @@ function signTexture(sub) {
 
 export function createFerryView(scene, hf) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const boats = [];
+  const boats = [], hidable = []; // hidable: the islet's groups, drawn only within FERRY.hideDist
   for (const dock of Object.values(DOCKS)) {
     const g = new THREE.Group();
     g.position.copy(dock.mid).multiplyScalar(R); frameAt(dock.mid, dock.axis, g.quaternion);
-    scene.add(g);
+    scene.add(g); if (dock.id === 'islet') hidable.push(g);
     const half = dock.len / 2, top = FERRY.deck.top;
     // local (x, z) → the direction there (x = -across: see game/ferry.js) and a height above the sea → local y (the flat frame rises above the round planet away from its origin)
     const dirAt = (x, z) => dock.local(z, -x);
@@ -104,7 +105,7 @@ export function createFerryView(scene, hf) {
     S.box(0.12, 2.3, 0.12, K.post, sx0, sg + 1.0, sz);
     S.box(1.7, 0.78, 0.08, K.woodD, sx0, sg + 1.85, sz - 0.11); // (its back sunk 1 cm into the post)
     g.add(S.mesh(mat));
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.68), new THREE.MeshLambertMaterial({ map: signTexture(dock.id === 'home' ? 'to The Abyss' : 'home') }));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.68), new THREE.MeshLambertMaterial({ map: signTexture(dock.id === 'islet' ? 'to The Abyss' : 'back to the islet') }));
     face.position.set(sx0, sg + 1.85, sz - 0.11 - 0.052); face.rotation.y = Math.PI; g.add(face);
     if (dock.id === 'lair') { // the always-full water barrel on the beach beside the jetty's land end (game/lair.js), its tap toward the jetty
       const bx = -LAIR_BARREL.across, bz = LAIR_BARREL.along, barrel = barrelModel(mat);
@@ -125,6 +126,16 @@ export function createFerryView(scene, hf) {
     });
     g.add(S.mesh(mat));
   }
+  // the boulders on the rock islet (one mesh)
+  {
+    const g = new THREE.Group(); g.position.copy(ISLET_DIR).multiplyScalar(R); g.quaternion.setFromUnitVectors(_Y, ISLET_DIR); scene.add(g); hidable.push(g);
+    const S = new Batch();
+    ISLET_ROCKS.forEach(([m, b, size], i) => {
+      const x = Math.sin(b) * m, z = Math.cos(b) * m, h = hf.baseGroundHeight(isletPoint(m, b)) - (x * x + z * z) / (2 * R);
+      S.add(new THREE.DodecahedronGeometry(size, 0), i % 2 ? K.rock : K.rockD, x, h + size * 0.25, z, i * 0.7, i * 1.3, i * 0.4, new THREE.Vector3(1, 0.65, 0.9));
+    });
+    g.add(S.mesh(mat));
+  }
   // the ride's boat on the open sea, with its wake
   const ride = new THREE.Group(); ride.add(boatMesh(mat)); ride.add(wakeMesh()); ride.visible = false; scene.add(ride);
   // the fade
@@ -136,8 +147,9 @@ export function createFerryView(scene, hf) {
   return {
     ride,
     /** Bob the moored boats (a little up and down and a slow roll). */
-    update(dt) {
+    update(dt, camPos) {
       t += dt;
+      if (camPos) { const on = isletShown(camPos); for (const g of hidable) g.visible = on; }
       for (const b of boats) { b.mesh.position.y = b.y0 + Math.sin(t * 1.3 + b.ph) * 0.045; b.mesh.rotation.z = Math.sin(t * 0.9 + b.ph) * 0.025; b.mesh.rotation.x = Math.sin(t * 0.7 + b.ph) * 0.012; }
     },
     /** The ride's boat at unit `pos` heading along unit `heading` (null hides it). */

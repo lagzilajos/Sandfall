@@ -87,7 +87,7 @@ export function lairSink(lair, onTake = null) {
  *  ({ dir, facing }: unit vectors), elsewhere null (home). */
 export function wakeSpot(pos) {
   if (groundDistance(pos, LAIR_DIR) > ATOLL_RANGE) return null;
-  const t = rideTarget(DOCKS.home); // (the ride from home ends at the lair dock)
+  const t = rideTarget(DOCKS.islet); // (the ride from the islet ends at the lair dock)
   return { dir: t.stand, facing: t.facing };
 }
 

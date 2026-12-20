@@ -1,9 +1,9 @@
-// The ferry (step 7, designer 2026-12-18): a jetty with a moored boat and a truck pad on the home island and on the lair atoll on the far side of
+// The ferry (step 7, designer 2026-12-18): a jetty with a moored boat and a truck pad on a small rock islet out at sea (designer 2026-12-20: hidden, you have to find it) and on the lair atoll on the far side of
 // the planet. Once The Abyss ring is open, E at a jetty's boarding spot rides you to the other one (the truck goes along if it stands on the pad).
 // Pure logic, no rendering: the docks' places, the walkable deck, the ride's timeline.
 import * as THREE from 'three';
 import { FERRY, PLANET, PLANET_RADIUS as R } from '../config.js';
-import { dirFromPole, lairPoint, LAIR_DIR, HOURGLASS_DIR, groundDistance } from '../world/landmarks.js';
+import { isletPoint, lairPoint, LAIR_DIR, ISLET_DIR, groundDistance } from '../world/landmarks.js';
 
 /** planet.open once The Abyss (the last ring) is open. */
 export const ABYSS_OPEN = PLANET.goals.length + 1;
@@ -22,10 +22,10 @@ function makeDock(id, centre, point, bearing) {
   return { id, centre, bearing, a, b, mid, axis, side, len, local, pad: at(FERRY.pad[id]), board: local(len / 2 - FERRY.board, 0), boat: local(len / 2 - 3.2, FERRY.deck.half + 1.45) };
 }
 export const DOCKS = {
-  home: makeDock('home', HOURGLASS_DIR, dirFromPole, FERRY.home.bearing),
+  islet: makeDock('islet', ISLET_DIR, isletPoint, FERRY.islet.bearing),
   lair: makeDock('lair', LAIR_DIR, lairPoint, FERRY.lair.bearing),
 };
-const LIST = [DOCKS.home, DOCKS.lair];
+const LIST = [DOCKS.islet, DOCKS.lair];
 const COS_NEAR = LIST.map((d) => Math.cos((d.len / 2 + FERRY.deck.half + 1) / R));
 
 /** Where `dir` (any length) lies in the dock's deck frame, in metres: { along (toward the sea, 0 = the deck's middle), across }. */
@@ -60,7 +60,7 @@ export function truckOnPad(machinePos, padDir) { return groundDistance(machinePo
 /** The hint at a dock: why it doesn't run, or what E does. */
 export function ferryHint(dock, planetOpen) {
   if (ferryBlock(planetOpen)) return 'Opens with The Abyss';
-  return dock.id === 'home' ? 'E \u2014 take the ferry' : 'E \u2014 ferry home';
+  return dock.id === 'islet' ? 'E \u2014 take the ferry' : 'E \u2014 ferry home';
 }
 
 const _t = new THREE.Vector3();
@@ -72,13 +72,16 @@ function toward(at, to, out) {
 }
 /** Where a ride from `fromDock` (a DOCKS entry) ends: { dock, stand (the boarding spot), facing (unit tangent toward its island's centre), pad, truckHeading (the same, at the pad) }. */
 export function rideTarget(fromDock) {
-  const dock = fromDock.id === 'home' ? DOCKS.lair : DOCKS.home;
+  const dock = fromDock.id === 'islet' ? DOCKS.lair : DOCKS.islet;
   return { dock, stand: dock.board.clone(), facing: toward(dock.board, dock.centre, new THREE.Vector3()), pad: dock.pad.clone(), truckHeading: toward(dock.pad, dock.centre, new THREE.Vector3()) };
 }
-/** Admin key: the dock to jump to from `pos`: the lair dock from the home side of the planet, the home dock from the far side. */
-export function adminFerryDock(pos) {
+/** Is the camera (unit or any-length position) close enough to the islet's dock, boat, sign and rocks that they are drawn (FERRY.hideDist m)? Nothing else marks the islet. */
+export function isletShown(camPos) { return groundDistance(camPos, ISLET_DIR) <= FERRY.hideDist; }
+/** Admin key 6 (F3): cycles islet dock → lair dock → home (the spawn). From `pos`: near the islet → 'lair'; on the lair's side of the planet → 'home'; else → 'islet'. */
+export function adminFerryStop(pos) {
+  if (groundDistance(pos, ISLET_DIR) < 120) return 'lair';
   const l = Math.hypot(pos.x, pos.y, pos.z);
-  return (pos.x * LAIR_DIR.x + pos.y * LAIR_DIR.y + pos.z * LAIR_DIR.z) / l > pos.y / l ? DOCKS.home : DOCKS.lair;
+  return (pos.x * LAIR_DIR.x + pos.y * LAIR_DIR.y + pos.z * LAIR_DIR.z) / l > pos.y / l ? 'home' : 'islet';
 }
 
 // ---- the ride: FERRY.ride seconds; fade out at the dock, the boat on the open sea, fade out again, you stand at the other dock, fade in ----

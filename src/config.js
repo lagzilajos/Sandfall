@@ -324,12 +324,13 @@ export const LAIR = { angle: 2.95, phi: 3.5, vortexR: 14, rimIn: 18, rimOut: 45,
  *  lair to `riseH` m), the trip along the great circle to the home island until `travel`, then the orbit round it until `time` (`orbitR` m from the pole, `orbitH` m up,
  *  sweeping `orbitSweep` rad, ending on the hourglass). `cruiseH`: extra height half way. While it plays the fog is pushed out to `fog` [near, far] and the camera's far plane to `far`. */
 export const ENDING = { time: 14, rise: 2.5, travel: 10, riseH: 110, riseBack: 45, cruiseH: 230, orbitR: 120, orbitH: 150, orbitSweep: 2.4, fog: [900, 2600], far: 4200 };
-/** The ferry (step 7): a jetty with a moored boat and a truck pad on the home island and on the lair atoll; E at the boarding spot (once The Abyss is open) rides to the other one.
- *  home / lair: where each dock is (`at` metres from its island's centre, toward `bearing`: compass from the pole for home, the atoll's own compass for the lair, see world/landmarks.js lairPoint);
+/** The ferry (step 7): a jetty with a moored boat and a truck pad on a hidden rock islet out at sea (designer 2026-12-20: not on the home island, you have to find it) and on the lair atoll; E at the boarding spot (once The Abyss is open) rides to the other one.
+ *  islet: the rock islet (`dist` m from the pole toward compass `phi`, `r` m radius of its land; its dock is built toward `bearing` in the islet's own frame, away from home, see world/landmarks.js isletPoint) / lair: the atoll's dock (`bearing` in the atoll's own compass, lairPoint);
  *  pad: the truck pad's centre and radius (m from the island centre); deck: the jetty's land and sea ends (m from the island centre), half width and top height above the sea;
+ *  hideDist: the islet's dock, boat, sign and rocks are only drawn within this many metres of the camera (nothing marks the islet);
  *  board: metres from the deck's sea end where you board, range: E works this close to it; ride: seconds of the trip; truckRange: the truck within this of the pad's centre goes along. */
-export const FERRY = { home: { bearing: 5.2 }, lair: { bearing: 0.6 }, pad: { home: 32, lair: 36, radius: 6 }, deck: { home: [38.6, 54], lair: [42.6, 58], half: 1.1, top: 0.7 },
-  board: 1.2, range: 3, ride: 8, truckRange: 6 };
+export const FERRY = { islet: { dist: 450, phi: 3.0, r: 9, bearing: 3.0 }, lair: { bearing: 0.6 }, pad: { islet: 3, lair: 36, radius: 6 }, deck: { islet: [9.6, 25], lair: [42.6, 58], half: 1.1, top: 0.7 },
+  board: 1.2, range: 3, ride: 8, truckRange: 6, hideDist: 150 };
 
 /** The barricade round the lair's pit (step 7 task 3, designer 2026-12-18): 8 straight segments forming an octagon on the beach just outside the pit,
  *  each covering 45°. Corners at `radius` m from the atoll's centre (the middles at radius·cos 22.5° ≈ 18.2 m: the brief's 16–17 m is still under the

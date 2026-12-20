@@ -1,8 +1,13 @@
 // Natural seabed: home island at the north pole (+Y), ocean deepening outward in rings, and the lair atoll on the far side (step 7).
-import { ISLAND_ANGLE, RING_ANGLES, LAIR, PLANET_RADIUS } from '../config.js';
+import { ISLAND_ANGLE, RING_ANGLES, LAIR, FERRY, PLANET_RADIUS } from '../config.js';
 
 /** The lair atoll's centre (unit vector; world/landmarks.js LAIR_DIR is the same point as a THREE.Vector3). */
 export const LAIR_CENTRE = { x: Math.sin(LAIR.angle) * Math.sin(LAIR.phi), y: Math.cos(LAIR.angle), z: Math.sin(LAIR.angle) * Math.cos(LAIR.phi) };
+/** The ferry's rock islet's centre (designer 2026-12-20): FERRY.islet.dist m from the pole toward compass FERRY.islet.phi. */
+const _ia = FERRY.islet.dist / PLANET_RADIUS;
+export const ISLET_CENTRE = { x: Math.sin(_ia) * Math.sin(FERRY.islet.phi), y: Math.cos(_ia), z: Math.sin(_ia) * Math.cos(FERRY.islet.phi) };
+const ISLET_REACH = 45; // m from its centre where its slope has met the sea floor again
+const COS_ISLET = Math.cos(ISLET_REACH / PLANET_RADIUS);
 const LAIR_REACH = 90; // m from the atoll's centre where its slope has met the ocean floor again
 const COS_REACH = Math.cos(LAIR_REACH / PLANET_RADIUS);
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -18,6 +23,16 @@ export function atollHeight(d, base) {
   if (d <= rimOut + 7) return 0.3 - 0.8 * (d - rimOut) / 7;
   if (d >= LAIR_REACH) return base;
   return Math.min(-0.3, -0.5 + (base + 0.5) * smooth((d - rimOut - 7) / (LAIR_REACH - rimOut - 7)));
+}
+
+/** Natural height of the rock islet `d` metres from its centre, `base` = the sea floor it rises from: a flat top 0.4 m above the sea (a clear area for the truck pad and the jetty's land end)
+ *  out to r + 1 m, then a beach sloping to -0.9 m 6 m further out, down to the sea floor by ISLET_REACH. Never grass (<= 0.44). */
+export function isletHeight(d, base) {
+  const edge = FERRY.islet.r + 1;
+  if (d <= edge) return 0.4;
+  if (d <= edge + 6) return 0.4 - 1.3 * smooth((d - edge) / 6);
+  if (d >= ISLET_REACH) return base;
+  return Math.min(-0.3, -0.9 + (base + 0.9) * smooth((d - edge - 6) / (ISLET_REACH - edge - 6)));
 }
 
 export function angleFromPole(dir) {
@@ -67,6 +82,8 @@ export function seabedHeight(dir) {
   const l = Math.hypot(dir.x, dir.y, dir.z);
   const n = valueNoise((dir.x / l) * 40, (dir.y / l) * 40, (dir.z / l) * 40) * 0.3;
   const sea = Math.min(-0.3, profile(a) + n);
+  const ci = (dir.x * ISLET_CENTRE.x + dir.y * ISLET_CENTRE.y + dir.z * ISLET_CENTRE.z) / l;
+  if (ci > COS_ISLET) return isletHeight(Math.acos(Math.min(1, ci)) * PLANET_RADIUS, sea);
   const c = (dir.x * LAIR_CENTRE.x + dir.y * LAIR_CENTRE.y + dir.z * LAIR_CENTRE.z) / l;
   if (c <= COS_REACH) return sea;
   return atollHeight(Math.acos(Math.min(1, c)) * PLANET_RADIUS, sea);

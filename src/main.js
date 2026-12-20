@@ -53,7 +53,7 @@ import { newHandSea, aimedAtOpenSea, scoopHandSea, scoopHandBlock, spillHandSea 
 import { newCauldron, seaAvailable, pourIn, pourBlock as cauldronPourBlock, stirBlock, stirTick, autoStirTick, syncCauldron, takeBlock, takeFuel, fuelPumpFromCauldron, cauldronHint } from './game/cauldron.js';
 import { createCauldron } from './render/cauldron.js';
 import { setObstacleRadius, setObstacleEnabled, setMachineObstacle, OBSTACLES, JETTY_OBSTACLES, HUT_DOOR_ID, HANGAR_DOOR_ID, TARP_ID } from './world/collision.js';
-import { DOCKS, dockAt, ferryBlock, ferryHint, truckOnPad, rideTarget, ridePhase, seaPoint, adminFerryDock } from './game/ferry.js';
+import { DOCKS, dockAt, ferryBlock, ferryHint, truckOnPad, rideTarget, ridePhase, seaPoint, adminFerryStop } from './game/ferry.js';
 import { createFerryView } from './render/ferry.js';
 import { newLair, addLairSand, lairSink, vortexTakes, nearLair, wakeSpot, nearBarrel, barrelFill } from './game/lair.js';
 import { createVortexView } from './render/vortex.js';
@@ -692,7 +692,7 @@ function ferryFrame(dt) {
     camera.up.copy(_fPos); camera.lookAt(_fLook.copy(_fPos).multiplyScalar(PLANET_RADIUS + 1.2).addScaledVector(_fHead, 2.5));
   } else syncCamera(dt);
   ferryView.setFade(ph.fade);
-  if (ph.done) { ferry.riding = false; ferryView.setFade(0); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'Home'); save(); }
+  if (ph.done) { ferry.riding = false; ferryView.setFade(0); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'The rock islet'); save(); }
   return ferry.riding;
 }
 const menu = createMenu({
@@ -882,7 +882,7 @@ function frame(now) {
   if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
     if (r.gift && (ferry.riding || fly.on || endingOpen)) r.gift = null; // (not mid-ride, nor during the ending)
-    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const d = adminFerryDock(player.pos); arriveAt(rideTarget(d === DOCKS.home ? DOCKS.lair : DOCKS.home), false); hud.toast(d === DOCKS.home ? 'Home dock' : 'Lair dock'); } else if (r.gift.id === 'ending') { startEnding(); } else if (r.gift.id === 'vortex' && (lair.stage === 'hole' || lair.stage === 'done')) { const v = addHoleSand(lair, r.gift.hole); if (v.taken > 0 || v.finished) onVortexTake(v.taken, false, null, v.finished); hud.toast(lair.stage === 'hole' ? `Monster's hole ${Math.floor(lair.fill)} / ${LAIR.holeFill}` : 'The hole is full'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'bossdmg') { const b = lair.boss; if (lair.stage === 'boss' && targetable(b)) hitBoss(b, null, r.gift.amount); hud.toast(lair.stage !== 'boss' ? 'No sea monster' : targetable(b) ? `Sea monster ${Math.ceil(b.hp)} / ${BOSS.hp}` : 'It is not up'); } else if (r.gift.id === 'barricade') { buildAll(lair.barricade); syncBarricadeSolids(); hud.toast('Barricade built'); } else if (r.gift.id === 'coins') { wallet.money += r.gift.amount; moneySeen += r.gift.amount; /* (admin coins are not earned) */ } else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (!['time', 'ferry', 'vortex', 'bossdmg', 'barricade', 'ending'].includes(r.gift.id)) hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
+    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const stop = adminFerryStop(player.pos); if (stop === 'home') { const sp = spawnState(heightfield); arriveAt({ stand: sp.pos.clone().normalize(), facing: sp.forward.clone(), pad: sp.pos.clone().normalize(), truckHeading: sp.forward.clone() }, false); } else arriveAt(rideTarget(stop === 'islet' ? DOCKS.lair : DOCKS.islet), false); hud.toast(stop === 'home' ? 'Home' : stop === 'islet' ? 'Islet dock' : 'Lair dock'); } else if (r.gift.id === 'ending') { startEnding(); } else if (r.gift.id === 'vortex' && (lair.stage === 'hole' || lair.stage === 'done')) { const v = addHoleSand(lair, r.gift.hole); if (v.taken > 0 || v.finished) onVortexTake(v.taken, false, null, v.finished); hud.toast(lair.stage === 'hole' ? `Monster's hole ${Math.floor(lair.fill)} / ${LAIR.holeFill}` : 'The hole is full'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'bossdmg') { const b = lair.boss; if (lair.stage === 'boss' && targetable(b)) hitBoss(b, null, r.gift.amount); hud.toast(lair.stage !== 'boss' ? 'No sea monster' : targetable(b) ? `Sea monster ${Math.ceil(b.hp)} / ${BOSS.hp}` : 'It is not up'); } else if (r.gift.id === 'barricade') { buildAll(lair.barricade); syncBarricadeSolids(); hud.toast('Barricade built'); } else if (r.gift.id === 'coins') { wallet.money += r.gift.amount; moneySeen += r.gift.amount; /* (admin coins are not earned) */ } else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (!['time', 'ferry', 'vortex', 'bossdmg', 'barricade', 'ending'].includes(r.gift.id)) hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
   if (adminOn) {
     if (adminLayers.grid) adminOverlay.update(dt, player.pos);
     const cell = heightfield.cellAt(player.pos);
@@ -922,7 +922,7 @@ function frame(now) {
     hourglass.update(dt, sand.pile, upgrades.levels.crack); terrain.update(camera); renderAll(false);
     signalReady(); requestAnimationFrame(frame); return;
   }
-  ferryView.update(dt); // the moored boats bob
+  ferryView.update(dt, camera.position); // the moored boats bob; the islet's dock is drawn only up close
   vortexView.update(dt, camera.position, lair); bossView.update(dt, lair, camera.position); holeView.update(dt, lair, camera.position); vortexSplashT = Math.max(0, vortexSplashT - dt); shakeT = Math.max(0, shakeT - dt);
   if (endingPending && !ferry.riding) { endingPending = false; startEnding(); }
   if (fly.on || endingOpen) { // the ending: the fly-around (input off but Esc / Space skip it), then its screen over the world (Keep playing closes it)

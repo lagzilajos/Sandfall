@@ -289,6 +289,14 @@ pad with its load. No input, thirst or damage during the ride; the game saves on
 the truck can't drive onto it. Later tasks: pour 3000 sand into the vortex → the boss crawls out; build walls round the vortex (and upgrade
 them) to trap it and shoot it; then fill its hole with 6000 sand → a fly-around and the ending screen.
 
+**Designer change 2026-12-20 (the hidden dock):** the ferry's home-side dock is not on the home island any more. It stands on a small **rock islet**
+out at sea (`FERRY.islet`: 450 m from the pole toward compass 3.0, 9 m radius of flat land at 0.4 m, a beach sloping into the shallow ring-0 sea,
+a few scenery boulders) with the same jetty (pointing away from home), moored boat, FERRY sign and truck pad. **Nothing marks it**: no pillar, HUD
+marker or radar dot, and its dock, boat, sign and boulders are only drawn within `FERRY.hideDist` (150 m) of the camera; you find it by looking,
+and reach it by building land or walls out from home (the truck may drive there over player land and use the pad). Rules are unchanged: opens with
+The Abyss, 8 s ride, the truck on the pad goes along, the lair side as before; `E — ferry home` at the lair lands you at the islet dock. Passing
+out still wakes you at home (or at the lair dock on the atoll). F3 key 6 cycles islet dock → lair dock → home. No save migration.
+
 **Designer change 2026-12-18 (step 7, task 2: the vortex):** the pit holds a whirlpool (spinning water, a funnel into the middle, foam spirals and a
 foam ring, faint glow at night). Sand that lands within `LAIR.vortexR` (14 m) of its centre — thrown from hands or a tool, poured by the truck's pour
 pipe or dropped by the grab — goes into `lair.fill` instead of the ground (the pit is too deep to fill cell by cell); what it can't take stays with

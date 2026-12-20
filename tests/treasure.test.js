@@ -390,5 +390,5 @@ test('admin keys 3 and 4 give 1000 coins and 1000 sand (and never reach the hotb
   expect(routeNumberKey(true, l, 2)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[0] }); expect(ADMIN_GIFTS[0]).toMatchObject({ id: 'coins', amount: 1000 });
   expect(routeNumberKey(true, l, 3)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[1] }); expect(ADMIN_GIFTS[1]).toMatchObject({ id: 'sand', amount: 1000 });
   expect(routeNumberKey(false, l, 2).gift).toBeNull();
-  expect(adminGiftLine()).toBe('3 +1000 coins \u00b7 4 +1000 sand \u00b7 5 dusk / morning \u00b7 6 lair dock / home \u00b7 7 +500 vortex / +1000 hole \u00b7 8 -100 sea monster \u00b7 9 build barricade \u00b7 0 replay ending');
+  expect(adminGiftLine()).toBe('3 +1000 coins \u00b7 4 +1000 sand \u00b7 5 dusk / morning \u00b7 6 islet / lair dock / home \u00b7 7 +500 vortex / +1000 hole \u00b7 8 -100 sea monster \u00b7 9 build barricade \u00b7 0 replay ending');
 });

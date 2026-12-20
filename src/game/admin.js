@@ -37,7 +37,7 @@ export const ADMIN_GIFTS = [
   { id: 'coins', name: '+1000 coins', amount: 1000 },
   { id: 'sand', name: '+1000 sand', amount: 1000 },
   { id: 'time', name: 'dusk / morning', amount: 0 }, // key 5: by day jump to dusk, at night back to the morning (`adminJump` in game/daynight.js)
-  { id: 'ferry', name: 'lair dock / home', amount: 0 }, // key 6: jump to the lair atoll's ferry dock, from the far side back to the home dock (step 7; game/ferry.js adminFerryDock)
+  { id: 'ferry', name: 'islet / lair dock / home', amount: 0 }, // key 6: cycle: the hidden islet's ferry dock, the lair atoll's dock, home (step 7; game/ferry.js adminFerryStop)
   { id: 'vortex', name: '+500 vortex / +1000 hole', amount: 500, hole: 1000 }, // key 7: pour 500 sand straight into the lair's vortex (step 7 task 2, for testing; game/lair.js addLairSand), or 1000 into the beaten monster's hole (task 4)
   { id: 'bossdmg', name: '-100 sea monster', amount: 100 }, // key 8: 100 damage to the sea monster while it fights (step 7 task 3, for testing)
   { id: 'barricade', name: 'build barricade', amount: 0 }, // key 9: every barricade slot gets sandbags, broken ones are mended (step 7 task 3; game/barricade.js buildAll)
