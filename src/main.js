@@ -59,7 +59,13 @@ import { newLair, addLairSand, lairSink, vortexTakes, nearLair, wakeSpot, nearBa
 import { createVortexView } from './render/vortex.js';
 import { tickBoss, hitBoss, punchBoss, faintReset, hurtPlayer, fighting, phaseTop, targetable, GROUND_R } from './game/boss.js';
 import { slotAt, useSlot, hint as barricadeHint, damage as damageSegment, standing, builtCount, buildAll, segMid, SEGMENTS, MID_R } from './game/barricade.js';
-import { bossBeaten } from './game/lair.js';
+import { bossBeaten, addHoleSand, fillPit } from './game/lair.js';
+import { createHoleView } from './render/hole.js';
+import { flyPose, flyAheadDir } from './render/flyaround.js';
+import { createEndingScreen } from './ui/ending.js';
+import { newStats, bump, countDay, countCoins, endingRows } from './game/stats.js';
+import { landArea } from './game/planet.js';
+import { ENDING } from './config.js';
 import { launchBubble, hunterCount, releaseHunters, aliveCount } from './game/crabs.js';
 import { createBossView } from './render/boss.js';
 import { createBarricadeView } from './render/barricade.js';
@@ -244,7 +250,8 @@ const lair = newLair(); // the boss's lair on the far-side atoll (step 7): sand 
 const vortexView = createVortexView(scene, scenery.water.material); // the whirlpool in the atoll's pit
 let shakeT = 0, vortexSplashT = 0; const _shake = new THREE.Vector3(), _vSplash = new THREE.Vector3();
 /** Sand landed in the vortex (hands, the pour pipe, a grab drop or the admin key): the glints flare, a small splash (not every pour step), and when it is full: the rumble and "Something is waking up…". */
-function onVortexTake(taken, woke, dir) {
+function onVortexTake(taken, woke, dir, finished = false) {
+  if (finished) finishHole();
   vortexView.feed(taken);
   if (dir && vortexSplashT <= 0) { vortexSplashT = 0.3; throwFx.splash(_vSplash.copy(dir).multiplyScalar(PLANET_RADIUS + 0.15)); }
   if (woke) { shakeT = 1.8; vortexView.rumble(1.8); hud.ringToast('Something is waking up\u2026'); save(); }
@@ -252,7 +259,54 @@ function onVortexTake(taken, woke, dir) {
 const bossView = createBossView(scene, scenery.water.material); // the sea monster in the pit, its claws and eyes, the ground slam's glow, the dry hole once it is beaten (step 7 task 3)
 const barricadeView = createBarricadeView(scene, heightfield); // the 8 barricade segments round the pit (and the ghosts of empty slots)
 /** The barricade segments that stand are solid (player, crabs, truck); missing or broken ones are not. */
-function syncBarricadeSolids() { for (let i = 0; i < SEGMENTS; i++) setObstacleEnabled(barricadeId(i), standing(lair.barricade, i)); }
+function syncBarricadeSolids() { const up = lair.stage === 'vortex' || lair.stage === 'boss'; for (let i = 0; i < SEGMENTS; i++) setObstacleEnabled(barricadeId(i), up && standing(lair.barricade, i)); } // (after the win the barricade is gone: it is not drawn, so it is not solid either)
+const holeView = createHoleView(scene, heightfield, scenery.water.material); // the beaten monster's hole, its sand floor rising as it fills (step 7 task 4)
+// --- the ending (step 7 task 4): the full hole becomes land, then the fly-around (render/flyaround.js) and the ending screen (ui/ending.js) ---
+const tally = newStats(); // the ending's counters (game/stats.js), saved as `stats`
+let moneySeen = 0; // the wallet when coins were last counted (coins earned = every rise)
+const fly = { on: false, t: 0, skip: false, start: new THREE.Vector3(), pose: { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3() } };
+let endingPending = false, endingOpen = false;
+const _flyAhead = new THREE.Vector3();
+/** The hole is full (its stage is already 'done'): the pit becomes real land (one heightfield change), the barricade's solids go, and the game is saved.
+ *  The fly-around starts at the next frame (not in the middle of the throw or pour that filled it). Never runs again: a 'done' lair takes no sand. */
+function finishHole() {
+  fillPit(heightfield); syncBarricadeSolids();
+  save(); endingPending = true;
+}
+/** The fly-around starts (also admin key 0): input off, HUD hidden, the far plane pushed out (the fog in renderAll). The player stays where they stood. */
+function startEnding() {
+  if (fly.on || endingOpen) return;
+  fly.on = true; fly.t = 0; fly.skip = false; fly.start.copy(camera.position);
+  dropHose(); marker.visible = false; wallMarker.mesh.visible = false; wallView.setGhost(null); ghostCheck = null;
+  gunAiming = false; updateZoom(1, false); hud.setGunCross(null); hud.setScope(false);
+  camera.far = ENDING.far; camera.updateProjectionMatrix();
+}
+/** One frame of the fly-around (Esc / Space skip to its end). */
+function flyFrame(dt, inp) {
+  fly.t += dt;
+  if ((inp.jump && fly.t > 0.6) || fly.skip) fly.t = ENDING.time; // (a Space still held from before doesn't skip it at once)
+  const t = Math.min(ENDING.time, fly.t), p = flyPose(t, fly.start, heightfield.groundHeight(HOURGLASS_DIR), fly.pose);
+  camera.position.copy(p.pos); camera.up.copy(p.up); camera.lookAt(p.look);
+  terrain.warm(flyAheadDir(t, 1.2, _flyAhead), 0.75, 30); // the coarse ground ahead is built before the camera gets there
+  if (fly.t >= ENDING.time) endFly();
+}
+/** The fly-around is over: the camera goes back to the player (where they stood), the far plane back; then the ending screen. */
+function endFly() {
+  fly.on = false; fly.skip = false;
+  camera.far = 1500; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0);
+  syncCamera();
+  openEnding();
+}
+const endingScreen = createEndingScreen({ onClose: () => closeEnding() });
+function openEnding() {
+  endingOpen = true; input.menuOpen = true;
+  endingScreen.show(endingRows(tally, landArea(planet), lair.stage === 'hole' || lair.stage === 'done'));
+  if (document.pointerLockElement) document.exitPointerLock(); // free the cursor for the button
+}
+function closeEnding() {
+  if (!endingOpen) return;
+  endingOpen = false; endingScreen.hide(); input.menuOpen = false; input.requestLock();
+}
 const BOSS_NEAR = 150;
 const _gunLair = { get boss() { return lair.stage === 'boss' ? lair.boss : null; } }; // (the sand gun's balls test the monster and the barricade near the atoll) // m from the atoll's centre: the monster acts (and its bar shows) while you are this close
 const _bDir = new THREE.Vector3(), _bFwd = new THREE.Vector3(), _bEye = new THREE.Vector3(), _bossRng = Math.random;
@@ -275,7 +329,7 @@ function bossFrame(dt) {
   if (ev.surfaced) { shakeT = Math.max(shakeT, 2.0); hud.ringToast('The sea monster rises!'); }
   if (ev.dive) { barricadeView.shake(BOSS.diveTime); shakeT = Math.max(shakeT, 1.2); hud.ringToast(`Phase ${b.phase + 1}: it is angry!`); save(); }
   if (ev.dying) { shakeT = Math.max(shakeT, 2.5); }
-  if (ev.died) { bossBeaten(lair); releaseHunters(crabs); hud.ringToast('The sea monster is beaten!'); save(); }
+  if (ev.died) { bossBeaten(lair); syncBarricadeSolids(); releaseHunters(crabs); hud.ringToast('The sea monster is beaten!'); save(); }
 }
 let barricadeSlot = -1; // the barricade slot you stand at this frame (-1: none)
 /** E at a barricade slot: build sandbags (sand you carry, then the truck's bed when it is parked within BARRICADE.truckRange m), or upgrade / repair with coins. */
@@ -549,7 +603,7 @@ function closeShop() {
 const params = new URLSearchParams(location.search);
 let playing = params.has('autoplay'); // test scripts skip the menu
 let resetting = false, saveTimer = 0;
-const game = { gun, heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock, lair };
+const game = { gun, heightfield, player, sand, surv, upgrades, evap, wallet, pump, pail, treasure, cauldron, hut, hangar, gunLock, machine, planet, stations, clock, lair, tally };
 if (params.has('debugFill')) {
   // Performance test: turn a wide ring of sea around the island into land.
   resetting = true; // never save this debug world
@@ -580,11 +634,14 @@ function applyLoaded(l) {
   player.pos.copy(l.player.pos); player.forward.copy(l.player.forward); player.pitch = l.player.pitch;
   player.lastSafe.copy(l.player.lastSafe); player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0; // never load into the water
   Object.assign(sand, l.sand); Object.assign(surv, l.surv); Object.assign(upgrades, l.upgrades);
-  Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); Object.assign(gunLock, l.gunLock); Object.assign(machine, l.machine); wallet.money = l.money;
+  Object.assign(evap, l.evap); Object.assign(pump, l.pump); Object.assign(pail, l.pail); spillHandSea(handSea); Object.assign(cauldron, l.cauldron); Object.assign(treasure, l.treasure); Object.assign(hut, l.hut); Object.assign(hangar, l.hangar); Object.assign(gunLock, l.gunLock); Object.assign(machine, l.machine); wallet.money = l.money; moneySeen = l.money; // (coins the furnace made while you were away count as earned)
+  Object.assign(tally, l.tally); // (older saves: every counter at 0)
   shelf.sync(treasure.shelf);
   recount(planet, heightfield); planet.open = l.planet.open; updatePlanet(planet); // (old saves: the rings the land already earned are open, with no toast)
   Object.assign(clock, l.clock); // (older saves: morning)
-  Object.assign(lair, l.lair); syncBarricadeSolids(); // (older saves: a fresh vortex, no barricade)
+  Object.assign(lair, l.lair); // (older saves: a fresh vortex, no barricade)
+  if (lair.stage === 'done') fillPit(heightfield); // (the finished hole is land: the save has its cells already, this only mends one that doesn't)
+  syncBarricadeSolids();
   clearBalls(gun); gun.ammo = l.gun.ammo; // (the ammo is saved, the balls in flight are not)
   clearCrabs(crabs); crabsView.clear(); surv.regenPause = 0; // (crabs are not saved)
   stations.built = l.stations.built; stationsView.reset(); syncStationSolids();
@@ -663,11 +720,13 @@ function pause() {
   playing = false; input.keysWithoutLock = false; pausedAt = performance.now(); save(); menu.show();
   if (document.pointerLockElement) document.exitPointerLock(); // free the cursor for the menu
 }
-input.onLockChange((locked) => { if (!locked && playing && !benchOpen && !shopOpen) pause(); });
+input.onLockChange((locked) => { if (!locked && fly.on) { fly.skip = true; return; } if (!locked && playing && !benchOpen && !shopOpen && !endingOpen) pause(); }); // (Esc during the fly-around skips it)
 // Esc in the pause menu continues. The browser won't re-capture the mouse from a key press,
 // so the game runs with the keyboard and asks for a click to look around.
 // (Ignore an Esc right after pausing: some browsers also deliver the Esc that released the mouse.)
 input.onEscape(() => {
+  if (fly.on) { fly.skip = true; return; }
+  if (endingOpen) { closeEnding(); return; }
   if (performance.now() - pausedAt < 400) return;
   if (benchOpen) { closeBench(); return; }
   if (shopOpen) { closeShop(); return; }
@@ -695,7 +754,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { holeView, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, fillPit, finishHole, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -752,6 +811,7 @@ const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position);
+  if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
   if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); bossView.setNight(nf); }
   renderer.info.reset();
@@ -810,19 +870,19 @@ function frame(now) {
   const inp = input.sample();
   if (window.__debug.queue.length) Object.assign(inp, window.__debug.queue.shift());
   if (window.__debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
-  hud.setVisible(playing);
+  hud.setVisible(playing && !fly.on && !endingOpen);
   if (updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
-  { const near = nearLair(player.pos) && !ferry.riding, atLair = lair.stage === 'vortex' && near, atBoss = lair.stage === 'boss' && near; // near the lair the vortex bar (then the sea monster's health) takes the planet meter's place
-    hud.setPlanet(benchOpen || shopOpen || atLair || atBoss ? null : planetProgress(planet));
-    hud.setVortex(benchOpen || shopOpen || !atLair ? null : { fill: lair.fill, goal: LAIR.wakeFill });
+  { const near = nearLair(player.pos) && !ferry.riding, atLair = lair.stage === 'vortex' && near, atBoss = lair.stage === 'boss' && near, atHole = lair.stage === 'hole' && near; // near the lair the vortex bar (then the sea monster's health, then its hole) takes the planet meter's place
+    hud.setPlanet(benchOpen || shopOpen || atLair || atBoss || atHole ? null : planetProgress(planet));
+    hud.setVortex(benchOpen || shopOpen || !(atLair || atHole) ? null : atHole ? { fill: lair.fill, goal: LAIR.holeFill, hole: true } : { fill: lair.fill, goal: LAIR.wakeFill });
     hud.setBoss(benchOpen || shopOpen || !atBoss ? null : { hp: lair.boss.hp, max: BOSS.hp, phase: lair.boss.phase + 1, diving: lair.boss.state === 'dive' }); }
   hud.setClock(benchOpen || shopOpen ? null : { text: clockText(clock), night: isNight(clock) });
   stationsView.update(playing ? dt : 0, camera.position, planet.open, stations);
   if (playing) tickStations(stations, dt);
   if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
-    if (r.gift && ferry.riding) r.gift = null; // (not mid-ride)
-    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const d = adminFerryDock(player.pos); arriveAt(rideTarget(d === DOCKS.home ? DOCKS.lair : DOCKS.home), false); hud.toast(d === DOCKS.home ? 'Home dock' : 'Lair dock'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'bossdmg') { const b = lair.boss; if (lair.stage === 'boss' && targetable(b)) hitBoss(b, null, r.gift.amount); hud.toast(lair.stage !== 'boss' ? 'No sea monster' : targetable(b) ? `Sea monster ${Math.ceil(b.hp)} / ${BOSS.hp}` : 'It is not up'); } else if (r.gift.id === 'barricade') { buildAll(lair.barricade); syncBarricadeSolids(); hud.toast('Barricade built'); } else if (r.gift.id === 'coins') wallet.money += r.gift.amount; else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (!['time', 'ferry', 'vortex', 'bossdmg', 'barricade'].includes(r.gift.id)) hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
+    if (r.gift && (ferry.riding || fly.on || endingOpen)) r.gift = null; // (not mid-ride, nor during the ending)
+    if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const d = adminFerryDock(player.pos); arriveAt(rideTarget(d === DOCKS.home ? DOCKS.lair : DOCKS.home), false); hud.toast(d === DOCKS.home ? 'Home dock' : 'Lair dock'); } else if (r.gift.id === 'ending') { startEnding(); } else if (r.gift.id === 'vortex' && (lair.stage === 'hole' || lair.stage === 'done')) { const v = addHoleSand(lair, r.gift.hole); if (v.taken > 0 || v.finished) onVortexTake(v.taken, false, null, v.finished); hud.toast(lair.stage === 'hole' ? `Monster's hole ${Math.floor(lair.fill)} / ${LAIR.holeFill}` : 'The hole is full'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'bossdmg') { const b = lair.boss; if (lair.stage === 'boss' && targetable(b)) hitBoss(b, null, r.gift.amount); hud.toast(lair.stage !== 'boss' ? 'No sea monster' : targetable(b) ? `Sea monster ${Math.ceil(b.hp)} / ${BOSS.hp}` : 'It is not up'); } else if (r.gift.id === 'barricade') { buildAll(lair.barricade); syncBarricadeSolids(); hud.toast('Barricade built'); } else if (r.gift.id === 'coins') { wallet.money += r.gift.amount; moneySeen += r.gift.amount; /* (admin coins are not earned) */ } else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (!['time', 'ferry', 'vortex', 'bossdmg', 'barricade', 'ending'].includes(r.gift.id)) hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
   if (adminOn) {
     if (adminLayers.grid) adminOverlay.update(dt, player.pos);
     const cell = heightfield.cellAt(player.pos);
@@ -831,7 +891,8 @@ function frame(now) {
       carried: sand.carried, water: surv.water, evapTank: evap.tank, evapCap: evapStats(evap).tank, evapReserve: evap.reserve, evapReserveCap: evapStats(evap).reserve, money: Math.floor(wallet.money), fps: window.__stats.fps,
       wall: heightfield.wall, wallLevel: heightfield.wall ? wallLevel(heightfield.wall) : 0, layers: adminLayers, treasure, nearFinds: field.list.length });
   }
-  hotbar.setVisible(playing && !inCab && !ferry.riding); machineBar.setVisible(playing && inCab && !ferry.riding);
+  const cinematic = fly.on || endingOpen; // (the ending: no hotbar, no HUD)
+  hotbar.setVisible(playing && !inCab && !ferry.riding && !cinematic); machineBar.setVisible(playing && inCab && !ferry.riding && !cinematic);
   workbench.update(upgrades.bank);
   if (!playing) {
     // Paused / title menu: the world is a frozen picture (nothing advances: no boiling, no pile, no animation).
@@ -840,7 +901,8 @@ function frame(now) {
     if (!menu.title) renderAll(false); // the title menu's picture covers the canvas completely
     signalReady(); requestAnimationFrame(frame); return;
   }
-  tickClock(clock, dt); // (only here: not on the title menu or while paused; the workbench and shop screens below keep it running like the pile)
+  { const before = clock.t; tickClock(clock, dt); countDay(tally, before, clock.t); } tally.time += dt; moneySeen = countCoins(tally, moneySeen, wallet.money); // the ending's counters: a day passes when the clock wraps to the morning; play time; coins gained
+  // (tickClock only here: not on the title menu or while paused; the workbench and shop screens below keep it running like the pile)
   hutView.update(dt); hangarView.update(dt); gunshopView.update(dt);
   { const blocked = hutView.doorBlocked(); if (blocked !== hutDoorBlocked) { hutDoorBlocked = blocked; setObstacleEnabled(HUT_DOOR_ID, blocked); } }
   { const blocked = hangarView.doorBlocked(); if (blocked !== hangarDoorBlocked) { hangarDoorBlocked = blocked; setObstacleEnabled(HANGAR_DOOR_ID, blocked); } }
@@ -861,7 +923,16 @@ function frame(now) {
     signalReady(); requestAnimationFrame(frame); return;
   }
   ferryView.update(dt); // the moored boats bob
-  vortexView.update(dt, camera.position, lair); bossView.update(dt, lair, camera.position); vortexSplashT = Math.max(0, vortexSplashT - dt); shakeT = Math.max(0, shakeT - dt);
+  vortexView.update(dt, camera.position, lair); bossView.update(dt, lair, camera.position); holeView.update(dt, lair, camera.position); vortexSplashT = Math.max(0, vortexSplashT - dt); shakeT = Math.max(0, shakeT - dt);
+  if (endingPending && !ferry.riding) { endingPending = false; startEnding(); }
+  if (fly.on || endingOpen) { // the ending: the fly-around (input off but Esc / Space skip it), then its screen over the world (Keep playing closes it)
+    tickPile(sand, dt, stats.pileRate, stats.pileMax);
+    if (fly.on) flyFrame(dt, inp); else if (inp.interact) closeEnding();
+    updateBenchLabel(false); updateEvapLabel(false);
+    hourglass.update(dt, sand.pile, upgrades.levels.crack); throwFx.update(dt);
+    terrain.update(camera, fly.on ? 40 : undefined); renderAll(false);
+    signalReady(); requestAnimationFrame(frame); return;
+  }
   if (ferry.riding) {
     tickPile(sand, dt, stats.pileRate, stats.pileMax);
     ferryFrame(dt);
@@ -909,7 +980,7 @@ function frame(now) {
     const inHut = insideHut(player.pos);
     const dockNow = swimming ? null : dockAt(player.pos); // a ferry jetty's boarding spot within reach
     const barrelNow = !swimming && !dockNow && nearBarrel(player.pos); // the always-full water barrel at the lair dock
-    barricadeSlot = !swimming && !dockNow && !barrelNow && nearLair(player.pos, 40) ? slotAt(player.pos) : -1; // a barricade slot round the lair's pit (step 7 task 3)
+    barricadeSlot = !swimming && !dockNow && !barrelNow && (lair.stage === 'vortex' || lair.stage === 'boss') && nearLair(player.pos, 40) ? slotAt(player.pos) : -1; // (gone once the monster is beaten) // a barricade slot round the lair's pit (step 7 task 3)
     const stationNow = nearestSpot(planet, player.pos); // a water station spot (outline or built) of an open ring within reach, swimming or not
     const benchDist = groundDistance(player.pos, WORKBENCH_DIR), doorDist = groundDistance(player.pos, HUT_DOOR_DIR);
     // the locked door: just outside it (never from inside the hut); at the door the door wins over the bench beside it
@@ -1099,6 +1170,7 @@ function frame(now) {
         // into the treasure bag (a full bag leaves it lying there)
         const kind = pickUp(treasure, findNow, stats.bagMax);
         if (kind) {
+          bump(tally, 'treasures');
           const p = findPoint(findNow, heightfield, _findPt, 0.1); // it flies from where it lay into your hand
           hud.toast(`+ ${kindOf(kind).name} (${treasure.bag.length}/${stats.bagMax})`); hands.pickupFly(kind, handsSpace(p)); save();
         }
@@ -1199,6 +1271,7 @@ function frame(now) {
     } else if (inp.throw && holdsSand(held(inv))) {
       if (held(inv) === 'hands' && poolAmount() <= 0) { // bare, empty hands: a punch (a miss still plays the jab; nothing else happens)
         const pr = punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab });
+        if (pr.killed) bump(tally, 'crabs');
         if (pr.ok) { hands.punch(); if (!pr.crab && lair.stage === 'boss') punchBoss(lair.boss, camera.position, PUNCH.range); } // (the sea monster takes 1 a punch, if you can reach it)
       } else if (poolAmount() > 0 && !canBuild) refuse(); // too deep: the sand stays in the bag (the ring is red)
       else if (poolAmount() > 0) {
@@ -1281,6 +1354,7 @@ function frame(now) {
   if (!inCab && !surv.passedOut) hud.setGunCross(gunCrossR); else hud.setGunCross(null);
   if (liveBalls(gun) > 0 || gun.cd > 0 || gun.kick > 0) { // the sand gun's balls fly, hit crabs and land (a puff each: sand grains on land, a splash on water)
     const o = tickBalls(gun, stats.gun, heightfield, crabs, _gFrom.copy(player.pos).normalize(), dt, nearLair(player.pos, BOSS_NEAR) ? _gunLair : null);
+    if (o.kills > 0) bump(tally, 'crabs', o.kills);
     if (o.bossHits > 0) hud.toast(o.eyeHits > 0 ? 'Eye hit! \u00d73' : `Sea monster ${Math.ceil(lair.boss.hp)}`);
     for (let i = 0; i < o.puffs; i++) {
       const p = gun.puffs[(gun.puffN - 1 - i + gun.puffs.length * 4) % gun.puffs.length];

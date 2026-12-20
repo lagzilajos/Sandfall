@@ -373,7 +373,9 @@ test('admin keys: 1 grid, 2 treasure; they never reach the hotbar while admin is
   expect(routeNumberKey(true, l, 0)).toEqual({ slot: -1, toggled: 'grid', gift: null }); expect(l.grid).toBe(false);
   expect(adminLayerLine(l)).toBe('1 Grid ✗ · 2 Treasure glow ✓');
   expect(routeNumberKey(true, l, 7)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[5] }); // key 8: the sea monster -100 (step 7 task 3)
-  expect(routeNumberKey(true, l, 9)).toEqual({ slot: -1, toggled: null, gift: null }); // no layer or gift on that key
+  expect(routeNumberKey(true, l, 9)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[7] }); expect(ADMIN_GIFTS[7]).toMatchObject({ id: 'ending' }); // key 0: replay the ending (step 7 task 4)
+  expect(routeNumberKey(true, l, 10)).toEqual({ slot: -1, toggled: null, gift: null }); // no layer or gift there
+  expect(routeNumberKey(false, l, 9)).toEqual({ slot: -1, toggled: null, gift: null }); // key 0 never reaches the hotbar
   expect(routeNumberKey(true, l, -1)).toEqual({ slot: -1, toggled: null, gift: null });
   expect(toggleAdminLayer(l, 8)).toBeNull();
   // not in admin mode: slots 1..5 reach the hotbar, nothing toggles
@@ -388,5 +390,5 @@ test('admin keys 3 and 4 give 1000 coins and 1000 sand (and never reach the hotb
   expect(routeNumberKey(true, l, 2)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[0] }); expect(ADMIN_GIFTS[0]).toMatchObject({ id: 'coins', amount: 1000 });
   expect(routeNumberKey(true, l, 3)).toEqual({ slot: -1, toggled: null, gift: ADMIN_GIFTS[1] }); expect(ADMIN_GIFTS[1]).toMatchObject({ id: 'sand', amount: 1000 });
   expect(routeNumberKey(false, l, 2).gift).toBeNull();
-  expect(adminGiftLine()).toBe('3 +1000 coins \u00b7 4 +1000 sand \u00b7 5 dusk / morning \u00b7 6 lair dock / home \u00b7 7 +500 vortex \u00b7 8 -100 sea monster \u00b7 9 build barricade');
+  expect(adminGiftLine()).toBe('3 +1000 coins \u00b7 4 +1000 sand \u00b7 5 dusk / morning \u00b7 6 lair dock / home \u00b7 7 +500 vortex / +1000 hole \u00b7 8 -100 sea monster \u00b7 9 build barricade \u00b7 0 replay ending');
 });

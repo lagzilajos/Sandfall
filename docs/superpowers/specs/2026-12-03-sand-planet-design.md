@@ -308,9 +308,21 @@ ring and go for you day or night), a claw slam on the segment it faces every 8 s
 15 s, slams every 4 s. Phase 3: a spiral stream of 14 every 3 s, a ground slam every 9 s (1 s glow, then 25 health within 6 m outside the pit
 edge), 4 crabs every 12 s. While any gap is open it heals 2 HP/s (capped at its phase's start) and swipes a claw out through a gap every 3.5 s (20
 health within 8 m of the gap's outside). Passing out mid-fight: you wake at the lair dock; it keeps its phase and heals to that phase's start. At 0
-it sinks over 4.5 s, the pit drains to a dry sand bowl (placeholder for task 4), `The sea monster is beaten!`, its crabs stop hunting, stage →
+it sinks over 4.5 s, the pit drains to a dry sand bowl (task 4's hole), `The sea monster is beaten!`, its crabs stop hunting, stage →
 `hole` (fill 0), save. Saved as `lair.boss: { hp, phase }` and `lair.barricade: { tier, hp }` (old saves: full HP, no barricade); a loaded monster
 waits under the water again. Admin keys 8 (-100 HP) and 9 (build the barricade).
+
+**Designer change 2026-12-20 (step 7, task 4: the hole and the ending):** after the win the pit is a dry sand crater (a ~12 m deep bowl with a low
+lip on the beach; the barricade is gone). Sand that lands anywhere in it (within `LAIR.rimIn - 0.5` = 17.5 m of the centre: wider than the vortex's
+14 m, so a throw from the beach reaches it) goes into the hole's counter (`lair.fill`, from 0) toward `LAIR.holeFill` = 6000, and a fresh-sand floor
+rises from the bottom to the rim. Within 120 m a `Monster's hole n / 6000` bar replaces the planet meter. When it is full the stage becomes `done`
+(once: a `done` lair takes no sand and a loaded `done` save never replays anything), the pit's cells become land at beach height in one change (they
+count on the planet meter), the game saves, and a ~14 s **fly-around** plays (`ENDING` in `config.js`: the camera rises over the filled lair, follows
+the great circle across the planet to the home island and orbits it 150 m up, ending on the hourglass; no input and no HUD, Esc / Space skip it;
+the fog and far plane are pushed out and the coarse terrain ahead is built; afterwards the camera is back with the player at the lair). Then the
+**ending screen**: "The sea is sand.", days played, land made (m²), coins earned, treasures found, crabs beaten, the sea monster, play time, and
+**Keep playing** (back to the game). The counters are saved as `stats` (`{ days, coins, treasures, crabs, time }`; old saves start at 0).
+Admin key 7 adds 1000 to the hole once the monster is beaten; admin key 0 replays the fly-around and the ending screen.
 
 ### 7.11 Shop
 On the home island. Sells all upgrades for money. (Some things — stations —

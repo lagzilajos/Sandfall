@@ -2,8 +2,8 @@
 //   body (one merged vertex-coloured mesh): a spiny dark carapace, a lumpy head with bone mandibles and teeth, barnacles, and six tentacles that
 //   curl out over the pit's rim; two claws (an arm stretched to its target + a pincer) that slam the barricade or reach out through a gap; the
 //   eyes (four glowing spheres with slit pupils and soft halos; the big pair on stalks) that are its weak spots; a hit flash; it rises / dives /
-//   sinks by its `rise`, sways and bobs. Phase 3's ground slam shows a glowing ring round the pit first. Once beaten (stage 'hole') a dry sand
-//   bowl replaces the water in the pit (a placeholder for task 4's hole): it writes the vortex's stencil so the ocean is not drawn over it.
+//   sinks by its `rise`, sways and bobs. Phase 3's ground slam shows a glowing ring round the pit first. Once beaten (stage 'hole') it is gone and
+//   render/hole.js draws the dry hole it leaves.
 // Draw calls while it shows: body 1, claws 4, stalks 1, eyes 1, pupils 1, halos 1 (+ the ground ring while it glows). Hidden away from the atoll.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -14,7 +14,6 @@ import { EYES, bodyLift, eyeLocal, SLAM_HIT, SLAM_TIME, SWIPE_HIT, SWIPE_TIME, G
 import { segMid, segBearing } from '../game/barricade.js';
 
 const SHOW = 700;
-const STENCIL_REF = 7; // the vortex's (render/vortex.js): the ocean is not drawn where this is written
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
 class Batch {
@@ -86,21 +85,7 @@ function pincerGeometry() {
   B.add(CONE, COL.clawTip, 0, -0.45, 2.4, 0.4, 2.0, 0.34, Math.PI / 2 - 0.2, 0, 0);
   return B.geo();
 }
-/** The dry bowl left in the pit (the hole's placeholder): a polar grid, its height set by drain 0 (flat water) .. 1 (dry sand bowl). */
-function holeGeometry(nr = 30, ns = 64) {
-  const pos = [], idx = [], rs = [];
-  for (let i = 0; i <= nr; i++) rs.push(17.8 * Math.pow(i / nr, 1.2));
-  for (let i = 0; i <= nr; i++) for (let j = 0; j < ns; j++) { const a = (j / ns) * Math.PI * 2; pos.push(Math.cos(a) * rs[i], 0, Math.sin(a) * rs[i]); }
-  for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const a = i * ns + j, b = i * ns + (j + 1) % ns, c = a + ns, d = b + ns; idx.push(a, b, c, b, d, c); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  g.userData.rs = rs; g.userData.ns = ns;
-  return g;
-}
-/** The bowl's height at r m from the centre when dry: the sand slope over the pit wall, down to a bowl 12 m deep (above the real -40 m pit). */
-export function holeDepth(r) { const k = Math.max(0, Math.min(1, (r - 8) / 3)) * (1 - 0.5 * Math.max(0, Math.min(1, (r - 17) / 0.8))); return Math.max(-12, atollHeight(r, -40)) + 0.12 + 0.6 * k; } // (lifted well clear of the coarse terrain on the pit's slope)
-
-export function createBossView(scene, water = null) {
+export function createBossView(scene) {
   const root = new THREE.Group(); root.position.copy(LAIR_DIR).multiplyScalar(R); root.quaternion.copy(LAIR_QUAT); root.visible = false; scene.add(root);
   const yawG = new THREE.Group(); root.add(yawG);
   const bodyG = new THREE.Group(); yawG.add(bodyG);
@@ -124,17 +109,6 @@ export function createBossView(scene, water = null) {
   { const p = ringGeo.attributes.position; for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, Math.max(0.12, atollHeight(r, -40)) + 0.25 - r * r / (2 * R)); } }
   const ringMat = new THREE.MeshBasicMaterial({ color: '#ff5a1f', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(ringGeo, ringMat); ring.visible = false; ring.renderOrder = 4; root.add(ring);
-  // the dry hole (stage 'hole' / 'done')
-  const holeGeo = holeGeometry();
-  const holeMat = new THREE.MeshLambertMaterial({ color: '#2f86a3', stencilWrite: true, stencilRef: STENCIL_REF, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-  const hole = new THREE.Mesh(holeGeo, holeMat); hole.visible = false; root.add(hole);
-  let drain = -1; const WET = new THREE.Color('#2f86a3'), DAMP = new THREE.Color('#a88f5e'), DRY = new THREE.Color('#d9bf86');
-  function setDrain(k) {
-    const p = holeGeo.attributes.position, { rs, ns } = holeGeo.userData;
-    for (let i = 0; i < rs.length; i++) { const r = rs[i], y = (0.1 + (holeDepth(r) - 0.1) * k) - r * r / (2 * R); for (let j = 0; j < ns; j++) p.setY(i * ns + j, y); }
-    p.needsUpdate = true; holeGeo.computeVertexNormals(); holeGeo.computeBoundingSphere();
-    holeMat.color.copy(k < 0.5 ? _c.copy(WET).lerp(DAMP, k * 2) : _c.copy(DAMP).lerp(DRY, (k - 0.5) * 2));
-  }
 
   const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _S = new THREE.Vector3(), _Z = new THREE.Vector3(0, 0, 1), _Yv = new THREE.Vector3(0, 1, 0);
   const _rest = new THREE.Vector3(), _inv = new THREE.Matrix4();
@@ -151,8 +125,6 @@ export function createBossView(scene, water = null) {
 
   return {
     root,
-    /** True while the dry hole shows (main keeps the ocean's stencil test on). */
-    holeShown: () => hole.visible,
     /** nf = 0 day .. 1 night: the eyes glow brighter at night. */
     setNight(nf) { haloMat.opacity = 0.28 + 0.35 * (nf || 0); },
     /** Each frame: `lair` ({ stage, boss }), `camPos` the eye. */
@@ -161,14 +133,7 @@ export function createBossView(scene, water = null) {
       const l = Math.hypot(camPos.x, camPos.y, camPos.z) || 1;
       const near = Math.acos(Math.max(-1, Math.min(1, (camPos.x * LAIR_DIR.x + camPos.y * LAIR_DIR.y + camPos.z * LAIR_DIR.z) / l))) * R <= SHOW;
       const b = lair.boss, showBoss = near && lair.stage === 'boss' && b.rise > 0.001;
-      root.visible = near && (lair.stage !== 'vortex');
-      // the hole after the win: the water drains away over 3 s
-      const holeOn = near && (lair.stage === 'hole' || lair.stage === 'done');
-      if (holeOn && drain < 0) drain = 0;
-      if (!holeOn) drain = -1;
-      hole.visible = holeOn;
-      if (holeOn && drain < 1) { drain = Math.min(1, drain + dt / 3); setDrain(drain); }
-      if (water && holeOn) water.stencilWrite = true; // (render/vortex.js turns the test off each frame it hides; this runs after it)
+      root.visible = near && lair.stage === 'boss'; // (after the win the hole is render/hole.js)
       yawG.visible = showBoss;
       if (!showBoss) { ring.visible = false; return; }
       yawG.rotation.y = b.yaw;

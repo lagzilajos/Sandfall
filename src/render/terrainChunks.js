@@ -99,7 +99,21 @@ export class TerrainChunks {
     this.group.add(m);
   }
 
-  update(camera) {
+  /** Build the coarse (LOD 1) mesh of every chunk within `ang` rad of the unit direction `dir` that needs one, up to `budget` builds (the ending's
+   *  fly-around warms the chunks ahead of the camera, so the far ground is there when it gets there). Returns how many it built. */
+  warm(dir, ang, budget = 24) {
+    const cos = Math.cos(ang);
+    let builds = 0;
+    for (const chunk of this.chunks) {
+      if (builds >= budget) break;
+      if (!chunk.dirty[1] || chunk.center.dot(dir) < cos) continue;
+      this.build(chunk, 1); builds++;
+    }
+    return builds;
+  }
+
+  /** `budget`: chunk builds allowed this frame (more while the ending's fly-around crosses the planet). */
+  update(camera, budget = MAX_BUILDS_PER_FRAME) {
     const cam = camera.position;
     let builds = 0, visible = 0;
     const tmp = new THREE.Vector3();
@@ -107,7 +121,7 @@ export class TerrainChunks {
       const hidden = beyondHorizon(cam, chunk.center, chunk.angR, chunk.maxH, R);
       let want = -1;
       if (!hidden) want = pickLod(tmp.copy(chunk.center).multiplyScalar(R).distanceTo(cam) - chunk.angR * R);
-      if (want >= 0 && chunk.dirty[want] && builds < MAX_BUILDS_PER_FRAME) {
+      if (want >= 0 && chunk.dirty[want] && builds < budget) {
         // Prefer near chunks first: near LOD0 always, far ones too while budget lasts.
         this.build(chunk, want); builds++;
       }

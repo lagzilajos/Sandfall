@@ -61,6 +61,9 @@
 /* the vortex bar near the lair: the planet meter's look with a dark sea-green tint and a foam-teal fill */
 #hud .planet.vortex { background: rgba(10,40,55,.5); }
 #hud .planet.vortex .pbar > i { background: linear-gradient(90deg, #3fb7c9, #bff3ff); }
+/* the beaten monster's hole (step 7 task 4): a dry sand tint and a sand fill */
+#hud .planet.vortex.hole { background: rgba(70,50,20,.5); }
+#hud .planet.vortex.hole .pbar > i { background: linear-gradient(90deg, #d9b56a, #ffe9a8); }
 /* the sea monster's health bar (step 7 task 3): the same place, dark red with a red fill */
 #hud .planet.boss { background: rgba(60,10,14,.55); }
 #hud .planet.boss .pbar > i { background: linear-gradient(90deg, #b3121e, #ff5a4a); }

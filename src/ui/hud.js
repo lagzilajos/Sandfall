@@ -126,11 +126,13 @@ export function createHud() {
       const text = p.name ? `${p.name} \u00b7 ${fmt(p.area)} / ${fmt(p.goal)} m\u00b2` : `All rings open \u00b7 ${fmt(p.area)} m\u00b2`;
       if (text !== planetShown) { planetShown = text; planetText.textContent = text; planetFill.style.width = `${(p.name ? Math.min(1, p.area / p.goal) * 100 : 100).toFixed(1)}%`; }
     },
-    /** The vortex bar near the lair (same place and look as the planet meter, which main.js hides meanwhile): { fill, goal } or null to hide it. */
+    /** The vortex bar near the lair (same place and look as the planet meter, which main.js hides meanwhile): { fill, goal, hole } or null to hide it.
+     *  `hole`: the beaten monster's hole instead (step 7 task 4): "Monster's hole 2400 / 6000" with a sand-coloured fill. */
     setVortex(v) {
       vortexEl.classList.toggle('show', !!v);
       if (!v) return;
-      const text = `Vortex \u00b7 ${fmt(v.fill)} / ${fmt(v.goal)}`;
+      vortexEl.classList.toggle('hole', !!v.hole);
+      const text = v.hole ? `Monster's hole ${fmt(v.fill)} / ${fmt(v.goal)}` : `Vortex \u00b7 ${fmt(v.fill)} / ${fmt(v.goal)}`;
       if (text !== vortexShown) { vortexShown = text; vortexText.textContent = text; vortexFill.style.width = `${(Math.min(1, v.fill / v.goal) * 100).toFixed(1)}%`; }
     },
     /** The sea monster's health bar (step 7 task 3; the vortex bar's place): { hp, max, phase (1..3), diving } or null to hide it. */

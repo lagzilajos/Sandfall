@@ -320,6 +320,10 @@ export const GUN = {
  *  built from +Y are singular). `vortexR`: the deep pit (the whirlpool) in its middle; `rimIn`..`rimOut`: the ring of beach (metres from its centre); `wakeFill` / `holeFill`: sand that wakes
  *  the boss / fills its hole (later tasks). */
 export const LAIR = { angle: 2.95, phi: 3.5, vortexR: 14, rimIn: 18, rimOut: 45, wakeFill: 3000, holeFill: 6000 };
+/** The ending (step 7 task 4, designer 2026-12-20): the fly-around after the monster's hole is full (render/flyaround.js). Seconds: `rise` (up over the filled
+ *  lair to `riseH` m), the trip along the great circle to the home island until `travel`, then the orbit round it until `time` (`orbitR` m from the pole, `orbitH` m up,
+ *  sweeping `orbitSweep` rad, ending on the hourglass). `cruiseH`: extra height half way. While it plays the fog is pushed out to `fog` [near, far] and the camera's far plane to `far`. */
+export const ENDING = { time: 14, rise: 2.5, travel: 10, riseH: 110, riseBack: 45, cruiseH: 230, orbitR: 120, orbitH: 150, orbitSweep: 2.4, fog: [900, 2600], far: 4200 };
 /** The ferry (step 7): a jetty with a moored boat and a truck pad on the home island and on the lair atoll; E at the boarding spot (once The Abyss is open) rides to the other one.
  *  home / lair: where each dock is (`at` metres from its island's centre, toward `bearing`: compass from the pole for home, the atoll's own compass for the lair, see world/landmarks.js lairPoint);
  *  pad: the truck pad's centre and radius (m from the island centre); deck: the jetty's land and sea ends (m from the island centre), half width and top height above the sea;
