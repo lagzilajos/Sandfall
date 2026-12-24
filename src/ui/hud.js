@@ -2,7 +2,7 @@
 import './hud.css';
 import { WATER_MAX, HEALTH_MAX } from '../config.js';
 
-const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…', crab: 'The crabs got you…', boss: 'The sea monster got you…' };
+const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…', crab: 'The crabs got you…', boss: 'The sea monster got you…', seagrab: 'Something pulled you under' };
 
 export function createHud() {
   const root = document.createElement('div');
@@ -25,6 +25,7 @@ export function createHud() {
         <circle r="3.2" stroke-width=".18"/>
       </g>
     </svg></div>
+    <div class="under"></div>
     <div class="cross"></div>
     <div class="gcross"></div>
     <div class="hint"></div>
@@ -57,7 +58,8 @@ export function createHud() {
   const bar = $('.panel:not(.hp) .bar'), fill = $('.panel:not(.hp) .bar > i');
   const hpPanel = $('.panel.hp'), hpFill = $('.panel.hp .bar > i');
   const vigCrab = $('.vig-crab'), vigHurt = $('.vig-hurt'), vigThirst = $('.vig-thirst'), vigSwim = $('.vig-swim');
-  const gcross = $('.gcross'), scopeEl = $('.scopeview');
+  const gcross = $('.gcross'), scopeEl = $('.scopeview'), underEl = $('.under');
+  let underShown = 0;
   let scopeOn = false;
   const hint = $('.hint'), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
   const planetEl = $('.planet:not(.vortex)'), planetFill = $('.planet:not(.vortex) .pbar > i'), planetText = $('.planet:not(.vortex) .ptext');
@@ -105,7 +107,9 @@ export function createHud() {
       }
       if (hint.textContent !== hintText) hint.textContent = hintText;
     },
-    setFaint(on, cause = 'heat', coinsLost = 0) { fainted = on; if (on) vigThirst.style.opacity = '0'; if (on) { faintMsg.textContent = FAINT_TEXT[cause] || FAINT_TEXT.heat; faintLoss.textContent = coinsLost > 0 ? `\u2212${coinsLost} coins` : ''; } faint.classList.toggle('drowned', cause === 'drowned'); faint.classList.toggle('on', on); },
+    setFaint(on, cause = 'heat', coinsLost = 0) { fainted = on; if (on) vigThirst.style.opacity = '0'; if (on) { faintMsg.textContent = FAINT_TEXT[cause] || FAINT_TEXT.heat; faintLoss.textContent = coinsLost > 0 ? `\u2212${coinsLost} coins` : ''; } faint.classList.toggle('drowned', cause === 'drowned' || cause === 'seagrab'); faint.classList.toggle('on', on); },
+    /** The dark water closing over you while the sea thing pulls you down: 0 clear .. 1. */
+    setUnder(a) { if (a !== underShown) { underShown = a; underEl.style.opacity = a.toFixed(3); } },
     /** A crab's bubble hit you: a short red flash round the screen edge. */
     crabHit() { vigCrab.classList.remove('go'); void vigCrab.offsetWidth; vigCrab.classList.add('go'); },
     /** The sand gun's crosshair circle (its size is the spread, in pixels); `radius` null hides it (gun not out, or the scope is up). */

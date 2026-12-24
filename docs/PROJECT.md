@@ -84,7 +84,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 1. ✅ Stage 1 core, part 1 / 1b fixes, part 2 (hands and hotbar), part 5 (workbench and skill tree) with the follow-up polish.
 2. ✅ Title menu and loading screen.
 3. ✅ **Part 4 — Water:** falling in, swimming, health and damage, climbing out, splash (all done).
-   - Still to come, with the monsters: a monster grabs you and pulls you under if you stay in too long.
+   - ✅ A monster grabs you and pulls you under if you stay in too long (designer change 2026-12-24): after 4 s of unbroken deep-water swimming a shadow circles under you, 4 s later a tentacle pulls you under (`SEAGRAB` in `config.js`, logic `game/seagrab.js`, pictures `render/seagrab.js`, faint cause `seagrab`). It comes at 8 s, before a full health bar drowns you (10 s).
 4. **Money loop:** (slice A, the sandbag wall, placing it, scooping with the mug and walking on the drained seabed, is ✅ done; slice B, the evaporator and money, is ✅ done; slice C, the shop (sand tools) and the hand pump, is ✅ done; next: treasure and the shelf, then more pumps, wall and evaporator upgrades and the suit)
    - Place an **octagonal wall** in the water touching your land.
    - **Pump** the water out: mug → hand pump (✅) → foot pump (✅) → motor pump (✅, burns cauldron fuel) → double motor pump (✅, two engines, two hoses) → giant pump (✅).
@@ -184,6 +184,8 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `render/stations.js` | The glowing outline (dashed ring and light pillar, one draw call) and the three models (barrel, water station, big station), merged meshes built lazily for open rings and hidden beyond 400 m, with a gauge bar for the water level |
 | `game/crabs.js` | Night crabs (pure): spawning by night / ring, walking to the nearest player land (`findTarget`), washing one 2 m patch (`washPatch`, protected spots), the shoot-bubbles rule and damage, dawn despawn, `hitCrab` / `nearestCrab` for the sand gun |
 | `game/gun.js` | The sand gun (pure): what you own (`gunStats`), the magazine and `reload` (carry, then the pile), `fire` / `fireBlock` (rate, ammo, cab, swimming), the spread cone (`shotDirs`), the balls in flight and their hits on crabs and the sea / ground (`tickBalls`), zoom and crosshair size, save helpers |
+| `game/seagrab.js` | The thing in the sea (pure): the swim timer, warning, grab, how far the eye dips and the screen darkens |
+| `render/seagrab.js` | Its circling shadow and the tentacle |
 | `game/punch.js` | Punching crabs (pure): `punchTarget` (range to the crab's edge, view cone), `punchBlock` / `punch` (cooldown, swimming, cab; `hitCrab` for the damage and push) |
 | `render/gunshop.js` | The gun shop kiosk: one merged mesh (planked walls, sloping roof, counter, pegboard with guns, sign with crosshair and sand ball, target board) plus the lantern's glass, which glows at night | The kiosk's front is closed by a roll-down shutter with chain and padlock until unlocked (`startUnlock` / `setUnlocked` / `update`, like the hut). Its lock rules are in `game/gunlock.js` (key priced by `GUN_KEY_PRICE`, sold in the shop's Keys row).
 | `render/gunBalls.js` | The sand gun's balls in flight: one InstancedMesh for the whole pool |

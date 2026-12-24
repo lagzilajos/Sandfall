@@ -55,6 +55,9 @@ import { createCauldron } from './render/cauldron.js';
 import { setObstacleRadius, setObstacleEnabled, setMachineObstacle, OBSTACLES, JETTY_OBSTACLES, HUT_DOOR_ID, HANGAR_DOOR_ID, TARP_ID } from './world/collision.js';
 import { DOCKS, dockAt, ferryBlock, ferryHint, truckOnPad, rideTarget, ridePhase, seaPoint, adminFerryStop } from './game/ferry.js';
 import { createFerryView } from './render/ferry.js';
+import { newSeaGrab, seaGrabTick, seaGrabDip, seaGrabDark } from './game/seagrab.js';
+import { createSeaGrabView } from './render/seagrab.js';
+import { SEAGRAB } from './config.js';
 import { newLair, addLairSand, lairSink, vortexTakes, nearLair, wakeSpot, nearBarrel, barrelFill } from './game/lair.js';
 import { createVortexView } from './render/vortex.js';
 import { tickBoss, hitBoss, punchBoss, faintReset, hurtPlayer, fighting, phaseTop, targetable, GROUND_R } from './game/boss.js';
@@ -245,6 +248,9 @@ const crabs = newCrabs(); // the night crabs (spec §7.9): never saved, a load s
 const crabsView = createCrabsView(scene, heightfield);
 const gunBalls = createGunBalls(scene);
 const ferryView = createFerryView(scene, heightfield); // the ferry docks on the home island and the lair atoll, the boats, the ride's fade (step 7)
+const seaGrabView = createSeaGrabView(scene), seaGrab = newSeaGrab(); // the thing in the sea that pulls a long swimmer under (never saved)
+/** Forget the swim so far and put the shadow and tentacle away (waking, the ferry, the ending). */
+function resetSeaGrab() { Object.assign(seaGrab, newSeaGrab()); seaGrabView.hide(); hud.setUnder(0); }
 const ferry = { riding: false, t: 0, from: null, target: null, truck: false, arrived: false }; // the ride in progress (never saved: a ride is 8 s)
 const lair = newLair(); // the boss's lair on the far-side atoll (step 7): sand into the vortex wakes the boss
 const vortexView = createVortexView(scene, scenery.water.material); // the whirlpool in the atoll's pit
@@ -662,7 +668,7 @@ function applyLoaded(l) {
 /** Stand at `target`'s dock (rideTarget's result): on the boarding spot facing the land, on foot and dry; with `withTruck` the truck goes to its pad, facing the land (its load stays). */
 function arriveAt(target, withTruck) {
   if (inCab) leaveCab(true);
-  dropHose(); spillHandSea(handSea);
+  dropHose(); spillHandSea(handSea); resetSeaGrab();
   player.pos.copy(target.stand).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(target.stand)));
   player.forward.copy(target.facing); player.pitch = 0; player.lastSafe.copy(player.pos);
   player.swimming = false; player.inWater = null; player.grounded = true; player.vy = 0; player.climbing = false;
@@ -754,7 +760,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { holeView, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, fillPit, finishHole, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { seaGrab, seaGrabView, holeView, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, fillPit, finishHole, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -764,7 +770,7 @@ function syncCamera(dt = 1) {
   eyeH += (goal - eyeH) * Math.min(1, dt * (player.swimming ? 9 : 6));
   let eye = eyeH;
   if (player.swimming) { swimClock += dt; eye += Math.sin(swimClock * Math.PI * 2 * SWIM_BOB_HZ) * SWIM_BOB; }
-  eye -= 0.03 * stompDepth;
+  eye -= 0.03 * stompDepth + seaGrabDip(seaGrab);
   const c = cameraFromPlayer(player, undefined, eye);
   camera.position.copy(c.position);
   camera.quaternion.copy(c.quaternion);
@@ -870,6 +876,7 @@ function frame(now) {
   const inp = input.sample();
   if (window.__debug.queue.length) Object.assign(inp, window.__debug.queue.shift());
   if (window.__debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
+  if (seaGrab.phase === 'grab') Object.assign(inp, { moveX: 0, moveZ: 0, sprint: false, jump: false, lookDX: 0, lookDY: 0, interact: false, interactHeld: false, deposit: false, throw: false, fireHeld: false, aimHeld: false, reload: false, slot: -1, slotDelta: 0 }); // held: nothing you press does anything
   hud.setVisible(playing && !fly.on && !endingOpen);
   if (updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
   { const near = nearLair(player.pos) && !ferry.riding, atLair = lair.stage === 'vortex' && near, atBoss = lair.stage === 'boss' && near, atHole = lair.stage === 'hole' && near; // near the lair the vortex bar (then the sea monster's health, then its hole) takes the planet meter's place
@@ -926,6 +933,7 @@ function frame(now) {
   vortexView.update(dt, camera.position, lair); bossView.update(dt, lair, camera.position); holeView.update(dt, lair, camera.position); vortexSplashT = Math.max(0, vortexSplashT - dt); shakeT = Math.max(0, shakeT - dt);
   if (endingPending && !ferry.riding) { endingPending = false; startEnding(); }
   if (fly.on || endingOpen) { // the ending: the fly-around (input off but Esc / Space skip it), then its screen over the world (Keep playing closes it)
+    resetSeaGrab();
     tickPile(sand, dt, stats.pileRate, stats.pileMax);
     if (fly.on) flyFrame(dt, inp); else if (inp.interact) closeEnding();
     updateBenchLabel(false); updateEvapLabel(false);
@@ -934,6 +942,7 @@ function frame(now) {
     signalReady(); requestAnimationFrame(frame); return;
   }
   if (ferry.riding) {
+    resetSeaGrab();
     tickPile(sand, dt, stats.pileRate, stats.pileMax);
     ferryFrame(dt);
     hud.update({ surv, hintText: '', swimming: false, money: wallet.money, showMoney: evap.used });
@@ -950,15 +959,18 @@ function frame(now) {
   field.update(player.pos); // the seabed's treasure around you is generated a few cells per frame (design §7.19)
   if (surv.passedOut) {
     dropHose();
+    if (surv.faintCause !== 'seagrab' && seaGrab.phase === 'grab') resetSeaGrab(); // something else got you first
+    else if (seaGrab.phase !== 'grab') seaGrabTick(seaGrab, dt, { safe: true }); // the shadow sinks away
     if (inCab) leaveCab(true); // out of the cab first (the machine stays where it was, solid again); bed and fuel stay
     // Fade out, then wake up at home.
     if (!faintCharged) { faintCharged = true; faintLoss = loseCoins(wallet); } // passing out costs a quarter of your coins
     hud.setFaint(true, surv.faintCause || 'heat', faintLoss);
     hands.setSwimming(false);
     faintTimer += dt;
-    if (faintTimer > 2) { if (lair.stage === 'boss' && fighting(lair.boss)) { faintReset(lair.boss); clearCrabs(crabs); crabsView.clear(); } respawn({ player, sand, surv, heightfield }, wakeSpot(player.pos)); surv.mugSips = stats.mugSips; faintTimer = 0; faintCharged = false; hud.setFaint(false); eyeH = EYE_HEIGHT; save(); }
+    if (faintTimer > 2) { if (lair.stage === 'boss' && fighting(lair.boss)) { faintReset(lair.boss); clearCrabs(crabs); crabsView.clear(); } respawn({ player, sand, surv, heightfield }, wakeSpot(player.pos)); surv.mugSips = stats.mugSips; faintTimer = 0; faintCharged = false; hud.setFaint(false); resetSeaGrab(); eyeH = EYE_HEIGHT; save(); }
   } else if (inCab) {
     gunAiming = false; updateZoom(dt, false);
+    seaGrabTick(seaGrab, dt, { safe: true });
     cabFrame(inp, dt);
   } else {
     gunAiming = !!inp.aimHeld && held(inv) === 'gun' && stats.gun.hasScope && !player.swimming; updateZoom(dt, gunAiming);
@@ -971,6 +983,11 @@ function frame(now) {
       if (hose.kind === 'vacuum') machineView.vacReelWorld(_reelPt); else machineView.reelWorld(_reelPt);
       _hpDir.copy(player.pos).normalize();
       if (leash(_reelPt.normalize(), _hpDir, activeLength(hose, stats.machine))) { player.pos.copy(_hpDir).multiplyScalar(PLANET_RADIUS + heightfield.groundHeight(_hpDir)); player.lastSafe.copy(player.pos); if (inp.moveZ || inp.moveX) hoseShort = 0.6; }
+    }
+    for (const ev of seaGrabTick(seaGrab, dt, { swimming: !!player.swimming, safe: !!player.climbing })) if (ev === 'warn') hud.ringToast(SEAGRAB.warnText);
+    if (seaGrab.phase === 'grab') {
+      player.pitch += (0.12 - player.pitch) * Math.min(1, dt * 6); // your head turns up to see what has you
+      if (seaGrab.progress >= 1) { surv.passedOut = true; surv.faintCause = 'seagrab'; }
     }
     syncCamera(dt); // the camera follows the player NOW: everything below (throw ring, aim tests) reads this frame's eye, not last frame's
     const swimming = !!player.swimming;
@@ -1245,7 +1262,7 @@ function frame(now) {
     }
     const ctx = survivalContext(player.pos, heightfield);
     ctx.swimming = swimming; ctx.inWater = player.inWater; ctx.thirstMult = (stats.thirstMult ?? 1) * (1 - nightFactor(clock)); // no thirst at night (designer change 2026-12-17): the drain fades out with the dusk and back in at dawn
-    tickSurvival(surv, ctx, dt);
+    if (seaGrab.phase !== 'grab') tickSurvival(surv, ctx, dt); // (once it has hold of you, it wins)
 
     _view.set(0, 0, -1).applyQuaternion(camera.quaternion);
     const target = throwTarget(camera.position, _view, heightfield);
@@ -1346,6 +1363,7 @@ function frame(now) {
     hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used });
     updateHotbar();
   }
+  seaGrabView.update(dt, seaGrab, player); hud.setUnder(seaGrabDark(seaGrab));
   bossFrame(dt); // the sea monster (step 7 task 3)
   barricadeView.update(dt, lair.barricade, camera.position, inCab || surv.passedOut ? -1 : barricadeSlot, lair.stage === 'vortex' || lair.stage === 'boss');
   crabCtx.playerPos = player.pos; crabCtx.surv = surv; crabCtx.inCab = inCab;

@@ -273,6 +273,14 @@ to the morning at night.
 **Designer addition (playtest 2):** the player can fall into the water, but has only a short time
 to get out before a monster grabs them and pulls them under. Build this with this stage.
 
+**Built (designer change 2026-12-24).** Numbers in `SEAGRAB` (`config.js`), rules `game/seagrab.js`, pictures `render/seagrab.js`.
+After 4 s of unbroken swimming (deep water) a soft dark shadow circles under you and `Something is circling below…` shows. Land,
+the jetty or water you can stand in resets the timer at once and the shadow sinks away. 4 s after the warning (designer 2026-12-24: so it comes before drowning at 10 s) a tentacle rises beside
+you, curls over and pulls you under (1.2 s, input off, the camera dips and the screen darkens), then you pass out
+(`faintCause 'seagrab'`, "Something pulled you under", same penalty and waking place as drowning). Never in the truck, on the ferry or
+during the ending. Day and night. Whatever makes you pass out first wins; note that deep water's health drain (a full bar lasts 10 s)
+currently comes before the 15 s warning.
+
 ### 7.10 Ending
 - The giant sea monster lives in the Abyss.
 - Defeat it, then fill its lair with sand → the planet is all land → game ends
