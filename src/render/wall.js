@@ -128,7 +128,9 @@ export function createWallView(scene, ocean, hf) {
   const uni = { uWallC: { value: new THREE.Vector3() }, uWallT1: { value: new THREE.Vector3() }, uWallT2: { value: new THREE.Vector3() },
     uWallP: { value: new THREE.Vector4(0, 0, 0, 0) } }; // x: on, y: rotation, z: apothem
   const mat = ocean.material;
-  mat.onBeforeCompile = (sh) => {
+  const look = mat.onBeforeCompile; // the sea's own patch (render/waterLook.js): the sheet inside the wall wears it too
+  mat.onBeforeCompile = (sh, renderer) => {
+    look.call(mat, sh, renderer);
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWallPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWallPos = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -160,7 +162,7 @@ uniform vec3 uWallC; uniform vec3 uWallT1; uniform vec3 uWallT2; uniform vec4 uW
     if (kind === 'giant') return out.set('#b9b2a6').multiplyScalar(0.92 + 0.12 * rnd() - dark);
     return out.setHSL(0.105 + 0.015 * rnd(), 0.4 + 0.1 * rnd(), 0.46 + 0.12 * rnd() - dark);
   }
-  const waterMat = mat.clone(); waterMat.side = THREE.DoubleSide; waterMat.onBeforeCompile = () => {}; waterMat.customProgramCacheKey = () => 'wall-water';
+  const waterMat = mat.clone(); waterMat.side = THREE.DoubleSide; waterMat.onBeforeCompile = look; waterMat.defines = { ...mat.defines, SEA_INSIDE: '' }; waterMat.customProgramCacheKey = () => 'wall-water';
   // the ladder: wood for sandbag and stone walls, steel for metal and giant ones (one instanced box per rail or rung)
   const ladderGeo = new THREE.BoxGeometry(1, 1, 1);
   const ladderMat = { wood: new THREE.MeshLambertMaterial({ color: '#8a6234', flatShading: true }), steel: new THREE.MeshLambertMaterial({ color: '#8f989e', flatShading: true }) };

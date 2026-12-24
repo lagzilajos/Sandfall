@@ -218,6 +218,7 @@ to the morning at night.
   half way through the dusk; at night the same light becomes bluish, weak moonlight from the moon (a pale disc opposite the sun); ONE `THREE.Points` star field (3000 points on the
   upper hemisphere round the eye, fading in with the night); sky and fog blend to dark navy `#0d1a33` (fog closes in from 160/620 to 30/380 m), the hemisphere light drops to
   about 40% with a blue tint, dusk and dawn mix in warm orange, the ocean (and the water inside a wall) darkens and loses its shine. It stays playable: ground and sea read ~40 m round you.
+- **The sea's look (designer change 2026-12-24, graphics pass 1/4):** gentle moving ripples (only the lighting; the surface stays put), clear turquoise over shallow seabed turning deep blue with depth, a soft breathing foam line on every shore (only a hint inside a wall), a glittering path toward the sun (fainter toward the moon) and the sky's colour showing in the water toward the horizon. The day / night tint applies to all of it.
 - *Night lights* (all emissive / unlit materials, no extra real lights): the evaporator's fire throws a soft additive glow while it boils, the hut's and hangar's window panes glow
   warm, the water stations' outline pillars get brighter and ignore the night fog, the big machine's headlight lenses (one extra tiny mesh per look) light up.
 - *HUD:* a pill next to the planet meter with a sun / moon icon and `Night in 3:20` (day) or `Dawn in 1:05` (night).

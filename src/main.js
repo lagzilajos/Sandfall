@@ -94,6 +94,7 @@ import { createGunBalls } from './render/gunBalls.js';
 import { GUN } from './config.js';
 import { newClock, tickClock, nightFactor, isNight, clockText, adminJump } from './game/daynight.js';
 import { createWallView } from './render/wall.js';
+import { createWaterLook } from './render/waterLook.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
 import { SHELF_DIR } from './world/landmarks.js';
@@ -110,6 +111,7 @@ const scenery = createScenery(scene);
 const heightfield = new Heightfield();
 const planet = newPlanet(); trackLand(planet, heightfield); // the planet meter: land made (counted once, then followed by the heightfield's change events) and the rings open
 const terrain = new TerrainChunks(scene, heightfield);
+const waterLook = createWaterLook(heightfield); waterLook.apply(scenery.water.material); // ripples, depth colour, foam, glitter (before the wall view, which adds its own patch)
 const wallView = createWallView(scene, scenery.water, heightfield); scenery.waterMats.push(wallView.waterMat);
 const clock = newClock(); // the day / night clock (spec §7.9): runs only while playing, saved; a new game starts in the morning
 const wallGauge = createWallGauge(scene); // the water pie over the placed wall
@@ -817,6 +819,7 @@ const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position);
+  waterLook.update(renderer, performance.now() / 1000);
   if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
   if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); bossView.setNight(nf); }
