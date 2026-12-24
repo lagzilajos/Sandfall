@@ -1,6 +1,6 @@
 // The beaten sea monster's hole (step 7 task 4, designer 2026-12-20): stage 'hole' leaves the lair's pit as a big dry sand crater. One mesh, a polar
 // grid round the atoll's centre: a bowl ~12 m deep, its wall following the pit's slope, a low sand lip on the beach whose outer edge dips under the
-// beach (so the two never share a face). Sand that goes in (lair.fill / LAIR.holeFill) lifts a flat fresh-sand floor from the bottom to the rim.
+// beach (so the two never share a face). Sand that goes in (lair.fill / LAIR.holeFill) lifts a flat fresh-sand floor from the bottom to the rim (by the bowl's volume).
 // The bowl always sits a clear margin above the real terrain under it (the pit's slope, and sand that landed on it), so no sea-coloured terrain
 // shows through. It lies below sea level, so like the vortex it writes stencil 7, where the ocean is not drawn (render/vortex.js).
 // When the hole is full main.js turns the pit into land (game/lair.js fillPit) and the stage becomes 'done': the mesh hides, the terrain is the ground.
@@ -27,8 +27,22 @@ export function holeBase(r) {
   const crest = Math.max(envelope(LIP_IN) + MARGIN, 0.62);
   return crest - (crest - 0.12) * smooth((r - 18.8) / (R_OUT - 18.8));
 }
-/** The floor's height for a fill fraction 0..1. */
-export const floorHeight = (f) => HOLE_BOTTOM + (HOLE_FULL - HOLE_BOTTOM) * Math.max(0, Math.min(1, f));
+/** The sand (m³) the empty bowl holds under a flat floor at height `F`: rings of the profile (holeBase) inside the lip. */
+function bowlVolume(F) { let v = 0; for (let i = 0; i < 400; i++) { const r = (i + 0.5) * (LIP_IN / 400); v += 2 * Math.PI * r * (LIP_IN / 400) * Math.max(0, F - holeBase(r)); } return v; }
+const STEPS = 128; // the volume at evenly spaced floor heights, integrated once (rising, so it can be inverted by searching it)
+let volumes = null;
+/** The floor's height for a fill fraction 0..1 (designer change 2026-12-24): the sand fills the bowl by volume, so the floor rises fast in the narrow
+ *  bottom and slowly near the wide top. */
+export function floorHeight(f) {
+  if (!(f > 0)) return HOLE_BOTTOM;
+  if (f >= 1) return HOLE_FULL;
+  const step = (HOLE_FULL - HOLE_BOTTOM) / STEPS;
+  volumes ||= Array.from({ length: STEPS + 1 }, (_, i) => bowlVolume(HOLE_BOTTOM + i * step));
+  const v = f * volumes[STEPS];
+  let lo = 0, hi = STEPS;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (volumes[m] <= v) lo = m; else hi = m; }
+  return HOLE_BOTTOM + step * (lo + (v - volumes[lo]) / (volumes[hi] - volumes[lo]));
+}
 
 const WET = new THREE.Color('#2f86a3'), DAMP = new THREE.Color('#b8955c'), SAND = new THREE.Color('#f1d9a0'), FRESH = new THREE.Color('#ffe9a8');
 

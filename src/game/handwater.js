@@ -17,12 +17,11 @@ export function aimedAtOpenSea(eye, view, groundAt, reach = 3.2, step = 0.1) {
   return false;
 }
 
-/** null when E can scoop into your hands, else why not: 'swimming' | 'sand' (sand in your hands) | 'full' | 'noWater' (not aimed at seawater).
- *  ctx: { swimming, sand (amount in hands), source: 'wall' | 'sea' | null, wall }. */
+/** null when E can scoop into your hands, else why not: 'swimming' | 'full' | 'noWater' (not aimed at seawater). Carried sand doesn't matter: it
+ *  rides in the bag at your hip, so your hands are free (designer change 2026-12-24). ctx: { swimming, source: 'wall' | 'sea' | null, wall }. */
 export function scoopHandBlock(h, ctx) {
   if (ctx.swimming) return 'swimming';
   if (!ctx.source) return 'noWater';
-  if ((ctx.sand || 0) > 1e-6) return 'sand';
   if (h.sips >= HAND_SEA - 1e-6) return 'full';
   if (ctx.source === 'wall' && (!ctx.wall || ctx.wall.water <= 1e-6)) return 'noWater';
   return null;

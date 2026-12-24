@@ -323,7 +323,7 @@ export const LAIR = { angle: 2.95, phi: 3.5, vortexR: 14, rimIn: 18, rimOut: 45,
 /** The ending (step 7 task 4, designer 2026-12-20): the fly-around after the monster's hole is full (render/flyaround.js). Seconds: `rise` (up over the filled
  *  lair to `riseH` m), the trip along the great circle to the home island until `travel`, then the orbit round it until `time` (`orbitR` m from the pole, `orbitH` m up,
  *  sweeping `orbitSweep` rad, ending on the hourglass). `cruiseH`: extra height half way. While it plays the fog is pushed out to `fog` [near, far] and the camera's far plane to `far`. */
-export const ENDING = { time: 14, rise: 2.5, travel: 10, riseH: 110, riseBack: 45, cruiseH: 230, orbitR: 120, orbitH: 150, orbitSweep: 2.4, fog: [900, 2600], far: 4200 };
+export const ENDING = { time: 14, rise: 2.5, travel: 10, riseH: 110, riseBack: 45, cruiseH: 370, orbitR: 120, orbitH: 150, orbitSweep: 2.4, fog: [1600, 4200], far: 4200 };
 /** The ferry (step 7): a jetty with a moored boat and a truck pad on a hidden rock islet out at sea (designer 2026-12-20: not on the home island, you have to find it) and on the lair atoll; E at the boarding spot (once The Abyss is open) rides to the other one.
  *  islet: the rock islet (`dist` m from the pole toward compass `phi`, `r` m radius of its land; its dock is built toward `bearing` in the islet's own frame, away from home, see world/landmarks.js isletPoint) / lair: the atoll's dock (`bearing` in the atoll's own compass, lairPoint);
  *  pad: the truck pad's centre and radius (m from the island centre); deck: the jetty's land and sea ends (m from the island centre), half width and top height above the sea;

@@ -20,7 +20,7 @@ test('scoop block reasons', () => {
   const h = newHandSea();
   expect(scoopHandBlock(h, { source: null })).toBe('noWater');
   expect(scoopHandBlock(h, { source: 'sea', swimming: true })).toBe('swimming');
-  expect(scoopHandBlock(h, { source: 'sea', sand: 0.5 })).toBe('sand');
+  expect(scoopHandBlock(h, { source: 'sea', sand: 0.5 })).toBe(null); // carried sand rides in the bag: the hands are free
   expect(scoopHandBlock(h, { source: 'wall', wall: wall(0) })).toBe('noWater');
   expect(scoopHandBlock(h, { source: 'sea' })).toBe(null);
 });
@@ -34,6 +34,11 @@ test('scooping inside the wall takes the water out of the enclosure', () => {
   const h = newHandSea(), w = wall(10);
   expect(scoopHandSea(h, { source: 'wall', wall: w }).ok).toBe(true);
   expect(w.water).toBeCloseTo(9); expect(h.sips).toBe(HAND_SEA);
+});
+test('scooping water leaves the carried sand alone', () => {
+  const h = newHandSea(), ctx = { source: 'sea', sand: 2 };
+  expect(scoopHandSea(h, ctx)).toMatchObject({ ok: true, taken: HAND_SEA });
+  expect(ctx.sand).toBe(2);
 });
 test('spill empties the hands', () => {
   const h = { sips: 1 }; expect(spillHandSea(h)).toBe(1); expect(h.sips).toBe(0); expect(spillHandSea(h)).toBe(0);

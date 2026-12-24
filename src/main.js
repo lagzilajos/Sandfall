@@ -922,7 +922,7 @@ function frame(now) {
     hourglass.update(dt, sand.pile, upgrades.levels.crack); terrain.update(camera); renderAll(false);
     signalReady(); requestAnimationFrame(frame); return;
   }
-  ferryView.update(dt, camera.position); // the moored boats bob; the islet's dock is drawn only up close
+  ferryView.update(dt, camera.position, fly.on); // the moored boats bob; the islet's dock is drawn only up close (and during the fly-around)
   vortexView.update(dt, camera.position, lair); bossView.update(dt, lair, camera.position); holeView.update(dt, lair, camera.position); vortexSplashT = Math.max(0, vortexSplashT - dt); shakeT = Math.max(0, shakeT - dt);
   if (endingPending && !ferry.riding) { endingPending = false; startEnding(); }
   if (fly.on || endingOpen) { // the ending: the fly-around (input off but Esc / Space skip it), then its screen over the world (Keep playing closes it)
@@ -1053,7 +1053,7 @@ function frame(now) {
     // bare hands (slot 1): scoop seawater from inside the wall or, at the water's edge, from the open sea just ahead
     const handsOut = held(inv) === 'hands';
     const handSource = handsOut && !swimming ? (wall && aimedAtInnerWater(wall, camera.position, _view) ? 'wall' : aimedAtOpenSea(camera.position, _view, (d) => heightfield.groundHeight(d)) ? 'sea' : null) : null;
-    const handScoopCtx = { swimming, sand: handSand(), source: handSource, wall };
+    const handScoopCtx = { swimming, source: handSource, wall };
     const canHandScoop = !!handSource && !scoopHandBlock(handSea, handScoopCtx);
     const nearPumpNow = !swimming && !!wall && nearPump(wall, pump, player.pos);
     // the placed hand pump: slot 5 out (your free hand), standing next to it, hold the click: the handle goes up and down, the water goes into its sack
@@ -1190,7 +1190,7 @@ function frame(now) {
       } else if (canHandScoop) {
         // bare hands at seawater: cup one scoop
         const r = scoopHandSea(handSea, handScoopCtx);
-        if (r.ok) { hands.scoopSand(); if (handSource === 'wall') wallView.setWater(wall); } else refuse();
+        if (r.ok) { bagReachT = 0; hands.scoopSand(); if (handSource === 'wall') wallView.setWater(wall); } else refuse(); // (a throw still on its way out of the bag stays in it)
       } else if (nearPumpNow) {
         // pick the hand pump up, sack and all
         pickUpPump(pump); pumpStation.setPlaced(wall, null); hands.throwFlick(); save();
@@ -1202,7 +1202,7 @@ function frame(now) {
       } else if (atWater) {
         refuse(); // the pail is full
       } else if (handSource && !nearGlass) {
-        refuse(); // water in sight but the hands can't take it (sand in them, or already holding a scoop)
+        refuse(); // water in sight but the hands can't take it (already holding a scoop, or the wall is dry)
       } else if (nearGlass) {
         const b = handSea.sips > 0 ? 'handFull' : actionBlock(inv, 'scoop'); // water in your cupped hands: no sand until it is spilled or poured
         if (b) refuse(b);
@@ -1264,7 +1264,7 @@ function frame(now) {
     const canBuild = fillWall || vortexTakes(lair, target) || canBuildAt(heightfield, target, wall, throwPower()[1]); // (the lair's vortex swallows sand however deep it is)
     if (inp.throw && swimming) refuse();
     else if (inp.throw && handSea.sips > 0) { // spill the water: a small splash just ahead
-      spillHandSea(handSea); hands.throwFlick(); throwFx.splash(camera.position.clone().addScaledVector(_view, 1.6));
+      spillHandSea(handSea); hands.spillFlick(); throwFx.splash(camera.position.clone().addScaledVector(_view, 1.6));
     } else if (inp.throw && held(inv) === 'hands' && poolAmount() > 0 && punchTarget(crabs, player.pos, _view)) { // sand in the bag and a crab in reach: punch it (designer 2026-12-17)
       bagReachT = 0;
       if (punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab }).ok) hands.punch();
@@ -1283,7 +1283,7 @@ function frame(now) {
       if (swimming || held(inv) !== 'hands' || poolAmount() <= 0) bagReachT = 0;
       else { bagReachT -= dt; if (bagReachT <= 0) { bagReachT = 0; if (canBuild) throwSandNow(target); else refuse(); } }
     }
-    const showMarker = !swimming && handSand() > 0;
+    const showMarker = !swimming && handSand() > 0 && handSea.sips <= 0; // (with water cupped the click spills it, so no throw ring)
     marker.visible = showMarker && !fillWall;
     wallMarker.mesh.visible = showMarker && fillWall;
     if (wallMarker.mesh.visible) wallMarker.update(wall, heightfield);

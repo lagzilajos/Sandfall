@@ -428,7 +428,7 @@ Crane column directly behind the cab on a pedestal deck (in front of the bed), s
 ## Designer change 2026-12-18: the truck's back end
 - **No rear platform:** the reel hangs on brackets on the bed's rear wall, the chest on a shelf on the same wall, the water tank is a horizontal cylinder across the tail behind the rear bumper (0 / 100 / 200 / 400 sips: `MACHINE.water`, one bigger tank model per water step). Chest and reel stay reachable from the ground behind the machine: `MACHINE.chest.range` and `MACHINE.hoseRange` are 1.8 m now.
 - **Tracks grow with the bed** (rear end with the rear axle; road wheels evenly spaced, a fourth one once the belt is long: small look from the third bed step).
-- **Lamps at night:** one warm spot light on the front bumper (off by day / under the tarp, no shadows) lights the sand ahead; an orange beacon on the cab roof glows and pulses.
+- **Lamps at night** (designer change 2026-12-24: faked, no real light): a warm additive glow on the ground ahead and two faint beams from the lamps (off by day / under the tarp); an orange beacon on the cab roof glows and pulses.
 
 ## Designer change 2026-12-18: the sand vacuum and pouring with the water hose
 - **Cab:** hold E now works only on the **fuel cauldron** (`suckTarget` returns 'fuel' or null); the hourglass's sand (`Hold E — suck sand`) and the evaporator unload (`Hold E — fill evaporator`) are gone from the cab (E near them just gets you out).

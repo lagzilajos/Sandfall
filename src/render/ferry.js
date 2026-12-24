@@ -147,9 +147,9 @@ export function createFerryView(scene, hf) {
   return {
     ride,
     /** Bob the moored boats (a little up and down and a slow roll). */
-    update(dt, camPos) {
+    update(dt, camPos, showIslet = false) { // showIslet: the ending's fly-around passes over it (designer change 2026-12-24)
       t += dt;
-      if (camPos) { const on = isletShown(camPos); for (const g of hidable) g.visible = on; }
+      if (camPos) { const on = showIslet || isletShown(camPos); for (const g of hidable) g.visible = on; }
       for (const b of boats) { b.mesh.position.y = b.y0 + Math.sin(t * 1.3 + b.ph) * 0.045; b.mesh.rotation.z = Math.sin(t * 0.9 + b.ph) * 0.025; b.mesh.rotation.x = Math.sin(t * 0.7 + b.ph) * 0.012; }
     },
     /** The ride's boat at unit `pos` heading along unit `heading` (null hides it). */

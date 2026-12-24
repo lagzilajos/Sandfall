@@ -80,7 +80,7 @@ export function createShopScreen({ onBuy, onClose, onSell, onSellAll, onSellChes
     #shopscreen .price .pc { display: inline-flex; align-items: center; gap: 4px; }
     #shopscreen .price .missing { color: #ffb38a; }
     #shopscreen button.card.bought { animation: sh-pop .4s; }
-    #shopscreen footer { display: flex; justify-content: flex-end; margin-top: 14px; }
+    #shopscreen footer { display: flex; justify-content: flex-end; position: sticky; bottom: -16px; z-index: 1; margin: 14px -22px -16px; padding: 8px 22px 12px; background: #8c5f36; } /* (the Close button is always in reach; the rest scrolls) */
     #shopscreen .close { font-family: inherit; font-weight: 700; font-size: 15px; color: #3a2a10; background: #ffe08a; border: none; border-radius: 9px; padding: 8px 16px; cursor: pointer; }
     #shopscreen.shake .purse { animation: sh-shake .3s; }
     @keyframes sh-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }

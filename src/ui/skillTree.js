@@ -92,6 +92,24 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     #skilltree .close { font-family: inherit; font-weight: 700; font-size: 15px; color: #3a2a10; background: #ffe08a; border: none;
       border-radius: 9px; padding: 8px 16px; cursor: pointer; }
     #skilltree.shake .bank { animation: st-shake .3s; }
+    /* (designer change 2026-12-24) the menus fit a 720 p screen: the footer with "Back to work" stays at the board's bottom while the rest scrolls,
+       and on a low screen the rows close up */
+    #skilltree footer { position: sticky; bottom: -16px; z-index: 1; margin: 8px -22px -16px; padding: 8px 22px 12px; background: #8c5f36; }
+    @media (max-height: 760px) {
+      #skilltree .board { padding-top: 10px; max-height: calc(100vh - 16px); }
+      #skilltree header { margin-bottom: 4px; }
+      #skilltree h2 { font-size: 22px; }
+      #skilltree .msg { margin: -4px 0 2px; }
+      #skilltree .col { padding: 6px 7px; }
+      #skilltree .col h3 { margin: 2px 0 1px; font-size: 15px; }
+      #skilltree .col > svg { width: 30px; height: 30px; }
+      #skilltree .col .now { margin-bottom: 5px; }
+      #skilltree .nodes { gap: 4px; }
+      #skilltree .node { padding: 3px 7px; line-height: 1.15; }
+      #skilltree .cost { margin-top: 1px; }
+      #skilltree .keyrow { margin-top: 5px; padding: 2px 10px; }
+      #skilltree footer { margin-top: 4px; padding-top: 5px; padding-bottom: 8px; }
+    }
     @keyframes st-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
   </style>
   <div class="board">

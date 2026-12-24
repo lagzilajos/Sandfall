@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { glowShade } from '../src/render/headglow.js';
 import { jawAnim, tarpPose, TARP_SECONDS, boomRise, LOOKS, LOOKS_STEPS, roadWheelCount, lampLevel, beaconPulse, HEADLAMP, loft, prism, revolve } from '../src/render/machine.js';
 import { createTarp, curtainGeometry } from '../src/render/tarp.js';
 import { MACHINE } from '../src/config.js';
@@ -131,8 +132,10 @@ describe('real lamps at night (designer change 2026-12-18)', () => {
     expect(lampLevel(1, true)).toBe(0); expect(lampLevel(0.7, true)).toBe(0);
     expect(lampLevel(-1)).toBe(0); expect(lampLevel(3)).toBe(1); expect(lampLevel(NaN)).toBe(0);
   });
-  it('the one spot light is warm, ranges about 25-30 m and the beacon pulses slowly between 0 and 1', () => {
-    expect(HEADLAMP.distance).toBeGreaterThanOrEqual(25); expect(HEADLAMP.distance).toBeLessThanOrEqual(30); expect(HEADLAMP.intensity).toBeGreaterThan(0);
+  it('the lamps are warm and reach well ahead, their glow is black on every edge, and the beacon pulses slowly between 0 and 1', () => {
+    expect(HEADLAMP.reach).toBeGreaterThanOrEqual(14); expect(HEADLAMP.glow).toBeGreaterThan(0);
+    for (let k = 0; k <= 1; k += 0.1) { expect(glowShade(0, k)).toBe(0); expect(glowShade(1, k)).toBe(0); expect(glowShade(k, 1)).toBe(0); expect(glowShade(k, -1)).toBe(0); }
+    expect(glowShade(0.3, 0)).toBeGreaterThan(0.8);
     let lo = 1, hi = 0; for (let t = 0; t < 10; t += 0.05) { const v = beaconPulse(t); lo = Math.min(lo, v); hi = Math.max(hi, v); }
     expect(lo).toBeLessThan(0.05); expect(hi).toBeGreaterThan(0.95); expect(beaconPulse(0.1)).not.toBeCloseTo(beaconPulse(0.9), 3);
   });

@@ -10,6 +10,7 @@ import { boomRise, bedSand, bedSandLevel, bedSandMound, bedSandBump } from '../g
 import { Batch } from './batch.js';
 import { createSwirl } from './swirl.js';
 import { createRadarScreen } from './radarScreen.js';
+import { createHeadGlow } from './headglow.js';
 
 const clamp01 = (u) => Math.max(0, Math.min(1, u));
 const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
@@ -187,7 +188,7 @@ export function roadWheelCount(len, h) { return Math.max(3, Math.ceil((len - h) 
 export function lampLevel(nf, covered = false) { return covered ? 0 : clamp01(Number.isFinite(nf) ? nf : 0); }
 /** The beacon's slow pulse 0..1 at time `t` seconds (a full pulse about every 3 s). Pure. */
 export function beaconPulse(t) { return 0.5 + 0.5 * Math.sin(t * 2.1); }
-export const HEADLAMP = { color: '#fff0d2', intensity: 90, distance: 28, angle: 0.5, penumbra: 0.7, decay: 1.6 }; // the one spot light on the bumper between the two lamps (no shadows)
+export { HEADLAMP } from './headglow.js'; // (the lamps' light is faked with additive meshes, designer change 2026-12-24)
 const _lampOn = new THREE.Color(), _beac = new THREE.Color(), _beacDay = new THREE.Color('#9a5a1c'), _beacDim = new THREE.Color('#7a3f0e'), _beacNight = new THREE.Color('#ffb04a');
 export function createMachineView(scene, heightfield, tarpRig = null) {
   const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.62, metalness: 0.04 }); // (designer change 2026-12-18: painted metal with a little sheen, not flat card)
@@ -195,13 +196,11 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
   const LAMP = new THREE.MeshBasicMaterial({ color: '#cfc9a0', vertexColors: true, fog: false }); // (vertex coloured: white headlamp lenses, red tail lights) // the headlamps: an unlit (emissive-looking) colour that goes bright at night
   const BEACON = new THREE.MeshBasicMaterial({ color: '#9a5a1c', fog: false }); // the cab roof's orange beacon: unlit, glows and pulses at night
-  // one real light: a warm white spot between the headlamps, aimed forward and a little down (off by day, off under the tarp; no shadows)
-  const headlamp = new THREE.SpotLight(HEADLAMP.color, 0, HEADLAMP.distance, HEADLAMP.angle, HEADLAMP.penumbra, HEADLAMP.decay); headlamp.castShadow = false; headlamp.visible = false;
-  const headTarget = new THREE.Object3D();
-  const group = new THREE.Group(); group.visible = false; scene.add(group); group.add(headlamp, headTarget); headlamp.target = headTarget;
+  const group = new THREE.Group(); group.visible = false; scene.add(group);
+  const headGlow = createHeadGlow(group, heightfield); // the lamps' glow on the ground and their beams (off by day, off under the tarp; no real light)
   let nightNow = 0, beaconT = 0;
   function applyLamps() { // (cheap; every frame: the tarp may come off or go on)
-    const lv = lampLevel(nightNow, tarp.shown()); headlamp.intensity = HEADLAMP.intensity * lv; headlamp.visible = lv > 0.01;
+    headGlow.setLevel(lampLevel(nightNow, tarp.shown()));
     BEACON.color.copy(_beacDay).lerp(_beac.copy(_beacDim).lerp(_beacNight, beaconPulse(beaconT)), nightNow); // (by day a dull orange; at night it swells and fades between a dim and a bright glow)
   }
   const heapGeo = new THREE.IcosahedronGeometry(1, 1), heapMat = new THREE.MeshLambertMaterial({ color: K.sand, flatShading: true });
@@ -688,7 +687,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** Show look `i` (0..2) at bed upgrade step `step` (0..3: the bed is longer with each), on wheels, or on crawler tracks when `t` is true. */
     setLook(i, t = false, step = 0) {
       look = Math.max(0, Math.min(2, i | 0)); tracks = !!t; bedStep = Math.max(0, Math.min(BED_STEPS - 1, step | 0));
-      { const o = cur().o; headlamp.position.set(0, o.deck - 0.3 * o.k + 0.04 * o.k, o.hl + 0.4); headTarget.position.set(0, 0, o.hl + 14); } // (on the front bumper between the lamps, aimed at the ground 14 m ahead: forward and a little down)
+      { const o = cur().o; headGlow.setLamps(o.hw - 0.05 - 0.3 * o.k, o.deck - 0.3 * o.k, o.hl + 0.15 + 0.07 * o.k); } // (from the two lenses on the front bumper)
       const shown = look * BED_STEPS + bedStep;
       looks.forEach((L, j) => { L.root.visible = j === shown; L.gears[0].g.visible = !tracks; L.gears[1].g.visible = tracks; L.spinners = L.gears[tracks ? 1 : 0].spinners; });
     },
@@ -733,8 +732,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** Show the cab's radar screen (`range` metres; 0 = not owned, hidden). Safe to call every frame. */
     /** Night (nf = 0 day .. 1 night): the headlamps glow. */
     setNight(nf) { nightNow = clamp01(Number.isFinite(nf) ? nf : 0); LAMP.color.set('#cfc9a0').lerp(_lampOn.set('#fff6b8'), nf).multiplyScalar(1 + 0.25 * nf); applyLamps(); },
-    /** The light the truck burns right now 0..1 (the spot's strength share; for tests): 0 by day and under the tarp. */
-    lampLevel() { return headlamp.visible ? headlamp.intensity / HEADLAMP.intensity : 0; },
+    /** How strongly the truck's lamps shine right now 0..1 (for tests): 0 by day and under the tarp. */
+    lampLevel() { return headGlow.level(); },
     setRadar(range) { radarScreen.setRange(range); for (const L of looks) L.radarG.visible = range > 0; },
     /** Advance the radar's sweep clock (call every frame while you sit in the cab). */
     radarTick(dt) { radarScreen.tick(dt); },
@@ -748,6 +747,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       _m.makeBasis(_right, _up, _fwd); group.quaternion.setFromRotationMatrix(_m);
       group.position.copy(_up).multiplyScalar(PLANET_RADIUS + heightfield.groundHeight(_up));
       group.updateMatrixWorld(true);
+      headGlow.moved();
       _qInv.copy(group.quaternion).invert();
     },
     update(dt, { bedFill = 0, grab = null, hose = null, driving = 0, crane = null, pipe = false, pour = null } = {}) {
@@ -813,7 +813,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = cur(); return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); headlamp.dispose?.(); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); CHROME.dispose(); GLASS.dispose(); LAMP.dispose(); BEACON.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); headGlow.dispose(); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); CHROME.dispose(); GLASS.dispose(); LAMP.dispose(); BEACON.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

@@ -3,7 +3,7 @@ import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { LAIR, ENDING, BEACH_HEIGHT, PLANET_RADIUS as R } from '../src/config.js';
 import { newLair, addLairSand, addHoleSand, bossBeaten, holeFraction, lairSink, vortexTakes, fillPit, pitCells, PIT_LAND_R, HOLE_R, lairToSave, lairFromSave } from '../src/game/lair.js';
-import { LAIR_DIR, lairPoint, HOURGLASS_DIR, groundDistance } from '../src/world/landmarks.js';
+import { LAIR_DIR, lairPoint, HOURGLASS_DIR, groundDistance, ISLET_DIR } from '../src/world/landmarks.js';
 import { atollHeight } from '../src/world/seabed.js';
 import { Heightfield } from '../src/world/heightfield.js';
 import { serialize, deserialize } from '../src/game/save.js';
@@ -145,10 +145,19 @@ test('the fly-around: rises over the lair, crosses to the home island and ends o
   expect(maxStep).toBeLessThan(15); // no jumps (top speed ~600 m/s at 60 fps)
   expect(finite(flyAheadDir(5, 1.2))).toBe(true); expect(flyAheadDir(ENDING.time, 1.2).length()).toBeCloseTo(1, 9);
 });
+test('the fly-around passes over the hidden ferry islet on the way home', () => {
+  let best = Infinity;
+  for (let t = ENDING.rise; t <= ENDING.travel; t += 1 / 60) best = Math.min(best, groundDistance(flyPose(t, null, 2.2).pos, ISLET_DIR));
+  expect(best).toBeLessThan(150);
+});
 test('the hole mesh: the empty bowl sits clear above the pit slope, its lip dips under the beach; the floor rises from the bottom to the rim', () => {
+  let prev = floorHeight(0); // by volume: rising all the way, fast in the narrow bottom, slow near the wide top
+  for (let f = 0.01; f <= 1.0001; f += 0.01) { const F = floorHeight(f); expect(F).toBeGreaterThan(prev); prev = F; }
+  expect(floorHeight(0.5)).toBeGreaterThan((HOLE_BOTTOM + HOLE_FULL) / 2 + 1);
+  expect(floorHeight(0.1) - floorHeight(0)).toBeGreaterThan(3 * (floorHeight(1) - floorHeight(0.9)));
   for (let r = 0; r < 17; r += 0.1) expect(holeBase(r)).toBeGreaterThanOrEqual(atollHeight(r, -40) + 0.2);
   expect(Math.min(...Array.from({ length: 170 }, (_, i) => holeBase(i / 10)))).toBeCloseTo(HOLE_BOTTOM, 6);
   expect(holeBase(21.5)).toBeLessThan(atollHeight(21.5, -40) - 0.1); // the outer edge is under the beach
   expect(holeBase(18)).toBeGreaterThan(atollHeight(18, -40) + 0.2); // the lip stands on it
-  expect(floorHeight(0)).toBe(HOLE_BOTTOM); expect(floorHeight(1)).toBeCloseTo(HOLE_FULL, 9); expect(floorHeight(0.5)).toBeCloseTo((HOLE_BOTTOM + HOLE_FULL) / 2, 9); expect(floorHeight(3)).toBeCloseTo(HOLE_FULL, 9);
+  expect(floorHeight(0)).toBe(HOLE_BOTTOM); expect(floorHeight(1)).toBeCloseTo(HOLE_FULL, 9); expect(floorHeight(3)).toBeCloseTo(HOLE_FULL, 9);
 });

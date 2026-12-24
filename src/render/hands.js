@@ -947,6 +947,8 @@ export function createHands() {
     /** True once the hands are completely out of view (the caller can skip drawing them). */
     isHidden() { return swimK >= 0.995; },
     throwFlick() { throwT = 0; bagT = 1; inHand = true; },
+    /** Click with water cupped: the same flick, but no sand comes out of the bag with it. */
+    spillFlick() { throwT = 0; bagT = 1; inHand = false; },
     /** Click with sand carried: the hand dips back to the sand bag at the hip and returns with a handful (call throwFlick when it is up). */
     reachBag() { bagT = 0; inHand = false; },
     /** A punch (bare hands, click with nothing in them): the right fist jabs forward and back. */
@@ -992,7 +994,7 @@ export function createHands() {
     update(dt, { carried: carriedIn, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carriedIn, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0 }) {
       bagT = Math.min(1, bagT + dt / BAG_REACH);
       if (throwT >= 1 && scoopT >= 1 && bagT >= 1) inHand = false; // the carried sand rides in the bag at your hip; it is in the hand only for a scoop or a throw
-      const carried = shown === 'hands' && handSips <= 0 && !inHand && scoopT >= 1 && carriedIn > 0 ? 0 : carriedIn; // bare hands: empty at rest
+      const carried = shown === 'hands' && (handSips > 0 || (!inHand && scoopT >= 1)) ? 0 : carriedIn; // bare hands: empty at rest, and only water while you cup it (the sand stays in the bag)
       const bagNow = shown === 'hands' && bagT < 1 && carriedIn > 0;
       // switch: first half drops out of view, swap, second half comes back
       if (switchT < 1) { switchT = Math.min(1, switchT + dt / 0.36); if (switchT >= 0.5) shown = want; }
@@ -1013,7 +1015,7 @@ export function createHands() {
       const bobAmp = moving ? (sprint ? 0.014 : 0.009) : 0.003;
 
       // "Both hands": two palms-up hands cupped together like a bowl (the one-hand look keeps the pinch)
-      // (designer) the cupped pair only while you carry sand (also during the scoop that picks it up and the throw that lets go of it);
+      // (designer 2026-12-24) the cupped pair is for water only, sand carried or not
       // empty-handed you have the normal single right hand. The change dips the hands out of view and back, like a slot switch.
       const wantPair = shown === 'hands' && handSips > 0; // (designer 2026-12-18: sand rides in the bag at the hip, so only water is cupped in two hands) // (water in the cupped hands always uses the pair)
       if (shown !== 'hands') { pairActive = false; pairPending = false; }

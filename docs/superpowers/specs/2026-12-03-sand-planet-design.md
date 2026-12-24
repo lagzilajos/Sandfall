@@ -323,10 +323,10 @@ waits under the water again. Admin keys 8 (-100 HP) and 9 (build the barricade).
 **Designer change 2026-12-20 (step 7, task 4: the hole and the ending):** after the win the pit is a dry sand crater (a ~12 m deep bowl with a low
 lip on the beach; the barricade is gone). Sand that lands anywhere in it (within `LAIR.rimIn - 0.5` = 17.5 m of the centre: wider than the vortex's
 14 m, so a throw from the beach reaches it) goes into the hole's counter (`lair.fill`, from 0) toward `LAIR.holeFill` = 6000, and a fresh-sand floor
-rises from the bottom to the rim. Within 120 m a `Monster's hole n / 6000` bar replaces the planet meter. When it is full the stage becomes `done`
+rises from the bottom to the rim (by the bowl's volume, so fast in the narrow bottom and slowly near the top; designer change 2026-12-24). Within 120 m a `Monster's hole n / 6000` bar replaces the planet meter. When it is full the stage becomes `done`
 (once: a `done` lair takes no sand and a loaded `done` save never replays anything), the pit's cells become land at beach height in one change (they
 count on the planet meter), the game saves, and a ~14 s **fly-around** plays (`ENDING` in `config.js`: the camera rises over the filled lair, follows
-the great circle across the planet to the home island and orbits it 150 m up, ending on the hourglass; no input and no HUD, Esc / Space skip it;
+the great circle across the planet (high enough half way to see its curve, bending over the hidden ferry islet, whose dock is drawn during the trip; designer change 2026-12-24) to the home island and orbits it 150 m up, ending on the hourglass; no input and no HUD, Esc / Space skip it;
 the fog and far plane are pushed out and the coarse terrain ahead is built; afterwards the camera is back with the player at the lair). Then the
 **ending screen**: "The sea is sand.", days played, land made (m²), coins earned, treasures found, crabs beaten, the sea monster, play time, and
 **Keep playing** (back to the game). The counters are saved as `stats` (`{ days, coins, treasures, crabs, time }`; old saves start at 0).
@@ -700,10 +700,10 @@ numbers in `FUEL` in `config.js`, wired in `main.js`).
 - **Prompt** (short, what is in it): `F — add sand 2/5 · water 0/1 · sea 0/5` (`Needs …` when F could add nothing now), complete `Hold click — stir`,
   stirred part-way `Hold click — stir (46%)`, stirring `Stirring… 46%`, done `E — fill the can (x/10) · fuel ready 10`.
 - **Water in your cupped hands (`game/handwater.js`, `HAND_SEA` = 1 sip):** the pump retires the bailing scoop, and a motor pump needs fuel before it can pump, so the
-  cauldron's sea has to come another way. **Slot 1 (bare hands) with no sand in them: E at seawater scoops `HAND_SEA` sip into both hands** (hint `E — scoop water`,
+  cauldron's sea has to come another way. **Slot 1 (bare hands), also while you carry sand (it stays in the bag at your hip; designer change 2026-12-24): E at seawater scoops `HAND_SEA` sip into both hands** (hint `E — scoop water`,
   after the higher-priority hints). Valid water: the inside of the wall (the same test as the pail, `aimedAtInnerWater`; the sip comes out of the enclosure) or the
   open sea when you look down at its surface within 3.2 m (`aimedAtOpenSea`: the view ray reaches sea level within reach over a sea floor below 0; endless).
-  Not while swimming. Blocked (refuse shake): sand in the hands, hands already full. With water in the hands the cupped pair pose shows (`pairHands` in
+  Not while swimming. Blocked (refuse shake): hands already full, or a wall with no water left. With water in the hands the cupped pair pose shows (`pairHands` in
   `render/hands.js`, whatever the carry look) with a small round blue-green pool in the cup (not sand grains); the hotbar slot 1 shows one grey-green sip dot.
   Scooping sand with water in the hands is blocked (`handFull`). A click spills it (small splash, `throwFx.splash`); switching slot, swimming or loading a game empties
   the hands: the water is transient and not saved. **F at the cauldron pours it in as `sea`** (`seaFrom: 'hands'` in `cauldronSources()`, preferred while slot 1 is out
