@@ -84,7 +84,7 @@ export function barrelModel(mat) { const S = new Batch(); barrel(S); return S.me
 
 export function createStationsView(scene, heightfield) {
   const outlineGeo = outlineGeometry();
-  const outlineMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const outlineMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); // (no fog: it marks a place far off)
   const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const fillGeo = new THREE.BoxGeometry(0.07, 1, 0.05); fillGeo.translate(0, 0.5, 0);
   const fillMat = new THREE.MeshLambertMaterial({ color: '#4aa8e8', emissive: '#12507a' });
@@ -116,11 +116,12 @@ export function createStationsView(scene, heightfield) {
   function drop(e) { root.remove(e.group); e.group.traverse((o) => { if (o.isMesh && o.geometry !== outlineGeo && o.geometry !== fillGeo) o.geometry.dispose(); }); }
 
   return {
-    /** Night: the outline rings and pillars shine brighter and shrug off the dark fog (nf = 0 day .. 1 night). */
-    setNight(nf) { outlineMat.color.setScalar(1 + 1.4 * nf); const f = nf < 0.5; if (outlineMat.fog !== f) { outlineMat.fog = f; outlineMat.needsUpdate = true; } },
+    /** Night: the outline rings and pillars shine brighter (nf = 0 day .. 1 night). By day they are painted
+     *  over the sky instead of added to it: added light can't be seen against the pale horizon and white clouds. */
+    setNight(nf) { const day = nf < 0.5; outlineMat.blending = day ? THREE.NormalBlending : THREE.AdditiveBlending; if (day) outlineMat.color.setRGB(0.1, 0.45, 1); else outlineMat.color.setScalar(1 + 1.4 * nf); },
     /** Sync with the game: `open` = planet.open, `st` the stations state, `camPos` the eye. Cheap: a few dozen spots at most. */
     update(dt, camPos, open, st) {
-      t += dt; outlineMat.opacity = 0.8 + 0.2 * Math.sin(t * 2.4);
+      t += dt; outlineMat.opacity = (0.8 + 0.2 * Math.sin(t * 2.4)) * (outlineMat.blending === THREE.NormalBlending ? 1.8 : 1); // (painted by day: a little stronger)
       const camDir = _d.copy(camPos).normalize();
       for (const spot of SPOTS) {
         let e = entries.get(spot.id);

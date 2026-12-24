@@ -818,7 +818,7 @@ renderer.info.autoReset = false;
 const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
-  scenery.update(clock, camera.position);
+  scenery.update(clock, camera.position, camera.quaternion, performance.now() / 1000);
   waterLook.update(renderer, performance.now() / 1000);
   if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
