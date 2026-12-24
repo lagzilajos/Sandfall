@@ -84,7 +84,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 1. ✅ Stage 1 core, part 1 / 1b fixes, part 2 (hands and hotbar), part 5 (workbench and skill tree) with the follow-up polish.
 2. ✅ Title menu and loading screen.
 3. ✅ **Part 4 — Water:** falling in, swimming, health and damage, climbing out, splash (all done).
-   - ✅ A monster grabs you and pulls you under if you stay in too long (designer change 2026-12-24): after 4 s of unbroken deep-water swimming a shadow circles under you, 4 s later a tentacle pulls you under (`SEAGRAB` in `config.js`, logic `game/seagrab.js`, pictures `render/seagrab.js`, faint cause `seagrab`). It comes at 8 s, before a full health bar drowns you (10 s).
+   - ✅ A monster grabs you and pulls you under if you stay in too long (designer change 2026-12-24): after 3 s of unbroken deep-water swimming a shadow circles under you, 3 s later a tentacle pulls you under (`SEAGRAB` in `config.js`, logic `game/seagrab.js`, pictures `render/seagrab.js`, faint cause `seagrab`). It comes at 6 s, before a full health bar drowns you (10 s).
 4. **Money loop:** (slice A, the sandbag wall, placing it, scooping with the mug and walking on the drained seabed, is ✅ done; slice B, the evaporator and money, is ✅ done; slice C, the shop (sand tools) and the hand pump, is ✅ done; next: treasure and the shelf, then more pumps, wall and evaporator upgrades and the suit)
    - Place an **octagonal wall** in the water touching your land.
    - **Pump** the water out: mug → hand pump (✅) → foot pump (✅) → motor pump (✅, burns cauldron fuel) → double motor pump (✅, two engines, two hoses) → giant pump (✅).

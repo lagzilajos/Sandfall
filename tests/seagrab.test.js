@@ -8,15 +8,15 @@ const swim = { swimming: true, safe: false };
 const run = (s, seconds, ctx = swim) => { const out = []; for (let i = 0; i < Math.round(seconds * 10); i++) out.push(...seaGrabTick(s, 0.1, ctx)); return out; };
 
 describe('sea grab', () => {
-  it('uses the designer numbers', () => { expect(SEAGRAB.warnAfter).toBe(4); expect(SEAGRAB.grabAfter).toBe(4); expect(SEAGRAB.warnAfter + SEAGRAB.grabAfter + SEAGRAB.grabTime).toBeLessThan(10); expect(SEAGRAB.grabTime).toBe(1.2); });
+  it('uses the designer numbers', () => { expect(SEAGRAB.warnAfter).toBe(3); expect(SEAGRAB.grabAfter).toBe(3); expect(SEAGRAB.warnAfter + SEAGRAB.grabAfter + SEAGRAB.grabTime).toBeLessThan(10); expect(SEAGRAB.grabTime).toBe(1.2); });
 
-  it('warns at 4 s and grabs at 8 s', () => {
+  it('warns at 3 s and grabs at 6 s', () => {
     const s = newSeaGrab();
-    expect(run(s, 3.9)).toEqual([]);
+    expect(run(s, 2.9)).toEqual([]);
     expect(run(s, 0.1)).toEqual(['warn']);
     expect(s.phase).toBe('warn');
-    expect(run(s, 3.9)).toEqual([]);
-    expect(s.progress).toBeCloseTo(0.975);
+    expect(run(s, 2.9)).toEqual([]);
+    expect(s.progress).toBeCloseTo(2.9 / 3);
     expect(run(s, 0.1)).toEqual(['grab']);
     expect(s.phase).toBe('grab');
     expect(s.progress).toBe(0);

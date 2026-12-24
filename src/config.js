@@ -66,7 +66,7 @@ export const SHALLOW_DAMAGE = 10 / 3; // health per second in shallow water (a t
 export const DEEP_SAND_LIMIT = 1.5; // thrown sand only builds where the water is shallower than this (inside a drained wall: anywhere)
 // The thing in the sea (designer 2026-12-24): swim without a break for warnAfter s and a shadow circles under you; grabAfter s later a tentacle pulls you under.
 export const SEAGRAB = {
-  warnAfter: 4, grabAfter: 4, // s of swimming before the warning, then before the grab (designer 2026-12-24: grab at 8 s, before a full health bar drowns you at 10 s)
+  warnAfter: 3, grabAfter: 3, // s of swimming before the warning, then before the grab (designer 2026-12-24: grab at 6 s, well before a full health bar drowns you at 10 s)
   grabTime: 1.2, // s the grab lasts before you pass out
   dip: 1.15, dark: 0.93, // m the eye is pulled down; how dark the screen gets (0..1)
   warnText: 'Something is circling below\u2026',
