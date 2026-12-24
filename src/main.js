@@ -95,6 +95,8 @@ import { GUN } from './config.js';
 import { newClock, tickClock, nightFactor, isNight, clockText, adminJump } from './game/daynight.js';
 import { createWallView } from './render/wall.js';
 import { createWaterLook } from './render/waterLook.js';
+import { markShadows } from './render/shadows.js';
+import { loadGraphics, saveGraphics, nextGraphics, flagsFor } from './game/quality.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
 import { SHELF_DIR } from './world/landmarks.js';
@@ -104,6 +106,7 @@ import { TREASURE, WALL_PICKUP_RANGE, WALL_DRY_CHECK, EVAP_RANGE, HOPPER_RANGE, 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; // (the graphics setting switches the sun's castShadow)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
 const scenery = createScenery(scene);
@@ -703,8 +706,13 @@ function ferryFrame(dt) {
   if (ph.done) { ferry.riding = false; ferryView.setFade(0); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'The rock islet'); save(); }
   return ferry.riding;
 }
+let graphics = loadGraphics();
+function applyGraphics() { const q = flagsFor(graphics); scenery.setQuality(q); waterLook.setDetail(q.seaDetail, scenery.waterMats); }
+applyGraphics();
 const menu = createMenu({
   hasSave,
+  graphics,
+  onGraphics() { graphics = nextGraphics(graphics); saveGraphics(graphics); applyGraphics(); return graphics; },
   onContinue() {
     const l = loadGame(heightfield);
     if (l) applyLoaded(l);
@@ -815,6 +823,7 @@ resize();
 
 // World first, then the first-person hands in their own scene on top (depth cleared so they never clip).
 renderer.info.autoReset = false;
+let shadowSweep = 0;
 const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
@@ -823,6 +832,7 @@ function renderAll(withHands) {
   if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
   if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); bossView.setNight(nf); }
+  if (scenery.sun.castShadow && shadowSweep-- <= 0) { markShadows(scene); shadowSweep = 20; } // (new things, e.g. a placed wall, join within a third of a second)
   renderer.info.reset();
   const shaking = shakeT > 0 && !fc;
   if (shaking) { const k = 0.09 * Math.min(1, shakeT); _shake.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k); camera.position.add(_shake); } // the boss wakes: a short rumble

@@ -159,6 +159,7 @@ export function createLegs(scene) {
   for (const l of legs) body.add(l.hip);
   const torso = buildTorso(); torso.position.set(0, HIP_Y + 0.04, 0.07); torso.rotation.x = TORSO_LEAN; body.add(torso);
   const net = buildNet(); net.position.set(-0.3, HIP_Y - 0.02, 0.02); net.visible = false; body.add(net);
+  root.userData.shadow = 'none'; // (your body is not drawn from outside: no shadow of your own)
   scene.add(root);
 
   let look = 'bare', phase = 0, amp = 0;

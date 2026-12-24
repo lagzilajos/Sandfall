@@ -369,3 +369,8 @@ export const BOSS = {
     { ring: 0, rings: 0, spiral: 3, crabs: 4, crabEvery: 12, slam: 4, ground: 9, eyesMove: true },
   ],
 };
+
+// Sun shadows round the player (render/shadows.js): half = half the box's side (m), map = texels a side, dist = the light's distance from it (m),
+// turnStep = the light's direction moves in steps of this angle (rad), bias / normalBias against shadow acne,
+// minCaster: meshes with a smaller bounding radius (m) cast none.
+export const SHADOW = { half: 35, map: 1024, dist: 100, turnStep: 0.006, minCaster: 0.14, bias: -0.0004, normalBias: 0.04 };

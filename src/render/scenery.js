@@ -8,9 +8,10 @@ import { OCEAN_W, OCEAN_H } from './ocean.js';
 import { skyPalette, sunSide, horizonColor, horizonDip } from './skyColors.js';
 import { createSkyDome, SKY_ORDER } from './skyDome.js';
 import { nightFactor, sunAngle } from '../game/daynight.js';
+import { lightFor, newLight } from './lightLook.js';
+import { createSunShadow } from './shadows.js';
+import { EYE_HEIGHT } from '../config.js';
 
-const HEMI_SKY = new THREE.Color('#ffffff'), HEMI_SKY_NIGHT = new THREE.Color('#a4b9ff'), HEMI_GROUND = new THREE.Color('#5b8fa8'), HEMI_GROUND_NIGHT = new THREE.Color('#2a4070');
-const SUN_COLOR = new THREE.Color('#fff4d6'), SUN_LOW = new THREE.Color('#ffa968'), MOON_COLOR = new THREE.Color('#9db6ff');
 const WATER = new THREE.Color('#38bde6'), WATER_NIGHT = new THREE.Color('#1b5a8a'), SPEC = new THREE.Color('#bfefff'), SPEC_NIGHT = new THREE.Color('#5d73a6');
 const FOG_DAY = [160, 620], FOG_NIGHT = [30, 380];
 const CLOUD_DRIFT = 0.0035; // rad a second round the sky
@@ -42,6 +43,7 @@ export function createScenery(scene) {
   const sun = new THREE.DirectionalLight('#fff4d6', 1.6); // also the moonlight at night (one light for both: its direction, colour and strength follow whichever is up)
   sun.position.set(300, 900, 400);
   scene.add(sun);
+  const shadow = createSunShadow(scene, sun), light = newLight(), _toLight = new THREE.Vector3();
   const water = new THREE.Mesh(
     new THREE.SphereGeometry(PLANET_RADIUS, OCEAN_W, OCEAN_H),
     new THREE.MeshPhongMaterial({ color: '#38bde6', transparent: true, opacity: 0.62, shininess: 80, specular: '#bfefff' }),
@@ -62,7 +64,12 @@ export function createScenery(scene) {
   const skyTurn = (up, out) => (up.y >= 0 ? out.setFromUnitVectors(_Y, up) : out.multiplyQuaternions(_q2.setFromUnitVectors(LAIR_DIR, up), _qLair));
 
   return {
-    sun, water, waterMats, sky: dome,
+    sun, hemi, water, waterMats, sky: dome,
+    /** The graphics setting's flags (game/quality.js): shadows, clouds, the sky's gradient, the glow round the sun and moon. */
+    setQuality(q) {
+      sun.castShadow = q.shadows; // (three recompiles the lit materials by itself)
+      dome.clouds.visible = q.clouds; dome.uniforms.uHalo.value = q.halo ? 1 : 0; dome.gradient.visible = q.gradient;
+    },
     /** Set the whole sky look from the clock (every frame, after the camera moved): `camPos` is the eye, `camQuat` its turn, `seconds` a running time for the clouds. */
     update(clock, camPos, camQuat, seconds = 0) {
       const nf = nightFactor(clock), a = sunAngle(clock), sinA = Math.sin(a);
@@ -84,17 +91,16 @@ export function createScenery(scene) {
       _fwd.set(0, 0, -1).applyQuaternion(camQuat).applyQuaternion(_inv);
       const flat = Math.hypot(_fwd.x, _fwd.z), side = flat > 1e-4 ? sunSide((_fwd.x * u.uSunAz.value.x + _fwd.z * u.uSunAz.value.z) / flat) : 0.35;
       horizonColor(dome.pal, 0.35 + (side - 0.35) * clamp01(flat * 2), scene.fog.color); scene.background.copy(scene.fog.color);
+      if (!dome.gradient.visible) scene.background.lerp(dome.pal.highAnti, 0.6); // (Low graphics: one flat sky colour)
       scene.fog.near = FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * nf; scene.fog.far = FOG_DAY[1] + (FOG_NIGHT[1] - FOG_DAY[1]) * nf;
-      // ambient: down to about a third, blue
-      hemi.intensity = 0.9 * (1 - 0.58 * nf);
-      hemi.color.copy(HEMI_SKY).lerp(HEMI_SKY_NIGHT, nf); hemi.groundColor.copy(HEMI_GROUND).lerp(HEMI_GROUND_NIGHT, nf);
-      // the one directional light: the sun while it is up, the moon (opposite) while the sun is down, both fading to nothing at the horizon
-      if (sinA >= 0) {
-        sun.position.copy(_dir).multiplyScalar(900); sun.intensity = 1.6 * clamp01(sinA / 0.3);
-        sun.color.copy(SUN_COLOR).lerp(SUN_LOW, 1 - clamp01(sinA / 0.5));
-      } else {
-        sun.position.copy(_dir).multiplyScalar(-900); sun.intensity = 1.1 * clamp01(-sinA / 0.3) * nf; sun.color.copy(MOON_COLOR);
-      }
+      // the lights (render/lightLook.js): the ambient, and the one directional light = the sun while it is up, the moon (opposite) while the sun is down,
+      // both fading to nothing at the horizon
+      lightFor(sinA, nf, dome.pal, light);
+      hemi.intensity = light.hemiIntensity; hemi.color.copy(light.hemiSky); hemi.groundColor.copy(light.hemiGround);
+      hemi.position.copy(_up); // the sky is above wherever you stand on the planet
+      sun.intensity = light.intensity; sun.color.copy(light.color);
+      _toLight.copy(_dir).multiplyScalar(light.moon ? -1 : 1);
+      shadow.follow(_toLight, camPos, EYE_HEIGHT);
       // the sun and moon in the sky (opposite each other)
       u.uSunDir.value.copy(_dir); u.uMoonDir.value.copy(_dir).negate();
       u.uStrength.value.set(clamp01((sinA + 0.07) / 0.05), clamp01((0.07 - sinA) / 0.05) * clamp01(nf * 1.5));

@@ -58,24 +58,25 @@ void main() {
 
 // two quads (position: the corner, z: 0 sun, 1 moon), sized on the screen round where the body's direction lands
 const BODY_VERT = `
-attribute float aMoon; uniform vec3 uSunDir; uniform vec3 uMoonDir; uniform vec2 uStrength;
+attribute float aMoon; uniform vec3 uSunDir; uniform vec3 uMoonDir; uniform vec2 uStrength; uniform float uHalo;
 varying vec2 vP; varying float vMoon; varying float vStrength;
 void main() {
   vec3 dir = aMoon > 0.5 ? uMoonDir : uSunDir;
   vStrength = aMoon > 0.5 ? uStrength.y : uStrength.x;
-  vMoon = aMoon; vP = position.xy * ${HALO.toFixed(1)};
+  float reach = mix(1.3, ${HALO.toFixed(1)}, uHalo); // (no glow on Low: the quad only covers the disc)
+  vMoon = aMoon; vP = position.xy * reach;
   vec4 c = projectionMatrix * vec4(mat3(viewMatrix) * dir, 1.0);
-  float r = tan(aMoon > 0.5 ? ${MOON_R} : ${SUN_R}) * ${HALO.toFixed(1)};
+  float r = tan(aMoon > 0.5 ? ${MOON_R} : ${SUN_R}) * reach;
   if (c.w <= 0.1 || vStrength <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = vec4(c.xy / c.w + position.xy * r * vec2(projectionMatrix[0][0], projectionMatrix[1][1]), 1.0, 1.0);
 }`;
 const BODY_FRAG = `
-uniform vec3 uSunColor; uniform vec3 uMoonColor;
+uniform vec3 uSunColor; uniform vec3 uMoonColor; uniform float uHalo;
 varying vec2 vP; varying float vMoon; varying float vStrength;
 void main() {
   float r = length(vP), edge = 1.0 - smoothstep(0.86, 1.14, r), fade = 1.0 - smoothstep(2.0, ${HALO.toFixed(1)}, r);
   vec3 col = vMoon > 0.5 ? uMoonColor : uSunColor;
-  float halo = (vMoon > 0.5 ? exp(-r * 0.8) * 0.3 : exp(-r * 0.8) * 0.65 + exp(-r * 0.35) * 0.14) * fade;
+  float halo = (vMoon > 0.5 ? exp(-r * 0.8) * 0.3 : exp(-r * 0.8) * 0.65 + exp(-r * 0.35) * 0.14) * fade * uHalo;
   if (vMoon > 0.5) col *= 1.0 - edge * ( // a few faint seas
     0.16 * (1.0 - smoothstep(0.2, 0.34, length(vP - vec2(-0.3, 0.25))))
     + 0.12 * (1.0 - smoothstep(0.12, 0.24, length(vP - vec2(0.33, -0.18))))
@@ -121,7 +122,7 @@ export function createSkyDome() {
   const uniforms = {
     ...Object.fromEntries(SKY_KEYS.map((k) => [k, { value: pal[k] }])),
     uToSky: { value: new THREE.Matrix3() }, uSunAz: { value: new THREE.Vector3(1, 0, 0) }, uDip: { value: 0 }, uCloudAlpha: { value: 1 },
-    uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uStrength: { value: new THREE.Vector2() },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uStrength: { value: new THREE.Vector2() }, uHalo: { value: 1 },
     uSunColor: { value: new THREE.Color() }, uMoonColor: { value: new THREE.Color() },
   };
   const group = new THREE.Group();
@@ -129,7 +130,7 @@ export function createSkyDome() {
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthWrite: false, fog: false, ...extra }));
     mesh.frustumCulled = false; mesh.renderOrder = order; group.add(mesh); return mesh;
   };
-  add(new THREE.PlaneGeometry(1, 1, 48, 28).translate(0.5, 0.5, 0), DOME_VERT, COLOR_FRAG, SKY_ORDER, { side: THREE.DoubleSide });
+  const gradient = add(new THREE.PlaneGeometry(1, 1, 48, 28).translate(0.5, 0.5, 0), DOME_VERT, COLOR_FRAG, SKY_ORDER, { side: THREE.DoubleSide });
 
   const quads = new THREE.BufferGeometry(), corner = [], moon = [];
   for (const m of [0, 1]) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { corner.push(x, y, 0); moon.push(m); }
@@ -137,5 +138,5 @@ export function createSkyDome() {
   add(quads, BODY_VERT, BODY_FRAG, SKY_ORDER + 2, { blending: THREE.CustomBlending }); // (blended, yet drawn with the solid things, so the clouds cover them)
 
   const clouds = add(makeCloudGeometry(), CLOUD_VERT, COLOR_FRAG, SKY_ORDER + 3);
-  return { group, clouds, pal, uniforms };
+  return { group, gradient, clouds, pal, uniforms };
 }

@@ -79,6 +79,8 @@ Swim too long without a break (**3 s** in deep water) and a dark shadow starts c
 
 The game saves automatically every 30 seconds, when you pause, and when you close the tab.
 
+**Graphics: High / Low** (a button in the title menu and the pause menu, remembered by your browser, changes at once). **High** (the default) has everything: sun shadows round you (palms, buildings, the truck, walls, crabs, the boss; soft long ones toward evening, faint moon shadows at night), the sky's gradient, clouds, the glow round the sun and moon, and the sea's ripples and glitter. **Low** turns all of those off (the sea keeps its depth colour and foam) for weaker computers. In both, the light is white at noon, golden in the late afternoon, orange at dusk and dawn and blue by moonlight.
+
 ## Developing
 
 - `npm test` — unit tests (Vitest)

@@ -72,10 +72,14 @@ const BODY = `
   vec3 seaUp = normalize(vSeaPos);
   vec3 tw = seaUp * seaUp; tw *= tw; tw *= tw; tw /= tw.x + tw.y + tw.z; // the ripples are projected along the three axes and blended
   vec3 seaSlope = vec3(0.0); float lace = 0.0, glit = 0.0;
+  #ifdef SEA_LOW
+    lace = 0.5; // Low graphics: a flat sea (no ripple or glitter samples), keeping the depth colour and the foam's edge
+  #else
   if (tw.x > 0.02) { vec4 r = ripples(vSeaPos.yz); seaSlope += tw.x * vec3(0.0, r.x, r.y); lace += tw.x * r.z; glit += tw.x * r.w; }
   if (tw.y > 0.02) { vec4 r = ripples(vSeaPos.zx); seaSlope += tw.y * vec3(r.y, 0.0, r.x); lace += tw.y * r.z; glit += tw.y * r.w; }
   if (tw.z > 0.02) { vec4 r = ripples(vSeaPos.xy); seaSlope += tw.z * vec3(r.x, r.y, 0.0); lace += tw.z * r.z; glit += tw.z * r.w; }
   seaSlope -= seaUp * dot(seaSlope, seaUp);
+  #endif
   normal = normalize(mat3(viewMatrix) * (seaUp - seaSlope * 0.3));
 
   float depth = length(vSeaPos) - ${R.toFixed(1)} - seabedAt(seaUp); // the water over the seabed here (the drawn sea sags a little below the nominal level)
@@ -95,7 +99,11 @@ const BODY = `
   diffuseColor.a = mix(diffuseColor.a, 0.92, foam);
 
   // glitter: the highlight is broken into twinkling flecks
-  specularStrength *= (0.2 + 3.2 * smoothstep(0.27, 0.5, glit)) * (1.0 - foam);
+  #ifdef SEA_LOW
+    specularStrength *= 0.5 * (1.0 - foam);
+  #else
+    specularStrength *= (0.2 + 3.2 * smoothstep(0.27, 0.5, glit)) * (1.0 - foam);
+  #endif
 `;
 
 // runs before the output: the sky (the fog's colour) shows in the water at a low angle
@@ -147,6 +155,15 @@ export function createWaterLook(hf) {
       material.shininess = 260;
       material.onBeforeCompile = patch;
       material.customProgramCacheKey = () => 'sea';
+    },
+    /** The graphics setting: ripples and glitter on or off for these water materials (they recompile once, then are cached). */
+    setDetail(on, materials) {
+      for (const m of materials) {
+        const { SEA_LOW, ...rest } = m.defines || {};
+        m.defines = on ? rest : { ...rest, SEA_LOW: '' };
+        m.shininess = on ? 260 : 80; // (a flat sea with a tight highlight would show one hard dot)
+        m.needsUpdate = true;
+      }
     },
     update(renderer, t) {
       if (dirty.size) flush(renderer);

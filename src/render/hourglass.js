@@ -14,7 +14,7 @@ export function createHourglass(scene, groundH) {
   const H = 16, NECK = 8, BULB = 5.5;
   const top = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 0.8, 8), WOOD); top.position.y = H; g.add(top);
   // base: a flat wooden platform sunk into the ground (top 3 cm above it) — you walk straight across it
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.3, 8), BASE); base.position.y = -0.12; g.add(base);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 0.3, 8), BASE); base.position.y = -0.12; base.userData.shadow = 'receive'; g.add(base);
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, H, 6), WOOD);

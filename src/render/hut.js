@@ -78,7 +78,8 @@ export function createHut(scene, heightfield) {
   // (the posts reach 1 cm into the doorway and the header 1 cm below the door top, so their faces are never coplanar with the plank ends cut at +-DH and at DOORH)
   for (const sx of [-1, 1]) S.box(0.15, DOORH + 0.1, T + 0.1, C.dark, sx * (DH + 0.065), (DOORH + 0.1) / 2 - 0.05, D - T / 2);
   S.box(2 * DH + 0.28, 0.17, T + 0.1, C.dark, 0, DOORH + 0.075, D - T / 2);
-  S.box(2 * DH + 0.5, 0.1, 0.6, C.stone, 0, 0.0, D + 0.2);
+  { const B = new Batch(); B.box(2 * DH + 0.5, 0.1, 0.6, C.stone, 0, 0.0, D + 0.2); // (its own mesh: the step takes the shadows that fall in front of the door)
+    const step = B.mesh(MAT); step.userData.shadow = 'receive'; g.add(step); }
   // windows: frame, sill; the back one has open shutters
   const GLASS = new THREE.MeshLambertMaterial({ color: '#bfe6f2', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }), panes = [];
   function windowFrame(axis, fixed, hole, outward) {

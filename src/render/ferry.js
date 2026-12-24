@@ -104,7 +104,7 @@ export function createFerryView(scene, hf) {
     const sz = -half - 0.6, sx0 = 1.9, sg = ground(sx0, sz);
     S.box(0.12, 2.3, 0.12, K.post, sx0, sg + 1.0, sz);
     S.box(1.7, 0.78, 0.08, K.woodD, sx0, sg + 1.85, sz - 0.11); // (its back sunk 1 cm into the post)
-    g.add(S.mesh(mat));
+    const jetty = S.mesh(mat); jetty.userData.shadow = 'both'; g.add(jetty); // (the deck and the pad take shadows too)
     const face = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.68), new THREE.MeshLambertMaterial({ map: signTexture(dock.id === 'islet' ? 'to The Abyss' : 'back to the islet') }));
     face.position.set(sx0, sg + 1.85, sz - 0.11 - 0.052); face.rotation.y = Math.PI; g.add(face);
     if (dock.id === 'lair') { // the always-full water barrel on the beach beside the jetty's land end (game/lair.js), its tap toward the jetty

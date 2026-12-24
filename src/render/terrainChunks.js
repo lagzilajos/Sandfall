@@ -20,6 +20,7 @@ export class TerrainChunks {
     this.hf = heightfield;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.group = new THREE.Group();
+    this.group.userData.shadow = 'keep';
     scene.add(this.group);
     this.chunks = [];
     this.byCell = new Map();
@@ -93,6 +94,7 @@ export class TerrainChunks {
     const old = chunk.meshes[lod];
     if (old) { this.group.remove(old); old.geometry.dispose(); }
     const m = new THREE.Mesh(g, this.material);
+    m.receiveShadow = true; // (receive only: the ground can never shadow itself)
     m.visible = false;
     chunk.meshes[lod] = m;
     chunk.dirty[lod] = false;

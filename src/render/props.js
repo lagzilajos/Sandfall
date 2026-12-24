@@ -30,6 +30,7 @@ function palm(seed) {
 
 export function createProps(scene, heightfield) {
   const pond = new THREE.Group();
+  pond.userData.shadow = 'receive';
   const water = new THREE.Mesh(new THREE.CircleGeometry(POND_RADIUS, 24), POND);
   water.rotation.x = -Math.PI / 2; water.position.y = 0.06; pond.add(water);
   const rim = new THREE.Mesh(new THREE.RingGeometry(POND_RADIUS, POND_RADIUS + 0.8, 24), RIM);
