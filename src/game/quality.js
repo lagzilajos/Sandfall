@@ -2,8 +2,8 @@
 // apart from the saved game. Pure (the storage is passed in for tests).
 export const GRAPHICS_KEY = 'sandfall.graphics';
 export const QUALITY = {
-  high: { shadows: true, clouds: true, seaDetail: true, halo: true, gradient: true }, // sun shadows; clouds; the sea's ripples and glitter; the glow round the sun and moon; the sky's gradient
-  low: { shadows: false, clouds: false, seaDetail: false, halo: false, gradient: false },
+  high: { shadows: true, clouds: true, seaDetail: true, halo: true, gradient: true, tufts: true }, // sun shadows; clouds; the sea's ripples and glitter; the glow round the sun and moon; the sky's gradient; grass tufts
+  low: { shadows: false, clouds: false, seaDetail: false, halo: false, gradient: false, tufts: false },
 };
 export const graphicsLevel = (v) => (v === 'low' ? 'low' : 'high'); // anything else (nothing saved, rubbish) = High
 export const flagsFor = (level) => QUALITY[graphicsLevel(level)];

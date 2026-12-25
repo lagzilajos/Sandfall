@@ -65,7 +65,7 @@ function hash(x, y, z) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295 * 2 - 1;
 }
 const fade = (t) => t * t * (3 - 2 * t);
-function valueNoise(x, y, z) {
+export function valueNoise(x, y, z) {
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
   const tx = fade(x - xi), ty = fade(y - yi), tz = fade(z - zi);
   let r = 0;

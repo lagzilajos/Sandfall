@@ -9,6 +9,7 @@ import { createInput } from './player/input.js';
 import { newSandState, tickPile, putBack, scoop, throwTarget, throwSand, canBuildAt, wallThrow, distanceToHourglass } from './game/sand.js';
 import { createHourglass } from './render/hourglass.js';
 import { createProps } from './render/props.js';
+import { createGrassTufts } from './render/grassTufts.js';
 import { createThrowFx } from './render/throwFx.js';
 import { PLANET_RADIUS, PILE_MAX, SCOOP_RANGE, WATER_MAX, THROW_RADIUS, EYE_HEIGHT, SWIM_EYE_HEIGHT, SWIM_BOB, SWIM_BOB_HZ } from './config.js';
 import { newSurvival, survivalContext, tickSurvival, slurp, usePond, nearPond, respawn, loseCoins } from './game/survival.js';
@@ -123,7 +124,8 @@ const input = createInput(canvas);
 const player = spawnState(heightfield);
 const sand = newSandState();
 const hourglass = createHourglass(scene, heightfield.groundHeight({ x: 0, y: 1, z: 0 }));
-createProps(scene, heightfield);
+const props = createProps(scene, heightfield);
+const tufts = createGrassTufts(scene, heightfield);
 const throwFx = createThrowFx(scene);
 const surv = newSurvival();
 const hud = createHud();
@@ -707,7 +709,7 @@ function ferryFrame(dt) {
   return ferry.riding;
 }
 let graphics = loadGraphics();
-function applyGraphics() { const q = flagsFor(graphics); scenery.setQuality(q); waterLook.setDetail(q.seaDetail, scenery.waterMats); }
+function applyGraphics() { const q = flagsFor(graphics); scenery.setQuality(q); waterLook.setDetail(q.seaDetail, scenery.waterMats); tufts.setEnabled(q.tufts); }
 applyGraphics();
 const menu = createMenu({
   hasSave,
@@ -829,6 +831,7 @@ function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position, camera.quaternion, performance.now() / 1000);
   waterLook.update(renderer, performance.now() / 1000);
+  props.palms.update(performance.now() / 1000); tufts.update(camera.position, performance.now() / 1000);
   if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
   if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); bossView.setNight(nf); }

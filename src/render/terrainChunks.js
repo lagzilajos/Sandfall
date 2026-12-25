@@ -1,9 +1,10 @@
 // Terrain drawn as chunk meshes. Chunks past the horizon are hidden, far chunks use a low-detail mesh,
 // and Three.js frustum culling skips chunks outside the view.
 import * as THREE from 'three';
-import { GRID_N, CHUNK_CELLS, PLANET_RADIUS, GRASS_HEIGHT } from '../config.js';
+import { GRID_N, CHUNK_CELLS, PLANET_RADIUS } from '../config.js';
 import { faceUVToDir } from '../world/cubeSphere.js';
 import { seabedColor } from './seabedColor.js';
+import { landColor } from './grassColor.js';
 import { beyondHorizon, pickLod } from './visibility.js';
 
 const R = PLANET_RADIUS;
@@ -11,8 +12,6 @@ const PER_FACE = GRID_N / CHUNK_CELLS;
 const MAX_BUILDS_PER_FRAME = 12;
 
 
-const C_GRASS = new THREE.Color('#6cc56a');
-const C_SAND = new THREE.Color('#f1d9a0');
 const C_PLAYER = new THREE.Color('#ffe9a8');
 
 export class TerrainChunks {
@@ -75,7 +74,7 @@ export class TerrainChunks {
       maxH = Math.max(maxH, h);
       const r = R + h, k = (b * n + a) * 3;
       pos[k] = d.x * r; pos[k + 1] = d.y * r; pos[k + 2] = d.z * r;
-      if (h >= 0) c.copy(playerSand ? C_PLAYER : h > GRASS_HEIGHT ? C_GRASS : C_SAND);
+      if (h >= 0) { if (playerSand) c.copy(C_PLAYER); else landColor(d, h, c); }
       else seabedColor(-h, c);
       col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
     }
