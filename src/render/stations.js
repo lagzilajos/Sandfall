@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WATER_STATIONS as WS, PLANET_RADIUS as R } from '../config.js';
-import { Batch } from './batch.js';
+import { Batch, shade, jitter } from './batch.js';
 import { placeOnPlanet } from './place.js';
 import { SPOTS, levelOf } from '../game/stations.js';
 
@@ -29,20 +29,27 @@ function outlineGeometry() {
 
 // ---- the three models (local frame: +y up, +z the front where the tap is; the ground is y = 0) ----
 const CYL = (S, r, h, color, x, y, z, rx = 0, ry = 0, rz = 0, seg = 14) => S.cyl(r, r, h, seg, color, x, y, z, rx, ry, rz);
-/** A plank deck, w x d, its top 0.1 above the ground and its underside sunk 0.06 into it. */
+/** A plank deck, w x d, its top 0.1 above the ground: chamfered planks, two cross battens and a short pile under each corner. */
 function deck(S, w, d) {
-  S.box(w, 0.16, d, K.deck, 0, 0.02, 0);
-  const n = Math.round(w / 0.4); // the plank lines: thin dark ridges
-  for (let i = 1; i < n; i++) S.box(0.025, 0.04, d - 0.04, K.deckD, -w / 2 + (w * i) / n, 0.105, 0); // (raised 2.5 cm above the deck top)
+  const n = Math.round(w / 0.4), pw = w / n;
+  for (let i = 0; i < n; i++) S.bev(pw, 0.16, d, 0.018, shade(K.deck, 0.11 * jitter(i)), -w / 2 + pw * (i + 0.5), 0.02, 0);
+  for (const sz of [-1, 1]) S.bev(w - 0.08, 0.05, 0.1, 0.012, K.deckD, 0, 0.1, sz * (d / 2 - 0.14));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    S.cyl(0.085, 0.085, 0.64, 9, K.woodD, sx * (w / 2 - 0.02), -0.18, sz * (d / 2 - 0.02));
+    S.cyl(0.07, 0.092, 0.05, 9, K.brass, sx * (w / 2 - 0.02), 0.15, sz * (d / 2 - 0.02));
+  }
 }
+const BARREL = [[0.385, 0.07], [0.43, 0.3], [0.45, 0.57], [0.43, 0.84], [0.385, 1.07]]; // the barrel's bulge [radius, height]
 function barrel(S) {
   deck(S, 1.9, 1.9);
-  CYL(S, 0.42, 1.0, K.wood, 0, 0.57, 0, 0, 0, 0, 16);
-  for (const y of [0.3, 0.84]) CYL(S, 0.445, 0.07, K.iron, 0, y, 0, 0, 0, 0, 16);
-  CYL(S, 0.08, 0.08, K.woodD, 0.12, 1.09, 0.1); // the bung
-  S.box(0.1, 0.1, 0.3, K.brass, 0, 0.42, 0.55); // the brass tap: a body sticking out of the front...
-  S.box(0.06, 0.3, 0.06, K.brass, 0, 0.3, 0.64); // ...with the spout going down
-  S.box(0.2, 0.05, 0.05, K.brass, 0, 0.48, 0.55); // ...and its handle
+  const stave = BARREL.map(([r, y]) => new THREE.Vector2(r, y)), N = 16;
+  for (let i = 0; i < N; i++) S.add(new THREE.LatheGeometry(stave, 1, (i / N) * Math.PI * 2, (Math.PI * 2) / N), shade(K.wood, (i % 2 ? 0.07 : -0.07) + 0.06 * jitter(i)), 0, 0, 0);
+  CYL(S, 0.37, 0.04, K.woodD, 0, 1.035, 0, 0, 0, 0, 16); // the lid, set just inside the rim
+  for (const [y, r] of [[0.17, 0.418], [0.36, 0.45], [0.8, 0.45], [0.98, 0.418]]) CYL(S, r, 0.06, K.iron, 0, y, 0, 0, 0, 0, 16);
+  CYL(S, 0.08, 0.08, K.woodD, 0.12, 1.08, 0.1); // the bung
+  S.box(0.1, 0.1, 0.3, K.brass, 0, 0.45, 0.55); // the brass tap: a body sticking out of the front...
+  S.box(0.06, 0.3, 0.06, K.brass, 0, 0.33, 0.64); // ...with the spout going down
+  S.box(0.2, 0.05, 0.05, K.brass, 0, 0.51, 0.55); // ...and its handle
   return null;
 }
 /** A tank on four legs: legs, a plate on top of them, the tank, bands, a lid, the pipe and the tap, and a gauge back plate (returns the gauge bar's spec). */
@@ -50,7 +57,10 @@ function tank(S, cx, r, h, legX, legZ, withGauge) {
   const top = 1.0;
   CYL(S, r, h, K.tank, cx, top + 0.02 + h / 2, 0, 0, 0, 0, 18);
   for (const f of [0.3, 0.75]) CYL(S, r + 0.02, 0.07, K.tankD, cx, top + 0.02 + h * f, 0, 0, 0, 0, 18);
-  CYL(S, r * 0.55, 0.1, K.tankD, cx, top + 0.02 + h + 0.03, 0, 0, 0, 0, 12); // the lid
+  S.add(new THREE.SphereGeometry(r * 0.985, 18, 5, 0, Math.PI * 2, 0, Math.PI / 2), shade(K.tank, 0.06), cx, top + 0.02 + h, 0, 0, 0, 0, new THREE.Vector3(1, 0.16, 1)); // a shallow domed top
+  CYL(S, r * 0.5, 0.1, K.tankD, cx, top + 0.02 + h + 0.12, 0, 0, 0, 0, 14); // the lid
+  S.add(new THREE.TorusGeometry(0.12, 0.018, 5, 14), K.brass, cx, top + 0.02 + h + 0.22, 0, Math.PI / 2, 0, 0); S.cyl(0.02, 0.02, 0.08, 6, K.brass, cx, top + 0.02 + h + 0.19, 0); S.box(0.24, 0.02, 0.03, K.brass, cx, top + 0.02 + h + 0.22, 0); // a hand wheel
+  for (const f of [0.3, 0.75]) for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.1; S.add(new THREE.SphereGeometry(0.018, 5, 3), K.rung, cx + Math.cos(a) * (r + 0.022), top + 0.02 + h * f, Math.sin(a) * (r + 0.022)); } // rivets
   const py = top + 0.3, pz = r + 0.2; // the outlet pipe: forward from the tank, then down to a brass tap
   CYL(S, 0.05, 0.4, K.pipe, cx, py, r + 0.05, Math.PI / 2, 0, 0, 8);
   CYL(S, 0.05, 0.55, K.pipe, cx, py - 0.275, pz, 0, 0, 0, 8);
@@ -63,7 +73,10 @@ function tank(S, cx, r, h, legX, legZ, withGauge) {
 }
 function legsAndPlate(S, lx, lz, px, pz) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.box(0.13, 0.92, 0.13, K.iron, sx * lx, 0.52, sz * lz); // legs: from inside the deck up into the plate
-  S.box(px, 0.1, pz, K.tankD, 0, 1.0, 0); // the plate under the tank (spans 0.95..1.05)
+  S.bev(px, 0.1, pz, 0.025, K.tankD, 0, 1.0, 0); // the plate under the tank (spans 0.95..1.05)
+  const len = Math.hypot(2 * lx, 0.6), tilt = Math.atan2(0.6, 2 * lx);
+  for (const sz of [-1, 1]) for (const k of [-1, 1]) S.box(len, 0.05, 0.04, K.iron, 0, 0.55, sz * (lz + 0.012 * k), 0, 0, k * tilt); // crossed braces front and back
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.bev(0.2, 0.06, 0.2, 0.012, K.tankD, sx * lx, 0.13, sz * lz); // foot plates
 }
 function station(S) {
   deck(S, 2.4, 2.4); legsAndPlate(S, 0.8, 0.8, 1.9, 1.9);

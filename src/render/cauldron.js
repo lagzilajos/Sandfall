@@ -4,9 +4,12 @@
 import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
 import { CAULDRON_DIR, CAULDRON_SPOT } from '../world/landmarks.js';
+import { mergeStatic, shade, jitter } from './batch.js';
 
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 const IRON = lam('#25292d'), IRON_L = lam('#454c52'), LOG = lam('#6b4524'), STONE = lam('#8f8b84'), STONE_D = lam('#6f6b66'), WOOD = lam('#b98a50'), WOOD_D = lam('#7c5528');
+const STONE_L = lam(shade('#8f8b84', 0.14)), END = lam('#c99660');
+const SOLID = new THREE.MeshLambertMaterial({ vertexColors: true });
 const SAND_C = new THREE.Color('#dcc48f'), SEA_C = new THREE.Color('#5f9fb2'), OIL_C = new THREE.Color('#2c1a0a'), AMBER_C = new THREE.Color('#c46a10');
 // the bowl: a sphere of radius BR centred BY above the ground, open at the top from angle CUT (from the bottom)
 const BR = 0.5, BY = 0.8, CUT = 2.2;
@@ -19,9 +22,14 @@ export function createCauldron(scene, heightfield) {
   const body = new THREE.Group(); g.add(body); // everything below grows with the Pot size upgrade (body.scale)
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m; };
   // ring of stones and crossed logs
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; add(new THREE.IcosahedronGeometry(0.12, 0), i % 2 ? STONE : STONE_D, Math.cos(a) * 0.62, 0.07, Math.sin(a) * 0.62); }
-  for (const a of [0.3, 1.4, 2.5]) {
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 7), LOG, 0, 0.1, 0, 0, a, Math.PI / 2);
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5 + 0.2, m = add(new THREE.DodecahedronGeometry(0.125 + 0.022 * jitter(i), 0), [STONE, STONE_D, STONE_L][i % 3], Math.cos(a) * 0.62, 0.06, Math.sin(a) * 0.62, jitter(i + 2) * 0.5, jitter(i + 9) * 3, 0);
+    m.scale.set(1 + 0.15 * jitter(i + 4), 0.75, 1);
+  }
+  for (const [k, a] of [0.3, 1.4, 2.5].entries()) {
+    const y = 0.09 + 0.022 * k;
+    add(new THREE.CylinderGeometry(0.052, 0.058, 0.75, 8), LOG, 0, y, 0, 0, a, Math.PI / 2);
+    for (const e of [-1, 1]) add(new THREE.CylinderGeometry(0.044, 0.044, 0.014, 8), END, e * Math.cos(a) * 0.377, y, -e * Math.sin(a) * 0.377, 0, a, Math.PI / 2);
   }
   // the fire: a glow on the ground and four flickering cones (flat colour, nothing lights the scene)
   const glowMat = new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.35, depthWrite: false });
@@ -32,8 +40,11 @@ export function createCauldron(scene, heightfield) {
   // three short iron legs and the pot
   for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.5; add(new THREE.CylinderGeometry(0.03, 0.025, 0.4, 6), IRON, Math.cos(a) * 0.33, 0.2 + 0.05, Math.sin(a) * 0.33, Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); }
   const prof = []; for (let i = 0; i <= 14; i++) { const a = CUT * i / 14; prof.push(new THREE.Vector2(BR * Math.sin(a), BY - BR * Math.cos(a))); }
-  const bowl = add(new THREE.LatheGeometry(prof, 20), new THREE.MeshLambertMaterial({ color: '#25292d', side: THREE.DoubleSide }), 0, 0, 0);
-  add(new THREE.TorusGeometry(RIM_R, 0.035, 6, 20), IRON_L, 0, RIM_Y, 0, Math.PI / 2);
+  const bowl = add(new THREE.LatheGeometry(prof, 28), new THREE.MeshLambertMaterial({ color: '#25292d', side: THREE.DoubleSide }), 0, 0, 0);
+  add(new THREE.TorusGeometry(RIM_R, 0.042, 8, 28), IRON_L, 0, RIM_Y, 0, Math.PI / 2);
+  { const y = BY - 0.14, r = Math.sqrt(BR * BR - 0.14 * 0.14) + 0.004; // a riveted band round the belly
+    add(new THREE.TorusGeometry(r, 0.026, 6, 28), IRON_L, 0, y, 0, Math.PI / 2);
+    for (let i = 0; i < 14; i++) { const a = i * Math.PI / 7; add(new THREE.SphereGeometry(0.022, 5, 4), IRON_L, Math.cos(a) * (r + 0.024), y, Math.sin(a) * (r + 0.024)); } }
   for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.045, 6, 5), IRON_L, s * (RIM_R + 0.03), RIM_Y - 0.03, 0);
   // the liquid: a disc at the surface; its colour and level show the state
   const liqMat = new THREE.MeshPhongMaterial({ color: SEA_C.clone(), shininess: 5, specular: new THREE.Color('#222222') });
@@ -57,6 +68,7 @@ export function createCauldron(scene, heightfield) {
   // bubbles on the surface while stirring (a small fixed pool)
   const bubMat = new THREE.MeshBasicMaterial({ color: '#e9d7ad', transparent: true, opacity: 0.8 });
   const bubs = Array.from({ length: BUBBLES }, (_, i) => ({ m: add(new THREE.SphereGeometry(0.03, 6, 4), bubMat, 0, 0, 0), ph: i * 0.9 })); for (const b of bubs) b.m.visible = false;
+  for (const part of [body, arm, gear, crankSet]) mergeStatic(part, SOLID);
   placeOnPlanet(g, CAULDRON_DIR, heightfield.groundHeight(CAULDRON_DIR), Math.PI + CAULDRON_SPOT[1]);
   scene.add(g);
 

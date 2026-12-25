@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
 import { EVAPORATOR_DIR, EVAPORATOR_SPOT, EVAP_TANK_LOCAL } from '../world/landmarks.js';
 import { lookStage } from '../game/evaporator.js';
+import { mergeStatic, chamferGeometry, shade, jitter } from './batch.js';
 
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 const M = {
@@ -19,6 +20,10 @@ const M = {
   brass: lam('#d9a93a'), frame: lam('#f6f1e2'), water: new THREE.MeshBasicMaterial({ color: '#2f93f0' }),
   glass: new THREE.MeshBasicMaterial({ color: '#f2fbff', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
 };
+const SOLID = new THREE.MeshLambertMaterial({ vertexColors: true }); // every plain solid part of a look, baked into one mesh
+const tones = (hex) => [-0.14, 0, 0.14].map((k) => new THREE.MeshLambertMaterial({ color: shade(hex, k) }));
+const STONES = tones('#8f8b84'), BRICKS = tones('#b5593a');
+const END = lam('#c99660'); // the sawn ends of the logs
 const GAUGE_R = 0.06; // the sight tube's radius
 const PUFFS = 8, PUFF_LIFE = 3.2;
 const COAL = new THREE.Color('#5a2410'), HOT = new THREE.Color('#ff8a1f'), HOTTER = new THREE.Color('#ffd25a');
@@ -51,13 +56,17 @@ export function createEvaporator(scene, heightfield) {
     };
     const potR = 0.5 + 0.06 * sl; // the cauldron's radius; the kettle / boiler get the same growth
     const cR = 0.42 + 0.05 * sl, cH = 0.6 + 0.04 * sl; // kettle / boiler radius and height
+    const rivets = (x, z, r, y, n, mat = M.gold, size = 0.022) => { for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n + 0.1; add(new THREE.SphereGeometry(size, 5, 4), mat, x + Math.cos(a) * r, y, z + Math.sin(a) * r); } };
+    const stone = (r, x, y, z, i) => { const m = add(new THREE.DodecahedronGeometry(r, 0), STONES[((i % 3) + 3) % 3], x, y, z, jitter(i) * 0.5, jitter(i + 7) * 3, 0); m.scale.set(1 + 0.15 * jitter(i + 3), 0.75, 1); return m; };
     let fire = [0, 0.3, 0], steam = [0, 2, 0], top = 2, hx = 1.2;
     wheel = null;
     if (st <= 1) {
       // the cauldron: a big black iron pot (a squashed sphere with a rolled rim and two ears)
       const py = st === 0 ? 1.0 : 0.85;
-      add(new THREE.SphereGeometry(potR, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), M.iron, 0, py, 0).scale.set(1, 0.85, 1);
-      add(new THREE.TorusGeometry(potR * 0.76, 0.045, 5, 14), M.ironLight, 0, py + potR * 0.46, 0, Math.PI / 2);
+      const pot = add(new THREE.SphereGeometry(potR, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), M.iron, 0, py, 0); pot.scale.set(1, 0.85, 1);
+      add(new THREE.TorusGeometry(potR * 0.76, 0.05, 8, 26), M.ironLight, 0, py + potR * 0.46, 0, Math.PI / 2);
+      add(new THREE.TorusGeometry(potR * 1.0, 0.028, 6, 26), M.ironLight, 0, py, 0, Math.PI / 2); // a riveted band round the belly
+      rivets(0, 0, potR * 1.025, py, 14);
       for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.05, 5, 4), M.ironLight, sx * potR * 0.82, py + potR * 0.4, 0);
       add(new THREE.CircleGeometry(potR * 0.74, 12), M.inside, 0, py + potR * 0.455, 0, -Math.PI / 2);
       steam = [0, py + potR * 0.6, 0]; top = py + potR + 0.3; hx = potR + 0.75;
@@ -65,13 +74,13 @@ export function createEvaporator(scene, heightfield) {
         // a wooden tripod, a chain, a ring of stones and crossed logs: a campfire
         for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.4; rod([Math.cos(a) * 1.05, 0, Math.sin(a) * 1.05], [0, 2.1, 0], 0.045, M.wood); }
         rod([0, 2.1, 0], [0, py + potR * 0.5, 0], 0.015, M.metalDark);
-        for (let i = 0; i < 9; i++) { const a = i * Math.PI * 2 / 9; add(new THREE.IcosahedronGeometry(0.13, 0), M.stone, Math.cos(a) * 0.72, 0.08, Math.sin(a) * 0.72); }
-        for (const a of [0, 1.1, 2.2]) { cyl(0.045, 0.045, 0.8, 6, M.log, 0, 0.14, 0).rotation.set(0, a, Math.PI / 2); }
+        for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11; stone(0.14 + 0.025 * jitter(i), Math.cos(a) * 0.72, 0.07, Math.sin(a) * 0.72, i); }
+        for (const [k, a] of [0, 1.1, 2.2].entries()) { const ly = 0.12 + 0.025 * k; cyl(0.055, 0.06, 0.8, 8, M.log, 0, ly, 0).rotation.set(0, a, Math.PI / 2); for (const e of [-1, 1]) cyl(0.046, 0.046, 0.014, 8, END, e * Math.cos(a) * 0.402, ly, -e * Math.sin(a) * 0.402).rotation.set(0, a, Math.PI / 2); }
+        add(new THREE.TorusGeometry(0.075, 0.028, 6, 12), M.woodDark, 0, 2.02, 0, Math.PI / 2); // the lashing that ties the tripod
         fire = [0, 0.15, 0];
       } else {
         // a fire pit of stacked stones with an iron ring the pot sits on
-        for (let i = 0; i < 12; i++) { const a = i * Math.PI * 2 / 12; const s = box(0.34, 0.3, 0.22, i % 2 ? M.stone : M.stoneDark, Math.cos(a) * 0.82, 0.15, Math.sin(a) * 0.82); s.rotation.y = -a; }
-        for (let i = 0; i < 12; i++) { const a = i * Math.PI * 2 / 12 + 0.26; const s = box(0.34, 0.2, 0.22, i % 2 ? M.stoneDark : M.stone, Math.cos(a) * 0.82, 0.4, Math.sin(a) * 0.82); s.rotation.y = -a; }
+        for (const [h, y, off] of [[0.3, 0.15, 0], [0.2, 0.4, 0.26]]) for (let i = 0; i < 12; i++) { const a = i * Math.PI * 2 / 12 + off; add(chamferGeometry(0.34 + 0.03 * jitter(i + h * 20), h, 0.23, 0.045), STONES[(i + (off ? 1 : 0)) % 3], Math.cos(a) * 0.82, y, Math.sin(a) * 0.82, 0, -a + Math.PI / 2, 0); }
         for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3; rod([Math.cos(a) * 0.65, 0.5, Math.sin(a) * 0.65], [Math.cos(a) * 0.4, py - potR * 0.55, Math.sin(a) * 0.4], 0.04, M.metalDark); }
         add(new THREE.CircleGeometry(0.75, 12), M.inside, 0, 0.12, 0, -Math.PI / 2);
         fire = [0, 0.2, 0];
@@ -82,28 +91,36 @@ export function createEvaporator(scene, heightfield) {
       box(1.5, 0.12, 1.2, M.stone, 0, 0.06, 0);
       box(1.3, bh, 1.0, st === 2 ? M.brick : M.brickDark, 0, 0.12 + bh / 2, 0);
       for (const y of [0.3, 0.55]) box(1.34, 0.04, 1.04, M.brickDark, 0, y, 0);
-      box(1.4, 0.1, 1.1, M.stone, 0, 0.12 + bh + 0.05, 0);
+      add(chamferGeometry(1.4, 0.1, 1.1, 0.025), M.stone, 0, 0.12 + bh + 0.05, 0);
+      { let i = 0; // single bricks standing a little proud of the front (beside the fire opening) and the sides, between the courses
+        for (const [y, off] of [[0.2, 0], [0.425, 0.11], [0.665, 0]]) {
+          for (const sx of [-1, 1]) {
+            add(chamferGeometry(0.17, 0.11, 0.04, 0.012), BRICKS[i++ % 3], sx * (0.52 + off * 0.3), y, 0.498);
+            for (const z of [-0.3, 0, 0.3]) add(chamferGeometry(0.04, 0.11, 0.24, 0.012), BRICKS[(i++ * 2) % 3], sx * 0.648, y, z + off * 0.5 - 0.03);
+          }
+        } }
       const by = 0.12 + bh + 0.1; // where the kettle / boiler stands
       box(0.62, 0.46, 0.06, M.inside, 0, 0.45, 0.5);
       box(0.76, 0.1, 0.1, M.stone, 0, 0.74, 0.52);
       for (const sx of [-1, 1]) box(0.08, 0.5, 0.1, M.stone, sx * 0.36, 0.47, 0.52);
       fire = [0, 0.3, 0.5];
-      const chim = (x, z, h, mat, rimMat) => { cyl(0.12, 0.12, h, 8, mat, x, by + h / 2, z); cyl(0.17, 0.14, 0.12, 8, rimMat, x, by + h + 0.04, z); return by + h + 0.1; };
+      const chim = (x, z, h, mat, rimMat) => { cyl(0.12, 0.12, h, 14, mat, x, by + h / 2, z); cyl(0.17, 0.14, 0.12, 14, rimMat, x, by + h + 0.04, z); for (const f of [0.12, 0.55]) cyl(0.138, 0.138, 0.06, 14, rimMat, x, by + h * f, z); return by + h + 0.1; };
       if (st === 2) {
         // the kettle: a squat grey metal tank with bands, a lid and a little valve
-        cyl(cR, cR, cH, 10, M.metal, -0.1, by + cH / 2, 0);
-        for (const y of [by + 0.2, by + cH - 0.12]) cyl(cR + 0.02, cR + 0.02, 0.05, 10, M.metalDark, -0.1, y, 0);
-        add(new THREE.SphereGeometry(cR * 0.96, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), M.metal, -0.1, by + cH, 0).scale.y = 0.55;
+        cyl(cR, cR, cH, 20, M.metal, -0.1, by + cH / 2, 0);
+        for (const y of [by + 0.2, by + cH - 0.12]) { cyl(cR + 0.02, cR + 0.02, 0.06, 20, M.metalDark, -0.1, y, 0); rivets(-0.1, 0, cR + 0.024, y, 16, M.gold, 0.018); }
+        add(new THREE.TorusGeometry(cR, 0.03, 6, 24), M.metalDark, -0.1, by + cH, 0, Math.PI / 2);
+        add(new THREE.SphereGeometry(0.05, 8, 6), M.gold, -0.1, by + cH + cR * 0.96 * 0.55 + 0.02, 0); // the lid's knob
+        add(new THREE.SphereGeometry(cR * 0.96, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.metal, -0.1, by + cH, 0).scale.y = 0.55;
         const t = chim(0.48, -0.3, 2.0, M.metalDark, M.metal);
         const el = cyl(0.07, 0.07, 0.55, 6, M.metalDark, 0.18, by + cH * 0.8, -0.3); el.rotation.z = Math.PI / 2;
         steam = [0.48, t + 0.1, -0.3]; top = t + 0.4; hx = 1.15;
       } else {
         const copper = st === 3, bodyM = copper ? M.copper : M.iron, bandM = copper ? M.copperDark : M.ironLight;
         const bH = cH + 0.35, bR = cR + 0.05;
-        cyl(bR, bR, bH, 12, bodyM, -0.1, by + bH / 2, 0);
-        add(new THREE.SphereGeometry(bR, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), bodyM, -0.1, by + bH, 0).scale.y = 0.6;
-        for (const y of [by + 0.15, by + bH * 0.5, by + bH - 0.12]) cyl(bR + 0.025, bR + 0.025, 0.06, 12, bandM, -0.1, y, 0);
-        for (let i = 0; i < 10; i++) { const a = i * Math.PI * 2 / 10; add(new THREE.SphereGeometry(0.025, 4, 3), M.gold, -0.1 + Math.cos(a) * (bR + 0.04), by + bH * 0.5 + 0.06, Math.sin(a) * (bR + 0.04)); }
+        cyl(bR, bR, bH, 22, bodyM, -0.1, by + bH / 2, 0);
+        add(new THREE.SphereGeometry(bR, 22, 7, 0, Math.PI * 2, 0, Math.PI / 2), bodyM, -0.1, by + bH, 0).scale.y = 0.6;
+        for (const y of [by + 0.15, by + bH * 0.5, by + bH - 0.12]) { cyl(bR + 0.025, bR + 0.025, 0.07, 22, bandM, -0.1, y, 0); rivets(-0.1, 0, bR + 0.03, y, 18); }
         const ch = st === 3 ? 1.8 : 2.8;
         const t = chim(0.5, -0.3, ch + (bH - 0.8), copper ? M.copperDark : M.ironLight, copper ? M.copper : M.iron);
         const el = cyl(0.07, 0.07, 0.6, 6, bandM, 0.2, by + bH * 0.7, -0.3); el.rotation.z = Math.PI / 2;
@@ -139,9 +156,9 @@ export function createEvaporator(scene, heightfield) {
       const [tx, tz] = EVAP_TANK_LOCAL, r = 0.34 + 0.07 * rl, h = 0.6 + 0.14 * rl, y0 = 0.3;
       for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) box(0.1, y0 + 0.02, 0.1, M.woodDark, tx + dx * r * 0.62, (y0 + 0.02) / 2, tz + dz * r * 0.62);
       box(r * 2.1, 0.06, r * 2.1, M.wood, tx, y0 - 0.01, tz);
-      cyl(r, r, h, 14, M.metal, tx, y0 + h / 2, tz);
-      for (const y of [y0 + 0.1, y0 + h - 0.1]) cyl(r + 0.02, r + 0.02, 0.06, 14, M.metalDark, tx, y, tz);
-      add(new THREE.SphereGeometry(r, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), M.metal, tx, y0 + h, tz).scale.y = 0.35;
+      cyl(r, r, h, 22, M.metal, tx, y0 + h / 2, tz);
+      for (const y of [y0 + 0.1, y0 + h - 0.1]) cyl(r + 0.02, r + 0.02, 0.06, 22, M.metalDark, tx, y, tz);
+      add(new THREE.SphereGeometry(r, 22, 5, 0, Math.PI * 2, 0, Math.PI / 2), M.metal, tx, y0 + h, tz).scale.y = 0.35;
       for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + 0.2; add(new THREE.SphereGeometry(0.02, 4, 3), M.gold, tx + Math.cos(a) * (r + 0.035), y0 + h - 0.1, tz + Math.sin(a) * (r + 0.035)); }
       cyl(0.05, 0.05, 0.1, 6, M.metalDark, tx, y0 + h + r * 0.35 + 0.05, tz); // filler cap
       const gz = tz + r + 0.1;
@@ -171,6 +188,7 @@ export function createEvaporator(scene, heightfield) {
       const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), flameMat); f.position.set(fire[0] + dx * (st <= 1 ? 2 : 1), fire[1] + h / 2, fire[2]); body.add(f);
       f.userData = { h, base: fire[1], i, on: true }; return f;
     });
+    mergeStatic(body, SOLID); if (wheel) mergeStatic(wheel, SOLID);
     const halo = new THREE.Sprite(haloMat); halo.position.set(fire[0], fire[1] + 1.0, fire[2]); halo.visible = false; halo.renderOrder = 3; body.add(halo);
     return { fire, steam, top, hx, hz, flames, coals, halo };
   }

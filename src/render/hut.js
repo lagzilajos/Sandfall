@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
 import { HUT, HUT_DIR, HUT_SPIN, HUT_BENCH_SIDE } from '../world/landmarks.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
-import { Batch, C } from './batch.js';
+import { Batch, C, shade, jitter } from './batch.js';
 import { addWallBench, addCloset, closetDoor } from './hutFurniture.js';
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -28,10 +28,11 @@ export function createHut(scene, heightfield) {
   // ---------- the static hut ----------
   const S = new Batch();
   /** Vertical planks (alternating tones) filling [a0,a1] x [y0,y1] of a wall running along x (at z = fixed) or along z (at x = fixed); `holes` cut windows. */
+  let tone = 0;
   function planks(axis, fixed, a0, a1, y0, y1, thick, holes = []) {
     const n = Math.max(1, Math.round((a1 - a0) / 0.29)), w = (a1 - a0) / n;
     for (let i = 0; i < n; i++) {
-      const col = i % 2 ? C.wood2 : C.wood1;
+      const col = shade(i % 2 ? C.wood2 : C.wood1, 0.11 * jitter(tone++)); // every plank its own tone
       // cut the plank exactly at the window edges (a plank half in the hole is split, never left sticking into it or leaving a gap round the frame)
       const cuts = [a0 + w * i, a0 + w * (i + 1)];
       for (const h of holes) for (const e of [h.a0, h.a1]) if (e > cuts[0] + 1e-4 && e < cuts[cuts.length - 1] - 1e-4) cuts.push(e);
@@ -41,8 +42,8 @@ export function createHut(scene, heightfield) {
         let segs = [[y0, y1]];
         for (const h of holes) if (c > h.a0 && c < h.a1) segs = segs.flatMap(([s0, s1]) => { const o = []; if (h.y0 > s0) o.push([s0, Math.min(h.y0, s1)]); if (h.y1 < s1) o.push([Math.max(h.y1, s0), s1]); return o; });
         for (const [s0, s1] of segs) {
-          if (axis === 'x') S.box(ww, s1 - s0, thick, col, c, (s0 + s1) / 2, fixed);
-          else S.box(thick, s1 - s0, ww, col, fixed, (s0 + s1) / 2, c);
+          if (axis === 'x') S.bev(ww, s1 - s0, thick, 0.018, col, c, (s0 + s1) / 2, fixed); // chamfered: a groove shows between planks
+          else S.bev(thick, s1 - s0, ww, 0.018, col, fixed, (s0 + s1) / 2, c);
         }
       }
     }
@@ -62,23 +63,27 @@ export function createHut(scene, heightfield) {
   const triGeo = new THREE.ExtrudeGeometry(tri, { depth: T, bevelEnabled: false });
   S.add(triGeo, C.wood1, 0, H, D - T); S.add(triGeo, C.wood2, 0, H, -D);
   for (const z of [D + 0.005, -D + T - 0.005]) for (const x of [-1.4, -0.7, 0.7, 1.4]) { // dark battens on the gable ends
-    const hgt = (RH - H) * (1 - Math.abs(x) / W) - 0.12; S.box(0.06, hgt, 0.02, C.dark, x, H + hgt / 2 + 0.05, z);
+    const hgt = (RH - H) * (1 - Math.abs(x) / W) - 0.12; S.bev(0.07, hgt, 0.03, 0.008, C.dark, x, H + hgt / 2 + 0.05, z);
   }
   // corner posts, top plates, base trim
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.box(0.26, H + 0.55, 0.26, C.dark, sx * (W - 0.1), (H - 0.55) / 2 + 0.0, sz * (D - 0.1));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.bev(0.26, H + 0.55, 0.26, 0.035, C.dark, sx * (W - 0.1), (H - 0.55) / 2 + 0.0, sz * (D - 0.1));
   // (the roof drops away toward the eaves, so a plate must stay under its boards: the front/back plates are full height only in the middle, lower at the corners, and the side plates top out at the wall top)
   { const mid = W - 0.3, endW = 0.3 + 0.02;
     for (const sz of [-1, 1]) {
-      S.box(2 * mid, 0.13, 0.28, C.dark, 0, H + 0.03, sz * (D - 0.1));
+      S.bev(2 * mid, 0.13, 0.28, 0.02, C.dark, 0, H + 0.03, sz * (D - 0.1));
       for (const sx of [-1, 1]) S.box(endW, 0.13, 0.28, C.dark, sx * (mid + endW / 2), H - 0.075, sz * (D - 0.1));
     }
     for (const sx of [-1, 1]) S.box(0.26, 0.13, 2 * D, C.dark, sx * (W - 0.11), H - 0.075, 0); }
   S.box(2 * W + 0.08, 0.16, 0.05, C.dark, 0, 0.09, D + 0.02); S.box(2 * W + 0.08, 0.16, 0.05, C.dark, 0, 0.09, -D - 0.02);
   // door frame: two posts and a header, a threshold step
   // (the posts reach 1 cm into the doorway and the header 1 cm below the door top, so their faces are never coplanar with the plank ends cut at +-DH and at DOORH)
-  for (const sx of [-1, 1]) S.box(0.15, DOORH + 0.1, T + 0.1, C.dark, sx * (DH + 0.065), (DOORH + 0.1) / 2 - 0.05, D - T / 2);
-  S.box(2 * DH + 0.28, 0.17, T + 0.1, C.dark, 0, DOORH + 0.075, D - T / 2);
-  { const B = new Batch(); B.box(2 * DH + 0.5, 0.1, 0.6, C.stone, 0, 0.0, D + 0.2); // (its own mesh: the step takes the shadows that fall in front of the door)
+  for (const sx of [-1, 1]) S.bev(0.15, DOORH + 0.1, T + 0.1, 0.022, C.dark, sx * (DH + 0.065), (DOORH + 0.1) / 2 - 0.05, D - T / 2);
+  S.bev(2 * DH + 0.28, 0.17, T + 0.1, 0.022, C.dark, 0, DOORH + 0.075, D - T / 2);
+  S.bev(2 * DH + 0.5, 0.06, T + 0.16, 0.018, C.wood2, 0, DOORH + 0.175, D - T / 2); // a drip board over the door
+  for (const sx of [-1, 1]) for (const y of [0.3, 1.0, 1.75]) S.add(new THREE.SphereGeometry(0.022, 6, 4), C.iron, sx * (DH + 0.075), y, D + 0.052); // nail heads
+  { const B = new Batch(); // (its own mesh: the porch takes the shadows that fall in front of the door)
+    B.bev(2 * DH + 0.6, 0.1, 0.62, 0.025, C.stone, 0, -0.02, D + 0.3); // the stone step
+    for (let i = 0; i < 6; i++) B.bev((2 * DH + 0.36) / 6, 0.06, 0.44, 0.012, shade(i % 2 ? C.floor1 : C.floor2, 0.08 * jitter(i + 40)), -(DH + 0.18) + ((2 * DH + 0.36) / 6) * (i + 0.5), 0.025, D + 0.23); // porch boards
     const step = B.mesh(MAT); step.userData.shadow = 'receive'; g.add(step); }
   // windows: frame, sill; the back one has open shutters
   const GLASS = new THREE.MeshLambertMaterial({ color: '#bfe6f2', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }), panes = [];
@@ -93,6 +98,8 @@ export function createHut(scene, heightfield) {
     // the sill: one ledge under the bottom jamb, sticking out on the outside (and a short one inside)
     const sb = 0.05, wall = T / 2 + 0.02;
     for (const [side, out] of [[outward, 0.12], [-outward, 0.05]]) at(cx, hole.y0 - sb / 2, w + 0.16, sb, out + wall, C.wood1, side * (out + wall) / 2);
+    at(cx, hole.y1 + 0.045, w + 0.22, 0.09, 0.09, C.wood2, outward * (T / 2 + 0.02)); // a lintel board over the window, outside
+    for (const s of [-1, 1]) at(cx + s * (w / 2 - 0.02), hole.y0 - 0.12, 0.06, 0.1, 0.09, C.dark, outward * (T / 2 + 0.03)); // two little brackets under the sill
     // a glass pane in the middle of the wall thickness, inside the jambs
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * f, h - 2 * f), GLASS);
     if (axis === 'x') pane.position.set(cx, cy, fixed); else { pane.rotation.y = Math.PI / 2; pane.position.set(fixed, cy, cx); }
@@ -103,37 +110,55 @@ export function createHut(scene, heightfield) {
   // open shutters on the back, hinged on the outer edge of the frame, swung out away from the wall
   for (const sx of [-1, 1]) {
     const hx = sx * (0.8 + 0.04), hz = -D - 0.06, len = 0.78, ang = 0.4, dx = sx * Math.cos(ang), dz = -Math.sin(ang);
-    S.box(len, 0.95, 0.04, C.dark, hx + dx * len / 2, (WIN_Y0 + WIN_Y1) / 2, hz + dz * len / 2, 0, sx * ang, 0);
+    S.bev(len, 0.95, 0.04, 0.01, C.dark, hx + dx * len / 2, (WIN_Y0 + WIN_Y1) / 2, hz + dz * len / 2, 0, sx * ang, 0);
+    for (let i = 0; i < 6; i++) S.box(len - 0.16, 0.085, 0.075, C.wood2, hx + dx * len / 2, WIN_Y0 + 0.1 + 0.15 * i, hz + dz * len / 2, 0, sx * ang, 0); // louvres
     for (const hy of [WIN_Y0 + 0.2, WIN_Y1 - 0.2]) S.box(0.08, 0.1, 0.08, C.dark, hx, hy, hz + 0.02);
   }
   for (const p of panes) g.add(p);
   // floor of planks along z
   { const nx = 12, w = (2 * (W - T)) / nx; for (let i = 0; i < nx; i++) S.box(w, 0.2, 2 * (D - T) + 0.1, i % 2 ? C.floor2 : C.floor1, -(W - T) + w * (i + 0.5), -0.05, 0); }
-  // roof: two slopes of coloured boards, a ridge beam, rafters inside
-  const a = Math.atan2(RH - H, W), ca = Math.cos(a), sa = Math.sin(a), over = 0.5, roofLen = 2 * D + 0.9, Ls = (W + over) / ca, strips = 6, ws = Ls / strips;
-  for (const side of [-1, 1]) for (let k = 0; k < strips; k++) {
-    const sc = ws * (k + 0.5), x = side * (sc * ca - sa * 0.05), y = RH - sc * sa - ca * 0.05 + 0.02 * (k % 2);
-    // alternate boards run 4 cm longer, so the end faces of neighbouring boards are never coplanar (that z-fought as slivers along the gable edge)
-    S.box(ws + 0.005, 0.1 + 0.02 * (k % 2), roofLen + 0.04 * (k % 2), k % 2 ? C.roof2 : C.roof1, x, y, 0, 0, 0, -side * a);
+  // roof: two boarded slopes under rows of wooden shingles, a ridge cap, fascia boards at the eaves and barge boards on the gables
+  const a = Math.atan2(RH - H, W), ca = Math.cos(a), sa = Math.sin(a), over = 0.5, roofLen = 2 * D + 0.9, Ls = (W + over) / ca;
+  /** A board on a slope: `sc` metres down from the ridge, `n` metres out from the boards' top face, tilted `lift` rad up at its lower end. */
+  const onRoof = (side, sc, n, z, len, th, width, col, c = 0.012, lift = 0) =>
+    S.bev(len, th, width, c, col, side * (sc * ca + n * sa), RH - sc * sa + n * ca, z, 0, 0, -side * (a - lift));
+  const rows = 8, step = (Ls - 0.06) / rows, cols = Math.round(roofLen / 0.46), cw = (roofLen - 0.04) / cols;
+  for (const side of [-1, 1]) {
+    S.box(Ls, 0.1, roofLen, C.roof2, side * (Ls / 2 * ca - sa * 0.05), RH - Ls / 2 * sa - ca * 0.05, 0, 0, 0, -side * a);
+    for (let r = 0; r < rows; r++) {
+      const sc = 0.06 + step * (r + 0.5), shift = r % 2 ? cw / 2 : 0;
+      for (let i = 0; i <= (r % 2 ? cols - 1 : cols - 1); i++) {
+        let z0 = -(roofLen - 0.04) / 2 + cw * i + shift, z1 = z0 + cw;
+        if (r % 2 && i === cols - 1) z1 = (roofLen - 0.04) / 2;
+        if (r % 2 && i === 0) z0 = -(roofLen - 0.04) / 2;
+        const k = r * 31 + i + (side > 0 ? 500 : 0);
+        onRoof(side, sc, 0.062, (z0 + z1) / 2, step + 0.07, 0.05, z1 - z0 - 0.018, shade(i % 3 ? C.roof1 : C.roof2, 0.16 * jitter(k)), 0.012, 0.07);
+      }
+    }
+    onRoof(side, Ls, -0.05, 0, 0.07, 0.14, roofLen + 0.02, C.dark);
+    for (const sz of [-1, 1]) onRoof(side, Ls / 2 + 0.02, -0.02, sz * (roofLen / 2 + 0.012), Ls + 0.02, 0.15, 0.065, C.dark);
+    for (let i = 0; i < 8; i++) onRoof(side, 0.15, 0.13 + 0.008 * (i % 2), -(roofLen / 2) + (roofLen / 8) * (i + 0.5), 0.36, 0.055, roofLen / 8 - 0.012, shade(C.roof2, -0.14 + 0.06 * jitter(i)), 0.014, 0.04); // the ridge cap
   }
   // the inside of the roof: a lining of boards under the roof boards from the ridge to the wall (tucked 2 cm into them), so you see wood from inside, not the dark underside
   for (const side of [-1, 1]) { const off = 0.1055, len = W / ca, sc = len / 2;
     S.box(len, 0.06, 2 * (D - T) + 0.04, C.wood1, side * (sc * ca - sa * off), RH - sc * sa - ca * off, 0, 0, 0, -side * a); }
-  S.box(0.2, 0.2, roofLen + 0.05, C.dark, 0, RH + 0.02, 0, 0, 0, Math.PI / 4);
+  S.box(0.2, 0.2, roofLen + 0.09, C.dark, 0, RH + 0.04, 0, 0, 0, Math.PI / 4);
   for (const z of [-2.4, -1.2, 0, 1.2, 2.4]) S.box(2 * (W - T) + 0.1, 0.13, 0.13, C.dark, 0, H - 0.06, z); // tie beams
   // awning over the door: red / cream stripes sloping down away from the wall, a scalloped valance, two brackets
   { const aw = DH + 0.2, nStr = 8, sw = (2 * aw) / nStr, len = 1.1, tilt = Math.atan2(0.3, len);
     for (let i = 0; i < nStr; i++) {
       const col = i % 2 ? C.cream : C.red, x = -aw + sw * (i + 0.5);
       S.box(sw, 0.04, Math.hypot(len, 0.3), col, x, 2.52 - 0.15, D + len / 2, tilt, 0, 0);
-      S.box(sw, 0.2, 0.03, col, x, 2.22 - 0.1 + 0.0, D + len + 0.01);
+      S.box(sw, 0.13, 0.03, col, x, 2.155, D + len + 0.01);
+      S.add(new THREE.CylinderGeometry(sw / 2 - 0.006, sw / 2 - 0.006, 0.022, 10, 1, false, -Math.PI / 2, Math.PI), col, x, 2.1, D + len + 0.01, Math.PI / 2, 0, 0); // the scallop
     }
+    S.cyl(0.022, 0.022, 2 * aw + 0.1, 6, C.dark, 0, 2.235, D + len + 0.01, 0, 0, Math.PI / 2); // the awning's front rod
     for (const sx of [-1, 1]) S.box(0.05, 0.05, 1.25, C.dark, sx * (aw - 0.06), 2.2, D + 0.6, tilt, 0, 0);
   }
   // the counter: against the back wall, with goods on it; shelves with sacks and jars; tools on the right wall; a lantern
   { const cz = HUT.counterZ - 0.05, ch = HUT.counterHalf;
     S.box(2 * ch, 0.88, 0.7, C.wood1, 0, 0.44, cz);
-    S.box(2 * ch + 0.14, 0.07, 0.85, C.dark, 0, 0.915, cz + 0.02);
+    S.bev(2 * ch + 0.14, 0.07, 0.85, 0.018, C.dark, 0, 0.915, cz + 0.02);
     for (let i = -2; i <= 2; i++) S.box(0.5, 0.5, 0.02, C.dark, i * 0.58, 0.45, cz + 0.36);
     // goods: a small shovel, a sack of sand, a bucket, a brass bell, a ledger
     S.box(0.5, 0.025, 0.025, C.wood2, -1.0, 0.97, cz + 0.05, 0, 0.4, 0); S.box(0.16, 0.012, 0.13, C.metal, -0.74, 0.97, cz + 0.11, 0, 0.4, 0);
@@ -159,7 +184,10 @@ export function createHut(scene, heightfield) {
   addWallBench(S); addCloset(S);
   // beams hold a lantern over the middle
   S.cyl(0.006, 0.006, 0.25, 4, C.iron, 0, H - 0.2, -0.3);
+  S.box(0.05, 0.05, 0.16, C.iron, 0, 3.6, D + 0.08); // the arm the coin hangs from
   const staticMesh = S.mesh(MAT); g.add(staticMesh);
+  { const p = staticMesh.geometry.attributes.position, c = staticMesh.geometry.attributes.color; // weathering: the wood is darker toward the ground
+    for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.2 * clamp01(p.getY(i) / 1.4); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } }
   const closetL = closetDoor(-1, MAT), closetR = closetDoor(1, MAT); g.add(closetL, closetR); // the closet's doors swing open while its menu is up
   const L = new Batch(); // the lantern's glow
   L.cyl(0.07, 0.06, 0.16, 6, '#ffd27a', 0, 0, 0); L.cyl(0.085, 0.085, 0.02, 6, C.dark, 0, 0.09, 0); L.cyl(0.07, 0.07, 0.02, 6, C.dark, 0, -0.09, 0);
@@ -170,6 +198,9 @@ export function createHut(scene, heightfield) {
   { const B = new Batch();
     B.cyl(0.4, 0.4, 0.06, 20, C.gold, 0, 0, 0, Math.PI / 2); B.add(new THREE.TorusGeometry(0.4, 0.03, 5, 20), C.goldDark, 0, 0, 0);
     B.add(new THREE.TorusGeometry(0.27, 0.016, 4, 18), C.goldDark, 0, 0, 0.035); B.box(0.08, 0.34, 0.02, C.goldDark, 0, 0, 0.04);
+    B.cyl(0.255, 0.255, 0.078, 20, shade(C.gold, 0.18), 0, 0, 0, Math.PI / 2); // a raised centre
+    for (let i = 0; i < 16; i++) { const t = (i / 16) * Math.PI * 2; B.add(new THREE.SphereGeometry(0.024, 6, 4), shade(C.gold, 0.25), Math.cos(t) * 0.335, Math.sin(t) * 0.335, 0.032); }
+    B.add(new THREE.TorusGeometry(0.045, 0.012, 5, 10), C.iron, 0, 0.45, 0);
     sign.add(B.mesh(MAT)); }
 
   // ---------- the door ----------
@@ -177,10 +208,10 @@ export function createHut(scene, heightfield) {
   const lw = 2 * DH - 0.04, ex = -hingeSide; // the leaf extends from the hinge toward +x (hinge at -x) or -x
   leaf.position.set(hingeSide * (DH - 0.02), 0, D - 0.08);
   { const B = new Batch(), n = 6, w = lw / n, h = DOORH - 0.04;
-    for (let i = 0; i < n; i++) B.box(w, h, 0.08, i % 2 ? C.wood2 : C.wood1, ex * (w * (i + 0.5)), h / 2 + 0.02, 0);
-    for (const y of [0.4, 1.65]) B.box(lw, 0.14, 0.03, C.dark, ex * lw / 2, y, 0.055);
+    for (let i = 0; i < n; i++) B.bev(w, h, 0.08, 0.012, shade(i % 2 ? C.wood2 : C.wood1, 0.1 * jitter(i + 80)), ex * (w * (i + 0.5)), h / 2 + 0.02, 0);
+    for (const y of [0.4, 1.65]) B.bev(lw, 0.14, 0.035, 0.01, C.dark, ex * lw / 2, y, 0.055);
     B.box(0.12, Math.hypot(1.25, lw - 0.1), 0.03, C.dark, ex * lw / 2, 1.03, 0.058, 0, 0, ex * Math.atan2(lw - 0.1, 1.25) * -1 + 0);
-    for (const y of [0.4, 1.65]) B.box(0.55, 0.07, 0.04, C.iron, ex * 0.27, y, 0.06); // hinge straps
+    for (const y of [0.4, 1.65]) { B.bev(0.55, 0.07, 0.04, 0.01, C.iron, ex * 0.285, y, 0.066); for (const x of [0.08, 0.28, 0.48]) B.add(new THREE.SphereGeometry(0.018, 6, 4), C.metal, ex * x, y, 0.09); } // hinge straps and rivets
     B.add(new THREE.TorusGeometry(0.06, 0.012, 4, 8), C.iron, ex * (lw - 0.16), 1.0, 0.075); B.box(0.07, 0.14, 0.02, C.iron, ex * (lw - 0.16), 1.0, 0.06);
     leaf.add(B.mesh(MAT)); }
   g.add(leaf);

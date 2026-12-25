@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
 import { GUNSHOP, GUNSHOP_DIR, GUNSHOP_SPIN } from '../world/landmarks.js';
-import { Batch, C } from './batch.js';
+import { Batch, C, shade, jitter } from './batch.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -35,29 +35,41 @@ export function createGunShop(scene, heightfield) {
 
   // walls: vertical planks (alternating tones); the side ones follow the sloping roof, their tops end inside the roof boards
   { const n = 14, w = (2 * (W - 0.05)) / n, tb = under(-D + T / 2) + 0.06;
-    for (let i = 0; i < n; i++) S.box(w, tb + 0.4, T, i % 2 ? C.wood2 : C.wood1, -(W - 0.05) + w * (i + 0.5), (tb - 0.4) / 2, -D + T / 2); // back wall
+    for (let i = 0; i < n; i++) S.bev(w, tb + 0.4, T, 0.016, shade(i % 2 ? C.wood2 : C.wood1, 0.11 * jitter(i)), -(W - 0.05) + w * (i + 0.5), (tb - 0.4) / 2, -D + T / 2); // back wall
     const m = 12, l = (2 * (D - 0.05)) / m;
     for (const sx of [-1, 1]) for (let i = 0; i < m; i++) {
       const z = -(D - 0.05) + l * (i + 0.5), top = under(z) + 0.06;
-      S.box(T, top + 0.4, l, i % 2 ? C.wood2 : C.wood1, sx * (W - T / 2), (top - 0.4) / 2, z); // side walls
+      S.bev(T, top + 0.4, l, 0.016, shade(i % 2 ? C.wood2 : C.wood1, 0.11 * jitter(i + 20 + sx)), sx * (W - T / 2), (top - 0.4) / 2, z); // side walls
     } }
   // corner posts (stick out 3 cm past the plank faces), a header beam across the open front, base trim along the back
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const zc = sz * (D - 0.07), top = under(zc) + 0.06;
-    S.box(0.2, top + 0.4, 0.2, C.dark, sx * (W - 0.07), (top - 0.4) / 2, zc);
+    S.bev(0.2, top + 0.4, 0.2, 0.028, C.dark, sx * (W - 0.07), (top - 0.4) / 2, zc);
   }
-  S.box(2 * (W - 0.12), 0.22, 0.16, C.dark, 0, under(D - 0.07) + 0.05 - 0.11, D - 0.07); // front header
+  S.bev(2 * (W - 0.12), 0.22, 0.16, 0.025, C.dark, 0, under(D - 0.07) + 0.05 - 0.11, D - 0.07); // front header
   S.box(2 * W + 0.06, 0.14, 0.05, C.dark, 0, 0.07, -D - 0.005); // back base trim
 
-  // roof: six boards across, sloping down toward the back
-  for (let i = 0; i < 6; i++) S.box(0.8, ROOF_T, 3.9 / cth, i % 2 ? C.roof2 : C.roof1, -2 + 0.4 + i * 0.8, under(0) + ROOF_T / (2 * cth), 0, -th, 0, 0);
-  S.box(4.8, 0.1, 0.06, C.dark, 0, under(D + 0.45) - 0.01, D + 0.45, -th, 0, 0); // a dark edge board along the front eaves
+  // roof: six boards across, sloping down toward the back, under rows of shingles; barge boards down both sides
+  const top = (z, lift) => under(z) + (ROOF_T + lift) / cth; // height of a point `lift` above the boards' top face
+  for (let i = 0; i < 6; i++) S.box(0.8, ROOF_T, 3.9 / cth, C.roof2, -2 + 0.4 + i * 0.8, top(0, -ROOF_T / 2), 0, -th, 0, 0);
+  { const rows = 7, len = 3.84, step = len / rows;
+    for (let r = 0; r < rows; r++) {
+      const z = -len / 2 + step * (r + 0.5), n = r % 2 ? 11 : 10, w = 4.74 / 10;
+      for (let i = 0; i < n; i++) {
+        const x0 = Math.max(-2.37, -2.37 + w * (i - (r % 2 ? 0.5 : 0))), x1 = Math.min(2.37, -2.37 + w * (i + (r % 2 ? 0.5 : 1)));
+        S.bev(x1 - x0 - 0.018, 0.045, step / cth + 0.07, 0.01, shade(i % 3 ? C.roof1 : C.roof2, 0.16 * jitter(r * 13 + i)), (x0 + x1) / 2, top(z, 0.028), z, -th + 0.065, 0, 0); // (the edge toward the back stands a little proud)
+      }
+    } }
+  for (const sx of [-1, 1]) S.bev(0.08, 0.17, 3.94 / cth, 0.015, C.dark, sx * 2.4, top(0, -0.05), 0, -th, 0, 0);
+  S.bev(4.86, 0.14, 0.07, 0.014, C.dark, 0, under(D + 0.45) + 0.04, D + 0.46, -th, 0, 0); // the edge board along the front eaves
 
   // the counter across the open front
   const CZ = counterZ, CT = 1.0;
-  S.box(3.5, CT, 0.6, C.wood2, 0, CT / 2, CZ); // base (front face at CZ + 0.3)
-  for (let i = 0; i < 14; i++) S.box(0.25, CT - 0.12, 0.03, i % 2 ? C.wood1 : C.wood2, -1.625 + i * 0.25, CT / 2 - 0.02, CZ + 0.3); // planked front (sunk 1.5 cm)
-  S.box(3.7, 0.06, 0.8, C.dark, 0, CT, CZ + 0.05); // the top plate
+  S.bev(3.5, CT, 0.6, 0.025, C.wood2, 0, CT / 2, CZ); // base (front face at CZ + 0.3)
+  for (let i = 0; i < 14; i++) S.bev(0.25, CT - 0.12, 0.03, 0.008, shade(i % 2 ? C.wood1 : C.wood2, 0.1 * jitter(i + 60)), -1.625 + i * 0.25, CT / 2 - 0.02, CZ + 0.3); // planked front (sunk 1.5 cm)
+  S.bev(3.7, 0.07, 0.8, 0.018, C.dark, 0, CT, CZ + 0.05); // the top plate
+  S.box(3.52, 0.07, 0.05, C.dark, 0, 0.1, CZ + 0.31); // a kick board
+  for (const x of [-1.7, 1.7]) for (const y of [0.25, 0.75]) S.bev(0.1, 0.09, 0.05, 0.012, C.iron, x, y, CZ + 0.305); // iron corner plates
   S.cyl(0.24, 0.17, 0.12, 10, C.stone, -1.15, CT + 0.08, CZ + 0.1); // a bowl of sand balls
   for (const [dx, dy, dz] of [[0, 0.1, 0], [0.12, 0.09, 0.07], [-0.1, 0.09, -0.07], [0.04, 0.09, -0.14], [-0.08, 0.1, 0.12], [0.02, 0.2, 0.0]]) sphere(S, 0.075, C.sand, -1.15 + dx, CT + 0.13 + dy, CZ + 0.1 + dz);
   S.box(0.5, 0.05, 0.14, C.dark, 0.7, CT + 0.045, CZ + 0.15); // a gun on a stand
@@ -80,7 +92,8 @@ export function createGunShop(scene, heightfield) {
   // the sign above the roof front: a board on two posts, a painted crosshair and a sand ball
   const SY = 3.4, SZ = 1.2;
   for (const sx of [-1.2, 1.2]) S.box(0.12, 0.8, 0.14, C.dark, sx, SY - 0.6, SZ);
-  S.box(3.0, 0.8, 0.1, C.cream, 0, SY, SZ);
+  for (let i = 0; i < 4; i++) S.box(3.0, 0.2, 0.1, shade(C.cream, -0.07 * (i % 2)), 0, SY - 0.3 + 0.2 * i, SZ); // boards
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) S.add(new THREE.SphereGeometry(0.045, 6, 4), C.brass, sx * 1.535, SY + sy * 0.435, SZ + 0.065);
   S.box(3.12, 0.07, 0.12, C.dark, 0, SY + 0.435, SZ); S.box(3.12, 0.07, 0.12, C.dark, 0, SY - 0.435, SZ);
   for (const sx of [-1, 1]) S.box(0.07, 0.94, 0.12, C.dark, sx * 1.535, SY, SZ);
   const FZ = SZ + 0.05;

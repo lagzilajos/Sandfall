@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { placeOnPlanet } from './place.js';
 import { HANGAR, TARPFRAME, CRANEBENCH, HANGAR_DIR, HANGAR_SPIN } from '../world/landmarks.js';
 import { keyGeometry, KEY_MAT } from './keyModel.js';
-import { Batch, C } from './batch.js';
+import { Batch, C, shade, jitter, chamferGeometry } from './batch.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createTarp, CANVAS } from './tarp.js';
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _zAxis = new THREE.Vector3(0, 0, 1), _xAxis = new THREE.Vector3(1, 0, 0);
@@ -38,6 +39,11 @@ export function createHangar(scene, heightfield) {
     for (let i = 0; i < n; i++) {
       const c = a0 + w * (i + 0.5), col = i % 2 ? K.wall2 : K.wall1;
       if (axis === 'x') S.box(w, y1 - y0, T, col, c, (y0 + y1) / 2, fixed); else S.box(T, y1 - y0, w, col, fixed, (y0 + y1) / 2, c);
+      // corrugation: two chamfered ridges per panel on the outside, 2.5 cm proud, ending just inside the panel's top and bottom
+      const o = fixed + Math.sign(fixed) * (T / 2), mid = (y0 + y1) / 2, hh = y1 - y0 - 0.08;
+      for (const d of [-w / 4, w / 4]) {
+        if (axis === 'x') S.bev(w * 0.3, hh, 0.05, 0.022, shade(col, 0.07), c + d, mid, o); else S.bev(0.05, hh, w * 0.3, 0.022, shade(col, 0.07), o, mid, c + d);
+      }
     }
   }
   /** Darker ribs standing proud of a wall face every ~1.8 m (outside and inside). */
@@ -145,11 +151,43 @@ export function createHangar(scene, heightfield) {
       const top = roofY(Math.abs(x)), y0 = yc + b / 2 + 0.03; S.cyl(0.025, 0.025, top - y0, 6, K.steel, x, (top + y0) / 2, z); // the rod: from inside the block up into the roof sheet
     }
     S.box(xl - 0.16, 0.03, zl - 0.16, CANVAS, 0, yc, zm); } // the canopy, its edges sunk 0.05 into the beams
+  // weathering: a few rust streaks running up from the plinth and down from the eaves (1.5 cm proud of the ridges)
+  { const RUST = ['#7d665a', '#8a7263', '#6f625c'];
+    for (let i = 0; i < 26; i++) {
+      const up = i % 3 !== 0, h = 0.35 + 0.55 * Math.abs(jitter(i)), y = up ? 0.46 + h / 2 : H - 0.05 - h / 2, w = 0.06 + 0.07 * Math.abs(jitter(i + 9)), col = RUST[i % 3];
+      if (i < 18) { const sx = i % 2 ? 1 : -1; S.box(0.012, h, w, col, sx * (W + 0.034), y, jitter(i * 3 + 1) * (D - 0.6)); }
+      else if (i < 22) S.box(w, h, 0.012, col, jitter(i * 5) * (W - 0.8), y, -(D + 0.034));
+      else S.box(w, h, 0.012, col, (i % 2 ? 1 : -1) * (DH + 0.9 + 1.4 * Math.abs(jitter(i))), y, D + 0.034);
+    } }
+  // rails beside and above the doorway, the roll-door guides
+  for (const sx of [-1, 1]) {
+    S.bev(0.12, DOORH + 0.45, 0.14, 0.02, K.steel, sx * (DH + 0.34), (DOORH + 0.45) / 2 - 0.05, D + 0.04);
+    for (const y of [1.2, 3.4, 5.6]) S.bev(0.2, 0.09, 0.19, 0.015, K.base, sx * (DH + 0.36), y, D + 0.045);
+  }
+  S.bev(2 * DH + 0.98, 0.14, 0.17, 0.025, K.steel, 0, DOORH + 0.35, D + 0.045);
+  // a lamp over the door: wall plate, arm, shade (its bulb is in the glass mesh, so it glows at night)
+  const LY = DOORH + 0.78, LZL = D + 0.55;
+  S.bev(0.3, 0.3, 0.08, 0.02, K.base, 0, LY + 0.08, D + 0.04);
+  S.cyl(0.035, 0.035, 0.55, 6, K.steel, 0, LY + 0.12, D + 0.3, Math.PI / 2, 0, 0);
+  S.cyl(0.09, 0.28, 0.2, 12, '#2f5f52', 0, LY + 0.06, LZL);
+  // roof edge trim: a band round the two arched ends, a ridge cap and a gutter along each eave
+  for (let i = 0; i < NS; i++) {
+    const am = -alpha + 2 * alpha * (i + 0.5) / NS, chord = 2 * (R + 0.06) * Math.sin(alpha / NS) + 0.03;
+    for (const z of [-LZ, LZ]) RB.add(chamferGeometry(chord, 0.2 + 0.006 * (i % 2), 0.11, 0.02), K.roofRib, (R + 0.02) * Math.sin(am), cy + (R + 0.02) * Math.cos(am), z, 0, 0, -am);
+  }
+  S.cyl(0.14, 0.14, 2 * LZ + 0.2, 8, K.roofRib, 0, cy + R + 0.06, 0, Math.PI / 2, 0, 0);
+  for (const sx of [-1, 1]) {
+    const x = sx * (R * Math.sin(alpha) + 0.05), y = cy + R * Math.cos(alpha) - 0.04;
+    S.cyl(0.11, 0.11, 2 * LZ, 8, K.steel, x, y, 0, Math.PI / 2, 0, 0);
+    S.cyl(0.06, 0.06, y - 0.4, 8, K.base, sx * (W + 0.1), (y - 0.4) / 2 + 0.4, -D + 0.25); // a down pipe
+    S.cyl(0.06, 0.06, Math.abs(x) - W - 0.04, 8, K.base, sx * (W + 0.1 + (Math.abs(x) - W - 0.1) / 2), y - 0.07, -D + 0.25, 0, 0, Math.PI / 2);
+  }
   g.add(S.mesh(MAT)); g.add(RB.mesh(ROOF));
   const tarp = createTarp(g);
-  { const B = new THREE.Group();
-    for (const sx of [-1, 1]) for (const [g0, g1] of glassRuns) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, WY1 - WY0, g1 - g0), GLASS); m.position.set(sx * cx, (WY0 + WY1) / 2, (g0 + g1) / 2); B.add(m); }
-    g.add(B); }
+  { const panes = [];
+    for (const sx of [-1, 1]) for (const [g0, g1] of glassRuns) panes.push(new THREE.BoxGeometry(0.05, WY1 - WY0, g1 - g0).translate(sx * cx, (WY0 + WY1) / 2, (g0 + g1) / 2));
+    panes.push(new THREE.BoxGeometry(0.2, 0.16, 0.2).translate(0, LY - 0.07, LZL)); // the door lamp's bulb
+    g.add(new THREE.Mesh(mergeGeometries(panes), GLASS)); }
 
   // ---------- the roller door: slats hanging from the top of the doorway, rolling up into the header ----------
   const leaf = new THREE.Group(); leaf.position.set(0, DOORH, DZ); g.add(leaf);
