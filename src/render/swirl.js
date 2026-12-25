@@ -3,6 +3,7 @@
 // foam flecks (one InstancedMesh) spiralling in from the edge. Everything shares small lazy canvas textures; nothing is
 // allocated per frame; every opacity is multiplied by the fade value.
 import * as THREE from 'three';
+import { inDetail } from './detailRange.js';
 import { SWIRL } from '../config.js';
 
 const COLORS = { water: '#cfeffc', sand: '#d9c48d', oil: '#2a2622' };
@@ -90,7 +91,7 @@ export function createSwirl(parent, { color, kind = 'water' } = {}) {
     update(dt, on) {
       if (!(dt > 0)) dt = 0; // never run the clocks backwards
       fade = swirlState(on, fade, dt);
-      group.visible = fade > 0;
+      group.visible = fade > 0 && inDetail(group);
       if (!group.visible) return;
       clock += dt; angle += SWIRL.spin * strength * dt; flow += dt * strength;
       const R = SWIRL.radius * (0.8 + 0.2 * strength), breath = 1 + 0.05 * Math.sin(clock * 3.1);

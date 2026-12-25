@@ -87,7 +87,7 @@ void main() {
 
 /** The cloud layer as seen from the eye at the origin: heaps of puffs with flat bellies in a layer 1 unit up, so the far ones are small and low.
  *  The puffs are stored farthest first (they are drawn without depth, so nearer ones must come later). `aLit`: 1 on top, 0 underneath. */
-export function makeCloudGeometry() {
+export function makeCloudGeometry(every = 1) { // every = 2: only every second cloud (the Detail setting)
   let s = 424242; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); // the same sky every time
   const ball = new THREE.IcosahedronGeometry(1, 1); ball.deleteAttribute('uv'); ball.deleteAttribute('normal');
   const puff = mergeVertices(ball);
@@ -99,7 +99,7 @@ export function makeCloudGeometry() {
     for (let k = 0; k < n; k++) {
       const t = k / (n - 1) - 0.5, along = t * big * 4.2, across = (rnd() - 0.5) * big * 1.2;
       const r = big * (1.15 - Math.abs(t)) * (0.8 + 0.45 * rnd());
-      puffs.push({ x: cx + Math.cos(turn) * along - Math.sin(turn) * across, z: cz + Math.sin(turn) * along + Math.cos(turn) * across, r });
+      if (i % every === 0) puffs.push({ x: cx + Math.cos(turn) * along - Math.sin(turn) * across, z: cz + Math.sin(turn) * along + Math.cos(turn) * across, r });
     }
   }
   puffs.sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z));
@@ -137,6 +137,9 @@ export function createSkyDome() {
   quads.setAttribute('position', new THREE.Float32BufferAttribute(corner, 3)); quads.setAttribute('aMoon', new THREE.Float32BufferAttribute(moon, 1));
   add(quads, BODY_VERT, BODY_FRAG, SKY_ORDER + 2, { blending: THREE.CustomBlending }); // (blended, yet drawn with the solid things, so the clouds cover them)
 
-  const clouds = add(makeCloudGeometry(), CLOUD_VERT, COLOR_FRAG, SKY_ORDER + 3);
-  return { group, gradient, clouds, pal, uniforms };
+  const all = makeCloudGeometry(), half = makeCloudGeometry(2);
+  const clouds = add(all, CLOUD_VERT, COLOR_FRAG, SKY_ORDER + 3);
+  /** The share of the clouds drawn: 0, 0.5 or 1. */
+  const setClouds = (share) => { clouds.visible = share > 0; clouds.geometry = share < 1 ? half : all; };
+  return { group, gradient, clouds, setClouds, pal, uniforms };
 }

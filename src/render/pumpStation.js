@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { PLANET_RADIUS as R, PUMPS } from '../config.js';
 import { createSwirl } from './swirl.js';
+import { inDetail } from './detailRange.js';
 import { visualLevel } from '../game/wall.js';
 import { pumpDir, pumpFootHeight } from '../game/pump.js';
 
@@ -406,13 +407,14 @@ export function createPumpStation(scene, hf) {
   let smokeTimer = [0, 0];
   function updateSmoke(dt, running) {
     const ts = tips[kind] || tips.motor;
+    const seen = inDetail(frameHolder);
     puffs.forEach((p, i) => {
       const e = Math.floor(i / SMOKE.n), tip = ts[e], on = !!tip && running;
       if (e === 0) smokeTimer[0] -= i === 0 ? dt : 0; else smokeTimer[1] -= i === SMOKE.n ? dt : 0;
       if (p.age < SMOKE.life) p.age += dt;
       else if (on && smokeTimer[e] <= 0) { p.age = 0; smokeTimer[e] = SMOKE.life / SMOKE.n; } // a free puff starts (one every life / n seconds per exhaust)
       const t = p.age / SMOKE.life, live = t < 1 && !!tip;
-      p.mesh.visible = live;
+      p.mesh.visible = live && seen;
       if (!live) return;
       const k = ts.length > 1 ? ENG2.k : 1;
       p.mesh.position.set(tip.x + 0.16 * t + Math.sin(p.seed + t * 5) * 0.02, tip.y + 0.55 * t, tip.z + 0.05 * t + Math.cos(p.seed + t * 4) * 0.02);

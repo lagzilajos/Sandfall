@@ -46,7 +46,7 @@ const tint = (hex) => { const c = new THREE.Color(hex); return new THREE.Vector3
 const PARS = `
 varying vec3 vSeaPos;
 uniform sampler2D uSeaDepth; uniform sampler2D uRipple;
-uniform vec4 uScrollA; uniform float uFoamPhase;
+uniform vec4 uScrollA; uniform float uFoamPhase; uniform float uDetailFar;
 uniform vec3 uShallow; uniform vec3 uDeep;
 // height of the terrain under the unit direction d (the cube-sphere grid of world/cubeSphere.js)
 float seabedAt(vec3 d) {
@@ -72,13 +72,18 @@ const BODY = `
   vec3 seaUp = normalize(vSeaPos);
   vec3 tw = seaUp * seaUp; tw *= tw; tw *= tw; tw /= tw.x + tw.y + tw.z; // the ripples are projected along the three axes and blended
   vec3 seaSlope = vec3(0.0); float lace = 0.0, glit = 0.0;
+  // the Detail distance: ripples, glitter and foam end here (plain depth colour beyond, and the ripples are not even sampled)
+  float seaNear = 1.0 - smoothstep(uDetailFar * 0.7, uDetailFar + 0.001, length(vViewPosition));
   #ifdef SEA_LOW
     lace = 0.5; // Low graphics: a flat sea (no ripple or glitter samples), keeping the depth colour and the foam's edge
   #else
+  if (seaNear > 0.0) {
   if (tw.x > 0.02) { vec4 r = ripples(vSeaPos.yz); seaSlope += tw.x * vec3(0.0, r.x, r.y); lace += tw.x * r.z; glit += tw.x * r.w; }
   if (tw.y > 0.02) { vec4 r = ripples(vSeaPos.zx); seaSlope += tw.y * vec3(r.y, 0.0, r.x); lace += tw.y * r.z; glit += tw.y * r.w; }
   if (tw.z > 0.02) { vec4 r = ripples(vSeaPos.xy); seaSlope += tw.z * vec3(r.x, r.y, 0.0); lace += tw.z * r.z; glit += tw.z * r.w; }
-  seaSlope -= seaUp * dot(seaSlope, seaUp);
+  seaSlope = (seaSlope - seaUp * dot(seaSlope, seaUp)) * seaNear;
+  }
+  lace = mix(0.5, lace, seaNear);
   #endif
   normal = normalize(mat3(viewMatrix) * (seaUp - seaSlope * 0.3));
 
@@ -92,6 +97,9 @@ const BODY = `
   float lip = 1.0 - smoothstep(0.02, 0.09 + 0.025 * breathe + 0.07 * (lace - 0.5), depth);
   float surf = (1.0 - smoothstep(0.012, 0.045, abs(depth - 0.125 - 0.035 * breathe))) * smoothstep(0.44, 0.66, lace); // (nothing from 0.2 m down: the natural shallows stay clear)
   float foam = clamp(lip + surf * 0.75, 0.0, 1.0) * (1.0 - smoothstep(90.0, 230.0, length(vViewPosition)));
+  #ifndef SEA_LOW
+    foam *= seaNear;
+  #endif
   #ifdef SEA_INSIDE
     foam *= 0.25; // the still water inside a wall is often only centimetres deep: just a hint, or it looks like snow
   #endif
@@ -102,7 +110,7 @@ const BODY = `
   #ifdef SEA_LOW
     specularStrength *= 0.5 * (1.0 - foam);
   #else
-    specularStrength *= (0.2 + 3.2 * smoothstep(0.27, 0.5, glit)) * (1.0 - foam);
+    specularStrength *= mix(0.3, 0.2 + 3.2 * smoothstep(0.27, 0.5, glit), seaNear) * (1.0 - foam);
   #endif
 `;
 
@@ -125,7 +133,7 @@ export function createWaterLook(hf) {
   hf.onChange((list) => dirtyRects(hf, list, dirty));
   const uniforms = {
     uSeaDepth: { value: depthTex }, uRipple: { value: makeRippleTexture() },
-    uScrollA: { value: new THREE.Vector4() }, uFoamPhase: { value: 0 },
+    uScrollA: { value: new THREE.Vector4() }, uFoamPhase: { value: 0 }, uDetailFar: { value: 50 },
     uShallow: { value: tint('#2ce6ff') }, uDeep: { value: tint('#1867b4') },
   };
   const patch = (sh) => {
@@ -165,6 +173,8 @@ export function createWaterLook(hf) {
         m.needsUpdate = true;
       }
     },
+    /** How far from the eye the ripples, glitter and foam reach (metres). */
+    setFar(m) { uniforms.uDetailFar.value = m; },
     update(renderer, t) {
       if (dirty.size) flush(renderer);
       uniforms.uScrollA.value.set(frac(t * 0.021), frac(t * 0.013), frac(-t * 0.047), frac(t * 0.031));

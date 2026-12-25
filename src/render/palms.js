@@ -92,7 +92,8 @@ export function palmGeometry(shape) {
 }
 
 export function createPalms(scene, heightfield) {
-  const uniforms = { uTime: { value: 0 } };
+  // the sway ends `uSwayFar` metres from the eye `uEye` (the shadows' pass has its own camera, so the eye is handed in)
+  const uniforms = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uSwayFar: { value: 50 } };
   const holder = new THREE.Object3D();
   const all = PALM_SPOTS.map(([m, phi], i) => {
     const d = dirFromPole(m, phi), shape = palmShape([m, phi]), g = palmGeometry(shape);
@@ -109,11 +110,11 @@ export function createPalms(scene, heightfield) {
   });
   const sway = (material) => {
     material.onBeforeCompile = (s) => {
-      s.uniforms.uTime = uniforms.uTime;
+      Object.assign(s.uniforms, uniforms);
       // a little of the leaf's own colour shines through, so the shaded undersides stay green, not muddy
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * 0.14;');
-      s.vertexShader = 'uniform float uTime;\nattribute vec3 aSway;\nattribute float aPhase;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\ntransformed += aSway * (sin(uTime * 1.3 + aPhase) * 0.75 + sin(uTime * 2.9 + aPhase * 1.7 + position.x * 1.5 + position.z * 1.5) * 0.25);');
+      s.vertexShader = 'uniform float uTime;\nuniform vec3 uEye;\nuniform float uSwayFar;\nattribute vec3 aSway;\nattribute float aPhase;\n' + s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed += aSway * (sin(uTime * 1.3 + aPhase) * 0.75 + sin(uTime * 2.9 + aPhase * 1.7 + position.x * 1.5 + position.z * 1.5) * 0.25) * (1.0 - smoothstep(uSwayFar * 0.8, uSwayFar + 0.001, distance(position, uEye)));');
     };
     material.customProgramCacheKey = () => `palmSway-${material.type}`;
     return material;
@@ -122,5 +123,10 @@ export function createPalms(scene, heightfield) {
   const mesh = new THREE.Mesh(mergeGeometries(all), sway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true })));
   mesh.customDepthMaterial = sway(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
   scene.add(mesh);
-  return { mesh, update(seconds) { uniforms.uTime.value = seconds; } };
+  return {
+    mesh,
+    update(seconds, eye) { uniforms.uTime.value = seconds; uniforms.uEye.value.copy(eye); },
+    /** How far from the eye the crowns still move (metres, the Detail setting); 0 = not at all. */
+    setSwayFar(m) { uniforms.uSwayFar.value = m; },
+  };
 }

@@ -65,10 +65,10 @@ export function createScenery(scene) {
 
   return {
     sun, hemi, water, waterMats, sky: dome,
-    /** The graphics setting's flags (game/quality.js): shadows, clouds, the sky's gradient, the glow round the sun and moon. */
-    setQuality(q) {
+    /** The graphics setting's flags (game/quality.js): shadows, clouds, the sky's gradient, the glow round the sun and moon; `d`: the Detail distance's numbers (game/detail.js). */
+    setQuality(q, d) {
       sun.castShadow = q.shadows; // (three recompiles the lit materials by itself)
-      dome.clouds.visible = q.clouds; dome.uniforms.uHalo.value = q.halo ? 1 : 0; dome.gradient.visible = q.gradient;
+      dome.setClouds(d.clouds); shadow.setHalf(d.shadowHalf); dome.uniforms.uHalo.value = q.halo ? 1 : 0; dome.gradient.visible = q.gradient;
     },
     /** Set the whole sky look from the clock (every frame, after the camera moved): `camPos` is the eye, `camQuat` its turn, `seconds` a running time for the clouds. */
     update(clock, camPos, camQuat, seconds = 0) {

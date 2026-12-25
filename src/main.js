@@ -98,6 +98,8 @@ import { createWallView } from './render/wall.js';
 import { createWaterLook } from './render/waterLook.js';
 import { markShadows } from './render/shadows.js';
 import { loadGraphics, saveGraphics, nextGraphics, flagsFor } from './game/quality.js';
+import { loadDetail, saveDetail, nextDetail, detailFor } from './game/detail.js';
+import { view as detailView } from './render/detailRange.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
 import { SHELF_DIR } from './world/landmarks.js';
@@ -710,13 +712,20 @@ function ferryFrame(dt) {
   if (ph.done) { ferry.riding = false; ferryView.setFade(0); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'The rock islet'); save(); }
   return ferry.riding;
 }
-let graphics = loadGraphics();
-function applyGraphics() { const q = flagsFor(graphics); scenery.setQuality(q); waterLook.setDetail(q.seaDetail, scenery.waterMats); tufts.setEnabled(q.tufts); }
+let graphics = loadGraphics(), detail = loadDetail();
+let seaFar = 0;
+function applyGraphics() {
+  const q = flagsFor(graphics), d = detailFor(detail, q);
+  scenery.setQuality(q, d); waterLook.setDetail(q.seaDetail, scenery.waterMats); tufts.setEnabled(q.tufts); tufts.setRange(d.tuftRange);
+  seaFar = d.seaFar; props.palms.setSwayFar(d.swayFar); detailView.far = d.puffFar;
+}
 applyGraphics();
 const menu = createMenu({
   hasSave,
   graphics,
   onGraphics() { graphics = nextGraphics(graphics); saveGraphics(graphics); applyGraphics(); return graphics; },
+  detail,
+  onDetail() { detail = nextDetail(detail); saveDetail(detail); applyGraphics(); return detail; },
   onContinue() {
     const l = loadGame(heightfield);
     if (l) applyLoaded(l);
@@ -832,8 +841,10 @@ const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position, camera.quaternion, performance.now() / 1000);
+  detailView.eye.copy(camera.position);
+  waterLook.setFar(fly.on ? seaFar * 100 : seaFar); // (the ending's fly-around looks at the sea from far up)
   waterLook.update(renderer, performance.now() / 1000);
-  props.palms.update(performance.now() / 1000); tufts.update(camera.position, performance.now() / 1000);
+  props.palms.update(performance.now() / 1000, camera.position); tufts.update(camera.position, performance.now() / 1000);
   if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
   if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); bossView.setNight(nf); }
@@ -890,6 +901,7 @@ let last = performance.now(), fpsAcc = 0, fpsN = 0;
 window.__stats = { fps: 0, drawCalls: 0, chunksVisible: 0 };
 function frame(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, MAX_DT)); // the first frame stamp can be older than the boot time
+  if (adminOn) adminPanel.tick(now - last); // (the true frame time, before the clamp)
   last = now;
   const inp = input.sample();
   if (window.__debug.queue.length) Object.assign(inp, window.__debug.queue.shift());
@@ -909,11 +921,12 @@ function frame(now) {
     if (r.gift && (ferry.riding || fly.on || endingOpen)) r.gift = null; // (not mid-ride, nor during the ending)
     if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const stop = adminFerryStop(player.pos); if (stop === 'home') { const sp = spawnState(heightfield); arriveAt({ stand: sp.pos.clone().normalize(), facing: sp.forward.clone(), pad: sp.pos.clone().normalize(), truckHeading: sp.forward.clone() }, false); } else arriveAt(rideTarget(stop === 'islet' ? DOCKS.lair : DOCKS.islet), false); hud.toast(stop === 'home' ? 'Home' : stop === 'islet' ? 'Islet dock' : 'Lair dock'); } else if (r.gift.id === 'ending') { startEnding(); } else if (r.gift.id === 'vortex' && (lair.stage === 'hole' || lair.stage === 'done')) { const v = addHoleSand(lair, r.gift.hole); if (v.taken > 0 || v.finished) onVortexTake(v.taken, false, null, v.finished); hud.toast(lair.stage === 'hole' ? `Monster's hole ${Math.floor(lair.fill)} / ${LAIR.holeFill}` : 'The hole is full'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'bossdmg') { const b = lair.boss; if (lair.stage === 'boss' && targetable(b)) hitBoss(b, null, r.gift.amount); hud.toast(lair.stage !== 'boss' ? 'No sea monster' : targetable(b) ? `Sea monster ${Math.ceil(b.hp)} / ${BOSS.hp}` : 'It is not up'); } else if (r.gift.id === 'barricade') { buildAll(lair.barricade); syncBarricadeSolids(); hud.toast('Barricade built'); } else if (r.gift.id === 'coins') { wallet.money += r.gift.amount; moneySeen += r.gift.amount; /* (admin coins are not earned) */ } else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (!['time', 'ferry', 'vortex', 'bossdmg', 'barricade', 'ending'].includes(r.gift.id)) hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
   if (adminOn) {
+    adminPanel.stats({ drawCalls: window.__stats.drawCalls, triangles: renderer.info.render.triangles, chunks: window.__stats.chunksVisible, graphics, detail });
     if (adminLayers.grid) adminOverlay.update(dt, player.pos);
     const cell = heightfield.cellAt(player.pos);
     adminPanel.update({ pos: player.pos, ground: heightfield.groundHeight(player.pos), grounded: player.grounded, swimming: player.swimming, health: surv.health, cell,
       cellHeight: heightfield.height(cell), cls: classifyPoint(heightfield, player.pos), pile: sand.pile, pileRate: stats.pileRate,
-      carried: sand.carried, water: surv.water, evapTank: evap.tank, evapCap: evapStats(evap).tank, evapReserve: evap.reserve, evapReserveCap: evapStats(evap).reserve, money: Math.floor(wallet.money), fps: window.__stats.fps,
+      carried: sand.carried, water: surv.water, evapTank: evap.tank, evapCap: evapStats(evap).tank, evapReserve: evap.reserve, evapReserveCap: evapStats(evap).reserve, money: Math.floor(wallet.money),
       wall: heightfield.wall, wallLevel: heightfield.wall ? wallLevel(heightfield.wall) : 0, layers: adminLayers, treasure, nearFinds: field.list.length });
   }
   const cinematic = fly.on || endingOpen; // (the ending: no hotbar, no HUD)

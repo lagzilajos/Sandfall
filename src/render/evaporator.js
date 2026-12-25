@@ -11,6 +11,7 @@ import { placeOnPlanet } from './place.js';
 import { EVAPORATOR_DIR, EVAPORATOR_SPOT, EVAP_TANK_LOCAL } from '../world/landmarks.js';
 import { lookStage } from '../game/evaporator.js';
 import { mergeStatic, chamferGeometry, shade, jitter } from './batch.js';
+import { inDetail } from './detailRange.js';
 
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 const M = {
@@ -275,6 +276,7 @@ export function createEvaporator(scene, heightfield) {
         }
         d.position.copy(_m);
       }
+      const steamSeen = inDetail(g);
       for (const p of puffs) {
         if (p.age < 0) {
           if (!boiling) continue;
@@ -284,6 +286,7 @@ export function createEvaporator(scene, heightfield) {
         }
         p.age += dt;
         if (p.age >= PUFF_LIFE) { p.age = -1; p.m.visible = false; continue; }
+        p.m.visible = steamSeen;
         const k = p.age / PUFF_LIFE, [sx, sy, sz] = fx.steam;
         p.m.position.set(sx + Math.sin(p.ph + k * 3) * 0.12 + k * 0.5, sy + 0.1 + k * 2.2, sz + Math.cos(p.ph) * 0.1);
         p.m.scale.setScalar(0.22 + k * 0.75);

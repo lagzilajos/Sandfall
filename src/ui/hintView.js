@@ -10,7 +10,8 @@ function el(cls, text) {
   return e;
 }
 
-function cap(key) {
+/** One key cap (styled in hud.css); the admin panel uses it too. */
+export function cap(key) {
   if (key !== 'Click') return el(key.length > 1 ? 'kcap word' : 'kcap', key);
   const c = el('kcap');
   c.innerHTML = MOUSE;

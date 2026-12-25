@@ -14,6 +14,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   if (process.env.GFX) await page.addInitScript((g) => localStorage.setItem('sandfall.graphics', g), process.env.GFX); // GFX=low: the Low graphics setting (the default is High)
+  if (process.env.DETAIL) await page.addInitScript((d) => localStorage.setItem('sandfall.detail', d), process.env.DETAIL); // DETAIL=10|25|50|100: the Detail distance (the default is 50)
   await page.goto('http://localhost:4175/?autoplay=1&debugFill=1');
   await page.waitForTimeout(4000);
   await page.evaluate(() => { window.__debug.autoWalk = true; });

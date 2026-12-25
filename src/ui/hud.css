@@ -18,9 +18,9 @@
 #hud .hint .hk > .ktext:first-child { padding-left: 4px; }
 #hud .hint .warn .ktext { color: #ffc2a0; }
 #hud .hint .kcaps { display: flex; gap: 3px; }
-#hud .hint .kcap { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 30px; height: 32px; padding-bottom: 1px; border-radius: 7px; background: linear-gradient(#fffaea, #f3e2b8); border: 1px solid #d9b56a; border-bottom: 4px solid #a9813f; box-shadow: 0 2px 5px rgba(0,0,0,.4); color: #3a2a17; font-weight: 700; font-size: 17px; line-height: 1; text-shadow: none; }
-#hud .hint .kcap.word { padding-left: 8px; padding-right: 8px; font-size: 13px; }
-#hud .hint .kcap svg { width: 16px; height: 20px; }
+#hud .hint .kcap, #admin .kcap { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 30px; height: 32px; padding-bottom: 1px; border-radius: 7px; background: linear-gradient(#fffaea, #f3e2b8); border: 1px solid #d9b56a; border-bottom: 4px solid #a9813f; box-shadow: 0 2px 5px rgba(0,0,0,.4); color: #3a2a17; font-weight: 700; font-size: 17px; line-height: 1; text-shadow: none; }
+#hud .hint .kcap.word, #admin .kcap.word { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+#hud .hint .kcap svg, #admin .kcap svg { width: 16px; height: 20px; }
 /* a hold action: a ring round the cap, filling clockwise with --p (0..1) */
 #hud .hint .kring { --p: 0; display: flex; padding: 4px; border-radius: 12px; background: conic-gradient(#ffb52e calc(var(--p) * 360deg), rgba(255,233,180,.34) 0); }
 #hud .hint .klabel { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #f0d28a; }
@@ -90,3 +90,16 @@
 #hud .ringtoast { position: absolute; left: 50%; top: 28%; transform: translate(-50%, 0); font-size: 28px; font-weight: 700; color: #ffe37a; padding: 8px 20px; border-radius: 999px; background: rgba(20,60,80,.5); opacity: 0; pointer-events: none; white-space: nowrap; }
 #hud .ringtoast.go { animation: ring-toast 3s ease-out; }
 @keyframes ring-toast { 0% { opacity: 0; transform: translate(-50%, 16px) scale(.94); } 10% { opacity: 1; transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -12px); } }
+/* admin panel (F3, ui/adminPanel.js): the hint panel's warm look, live numbers, one key cap per row, the old readout small below */
+#admin { position: fixed; top: 64px; right: 12px; z-index: 5; display: none; width: 340px; max-height: calc(100vh - 72px); overflow: hidden; box-sizing: border-box; padding: 8px 12px; pointer-events: none; font-family: "Trebuchet MS", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff8e6; background: rgba(48,33,20,.72); border: 1px solid rgba(240,210,138,.35); border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+#admin h2 { margin: 0 0 5px; font-size: 11px; letter-spacing: .14em; color: #f0d28a; }
+#admin .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 6px; }
+#admin .stat { padding: 2px 6px; border-radius: 7px; background: rgba(255,233,180,.12); }
+#admin .stat small { display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #d9c08a; }
+#admin .stat b { font-size: 13px; }
+#admin .key { display: flex; align-items: center; gap: 8px; height: 25px; font-size: 13px; }
+#admin .kcap { min-width: 24px; height: 22px; font-size: 13px; border-bottom-width: 3px; border-radius: 6px; }
+#admin .key.on .kcap { background: linear-gradient(#ffd36a, #ffb52e); border-color: #c98a1c; box-shadow: 0 0 8px rgba(255,181,46,.75); }
+#admin .pill { margin-left: auto; padding: 0 8px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 16px; background: rgba(255,255,255,.16); color: #d9c9a8; }
+#admin .key.on .pill { background: #ffb52e; color: #3a2a17; }
+#admin pre { margin: 6px 0 0; padding-top: 5px; border-top: 1px solid rgba(240,210,138,.25); font: 10.5px/1.4 ui-monospace, Consolas, monospace; color: #cdbd9a; white-space: pre-wrap; }

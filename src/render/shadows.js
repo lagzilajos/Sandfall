@@ -39,12 +39,20 @@ export function createSunShadow(scene, light) {
   s.bias = SHADOW.bias; s.normalBias = SHADOW.normalBias;
   scene.add(light.target);
   const held = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3();
+  let half = SHADOW.half;
   return {
+    /** How far each way the shadows reach (metres, the Detail setting). */
+    setHalf(m) {
+      if (m === half) return;
+      half = m;
+      Object.assign(s.camera, { left: -m, right: m, top: m, bottom: -m });
+      s.camera.updateProjectionMatrix();
+    },
     /** Aim the light from `dir` (unit) at the ground under the eye `eye`. */
     follow(dir, eye, eyeHeight) {
       holdDir(held, dir, SHADOW.turnStep);
       c.copy(eye).setLength(eye.length() - eyeHeight);
-      snapToTexel(c, held, (2 * SHADOW.half) / SHADOW.map, light.target.position);
+      snapToTexel(c, held, (2 * half) / SHADOW.map, light.target.position);
       shadowUp(held, s.camera.up);
       light.position.copy(light.target.position).addScaledVector(held, SHADOW.dist);
     },

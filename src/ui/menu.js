@@ -1,6 +1,6 @@
 // Main menu (Continue / New game) and pause menu (Resume / Main menu). Pointer lock needs a click,
 // so the menu's buttons start or resume play. hasSave() is asked each time the main menu shows.
-export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, graphics, onGraphics }) {
+export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, graphics, onGraphics, detail, onDetail }) {
   const el = document.createElement('div');
   el.id = 'menu';
   el.innerHTML = `
@@ -12,8 +12,9 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
       #menu button { display: block; width: 100%; margin: 8px 0; padding: 12px; font-family: inherit; font-weight: 600; font-size: 18px; color: #3a2a10; background: #ffe08a; border: none; border-radius: 10px; cursor: pointer; }
       #menu button:hover { background: #fff0b8; }
       #menu button[hidden] { display: none; }
-      #menu button[data-a="gfx"] { font-size: 14px; padding: 7px; background: rgba(255,255,255,.18); color: #fff; }
-      #menu button[data-a="gfx"]:hover { background: rgba(255,255,255,.3); }
+      #menu button[data-a="gfx"], #menu button[data-a="detail"] { font-size: 14px; padding: 7px; background: rgba(255,255,255,.18); color: #fff; }
+      #menu button[data-a="gfx"]:hover, #menu button[data-a="detail"]:hover { background: rgba(255,255,255,.3); }
+      #menu button[data-a="detail"].dim { opacity: .5; }
       #menu ul { text-align: left; margin: 16px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.6; opacity: .9; }
       #menu .bg { display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
       #menu.title { background: #3fa9e8; }
@@ -109,6 +110,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
       <button data-a="continue" hidden>Continue</button>
       <button data-a="new">New game</button>
       <button data-a="gfx"></button>
+      <button data-a="detail"></button>
       <ul>
         <li><b>WASD</b> move · <b>Shift</b> run · <b>Mouse</b> look</li>
         <li><b>E</b> scoop sand at the hourglass (hands) / fill your mug at the pond (mug) / open the workbench · <b>F</b> put sand in the workbench</li>
@@ -145,8 +147,15 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
     started = true; onNew();
   };
   let level = graphics;
-  const showLevel = () => { btn('gfx').textContent = `Graphics: ${level === 'low' ? 'Low' : 'High'}`; };
+  let far = detail;
+  const showLevel = () => {
+    btn('gfx').textContent = `Graphics: ${level === 'low' ? 'Low' : 'High'}`;
+    btn('detail').textContent = `Detail: ${far} m`;
+    btn('detail').classList.toggle('dim', level === 'low'); // (it only matters on High, but can still be set)
+    btn('detail').title = level === 'low' ? 'Used on High graphics' : 'How far the little details are drawn';
+  };
   btn('gfx').onclick = () => { level = onGraphics(); showLevel(); };
+  btn('detail').onclick = () => { far = onDetail(); showLevel(); };
   showLevel();
   render();
   return {

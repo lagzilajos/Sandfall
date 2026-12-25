@@ -9,6 +9,7 @@ import { tuftAllowed } from '../world/grass.js';
 import { grassShade } from './grassColor.js';
 
 export const TUFTS = { range: 27, perCell: 2, max: 4500, step: 3 }; // metres, tufts a cell, the most drawn, metres walked before a refill
+// `range` is where a new game's tufts end; the Detail setting changes it (setRange)
 const GRASS_RIM = 32; // the home island's grass ends about 28 m from the pole: further than this plus the range there is none
 
 /** A tuft: five bent blades from one point, darker at the root. */
@@ -71,14 +72,14 @@ transformed *= 1.0 - smoothstep(uRange * 0.6, uRange, distance(root, cameraPosit
 
   const cache = new Map(), centre = new THREE.Vector3(), at = new THREE.Vector3(Infinity, 0, 0);
   const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3(), d = { x: 0, y: 0, z: 0 };
-  let dirty = true, wall = null;
+  let dirty = true, wall = null, range = TUFTS.range;
   heightfield.onChange((list) => { for (const c of list) cache.delete(c); dirty = true; });
 
   function refill() {
     let n = 0;
     at.copy(centre); mesh.position.copy(centre);
-    if (Math.acos(Math.min(1, centre.y / centre.length())) * R < GRASS_RIM + TUFTS.range) {
-      const reach = TUFTS.range + TUFTS.step;
+    if (Math.acos(Math.min(1, centre.y / centre.length())) * R < GRASS_RIM + range) {
+      const reach = range + TUFTS.step;
       for (const cell of cellsInDisc(centre, reach).keys()) {
         if (heightfield.height(cell) <= GRASS_HEIGHT) continue;
         if (wall) { cellToDir(cell, d); if (onBand(wall, d.x, d.y, d.z) || inside(wall, d.x, d.y, d.z)) continue; }
@@ -99,6 +100,8 @@ transformed *= 1.0 - smoothstep(uRange * 0.6, uRange, distance(root, cameraPosit
   return {
     mesh,
     setEnabled(on) { mesh.visible = on; },
+    /** How far the tufts grow (metres, the Detail setting): they fade out over the last part. */
+    setRange(m) { if (m !== range) { range = m; uniforms.uRange.value = m; dirty = true; } },
     update(camPos, seconds) {
       if (!mesh.visible) return;
       uniforms.uTime.value = seconds;
