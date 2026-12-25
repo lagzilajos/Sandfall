@@ -391,6 +391,7 @@ const _chestPt = new THREE.Vector3();
 const hose = newHose(), hoseLine = createHoseLine(scene, heightfield); // the water hose: its end in your hand (hose.out) and the line lying on the ground from the reel
 const _hoseArg = { on: false, start: new THREE.Vector3(), grip: new THREE.Vector3(), hip: new THREE.Vector3(), eye: new THREE.Vector3(), fwd: new THREE.Vector3(), right: new THREE.Vector3(), tip: new THREE.Vector3(), aim: false, len: 10, sucking: false }, _reelPt = new THREE.Vector3(), _vacPt = new THREE.Vector3(), _aimPt = new THREE.Vector3(), _reelDir = new THREE.Vector3(), _hpDir = new THREE.Vector3(), _hRight = new THREE.Vector3(), _hUp = new THREE.Vector3(), _hitPt = new THREE.Vector3();
 let hosePour = null, hoseShort = 0, hoseSucking = false, hoseAim = false, hoseRefused = false, hoseSwirl = false; // hoseShort: seconds the 'Hose too short' note still shows; hoseSucking: the machine sucks through the hose this frame; hoseRefused: this hold was already refused (one shake)
+const E_HOLD = 0.25; // seconds of E that turn a tap into a hold
 const _eHold = { t: 0, wait: false }; // E in a suck range: a tap gets out, a hold sucks (game/machine.js tapHold)
 let wasSucking = false, sucking = false, suckRefused = false, grabKind = 0, grabFall = false; const _fallFrom = new THREE.Vector3(); // grabKind: the grab's animation (1 = pick, -1 = drop, 0 = none); sucking: the hose is out this frame; suckRefused: the refusal for this hold was already shown
 const MACHINE_POUR_RANGE = 3; // metres from the machine's edge where F pours the jerrycan into its tank
@@ -506,7 +507,7 @@ function cabFrame(inp, dt) {
   const potIn = stats.cauldronOn && inSuckRange(machine, ms, CAULDRON_DIR);
   const spot = suckTarget(Infinity, potIn ? groundDistance(machine.pos, CAULDRON_DIR) : Infinity);
   let hold = null;
-  if (spot) hold = tapHold(_eHold, inp.interactHeld, dt); else { _eHold.t = 0; if (!inp.interactHeld) _eHold.wait = false; }
+  if (spot) hold = tapHold(_eHold, inp.interactHeld, dt, E_HOLD); else { _eHold.t = 0; if (!inp.interactHeld) _eHold.wait = false; }
   if (spot ? hold === 'tap' : inp.interact) { if (leaveCab()) return; }
   const r = hold === 'hold' ? _noDrive : driveMachine(machine, inp, dt, heightfield, ms, machineObstacles()); // (holding E to suck: the machine stands still, so nothing burns twice)
   _mvArgs.driving = r.moved ? (inp.moveZ > 0 ? 8 : -8) : (inp.moveX && ms.tracks && machine.fuel > 0 ? 4 : 0);
@@ -540,12 +541,13 @@ function cabFrame(inp, dt) {
   camera.position.copy(_cabPos); // straight from the model's cab eye (going through player.pos + EYE_HEIGHT would sit ~0.8 m too low)
   cabTail(dt, ms);
 }
-const SEAT_HINT = 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F cable · click grab/drop', SEAT_HINT_PIPE = 'E — get out · W/S arm · A/D swing · Space/Shift boom · R/F spout · hold click pour';
+const SEAT_HINT = 'E — get out · W/S — arm · A/D — swing · Space/Shift — boom · R/F — cable · Click — grab/drop', SEAT_HINT_PIPE = 'E — get out · W/S — arm · A/D — swing · Space/Shift — boom · R/F — spout · Hold click — pour';
 /** The cab's and the seat's shared end of the frame: the machine bar and the hint (in the machine you don't get thirsty). */
 function cabTail(dt, ms) {
   _barArgs.bed = machine.bed; _barArgs.bedMax = ms.bedMax; _barArgs.grab = ms.grab; _barArgs.load = machine.grabLoad; _barArgs.pour = ms.pipe ? ms.pourRate : 0; _barArgs.fuel = machine.fuel; _barArgs.fuelMax = ms.fuelMax; _barArgs.water = machine.water; _barArgs.waterMax = ms.waterMax;
   machineBar.update(_barArgs);
   if (cabNoteT > 0) cabNoteT -= dt;
+  _cabHud.hold = Math.min(1, _eHold.t / E_HOLD); // the ring round a "Hold E" cap
   _cabHud.surv = surv; _cabHud.hintText = cabHint || (cabNoteT > 0 ? cabNote : seated ? (stats.machine.pipe ? SEAT_HINT_PIPE : SEAT_HINT) : 'E — get out'); _cabHud.money = wallet.money; _cabHud.showMoney = evap.used;
   hud.update(_cabHud);
 }
@@ -1376,7 +1378,9 @@ function frame(now) {
     else if (atPond && mugOut && (surv.mugSips < stats.mugSips || surv.water < WATER_MAX - 1)) hintText = 'E — fill your mug';
     else if (wallHeld && !wall && ghostCheck && ghostCheck.reason === 'ring') hintText = 'Ring locked';
     if (!hintText && lair.stage === 'boss' && builtCount(lair.barricade) < SEGMENTS && nearLair(player.pos, 60)) hintText = 'Build the barricade around the vortex';
-    hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used });
+    if (stirring && hintText.startsWith('Stirring')) hintText = `Hold click — stirring… ${Math.round(cauldron.stir * 100)}%`; // (your own stirring keeps its cap and ring)
+    const hold = hintText.startsWith('Hold click — stir') ? cauldron.stir : null;
+    hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used, hold });
     updateHotbar();
   }
   seaGrabView.update(dt, seaGrab, player); hud.setUnder(seaGrabDark(seaGrab));

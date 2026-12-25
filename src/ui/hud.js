@@ -1,5 +1,6 @@
 // On-screen meters: water, context hints, pass-out fade. (Mug sips and carried sand are on the hotbar.)
 import './hud.css';
+import { createHintView } from './hintView.js';
 import { WATER_MAX, HEALTH_MAX } from '../config.js';
 
 const FAINT_TEXT = { heat: 'You passed out from the heat…', drowned: 'You were dragged under…', crab: 'The crabs got you…', boss: 'The sea monster got you…', seagrab: 'Something pulled you under' };
@@ -61,7 +62,7 @@ export function createHud() {
   const gcross = $('.gcross'), scopeEl = $('.scopeview'), underEl = $('.under');
   let underShown = 0;
   let scopeOn = false;
-  const hint = $('.hint'), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
+  const hint = createHintView($('.hint')), toastEl = $('.toast'), ringToastEl = $('.ringtoast');
   const planetEl = $('.planet:not(.vortex)'), planetFill = $('.planet:not(.vortex) .pbar > i'), planetText = $('.planet:not(.vortex) .ptext');
   const vortexEl = $('.planet.vortex'), vortexFill = $('.planet.vortex .pbar > i'), vortexText = $('.planet.vortex .ptext');
   let vortexShown = '';
@@ -81,7 +82,7 @@ export function createHud() {
   moneyEl.addEventListener('animationend', (e) => { if (e.target === moneyEl) moneyEl.classList.remove('pop'); });
   return {
     root,
-    update({ surv, hintText, swimming = false, money = 0, showMoney = false }) {
+    update({ surv, hintText, swimming = false, money = 0, showMoney = false, hold = null }) {
       const f = surv.water / WATER_MAX;
       fill.style.width = `${(f * 100).toFixed(1)}%`;
       bar.classList.toggle('low', f < 0.25);
@@ -105,7 +106,7 @@ export function createHud() {
         }
         moneyShown = m; moneyN.textContent = String(m);
       }
-      if (hint.textContent !== hintText) hint.textContent = hintText;
+      hint.update(hintText, hold);
     },
     setFaint(on, cause = 'heat', coinsLost = 0) { fainted = on; if (on) vigThirst.style.opacity = '0'; if (on) { faintMsg.textContent = FAINT_TEXT[cause] || FAINT_TEXT.heat; faintLoss.textContent = coinsLost > 0 ? `\u2212${coinsLost} coins` : ''; } faint.classList.toggle('drowned', cause === 'drowned' || cause === 'seagrab'); faint.classList.toggle('on', on); },
     /** The dark water closing over you while the sea thing pulls you down: 0 clear .. 1. */

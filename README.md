@@ -59,6 +59,8 @@ Swim too long without a break (**3 s** in deep water) and a dark shadow starts c
 
 ## Controls
 
+**Key prompts (designer change 2026-12-25).** The hints near the middle of the screen draw each key as a little keyboard cap (a mouse cap, left button lit, for clicks) with the action beside it on a dark warm panel. Hold actions have a ring round the cap and the word *hold*; the ring fills while you hold E for fuel suction and while you stir the cauldron (it shows the stir progress), otherwise it is only the track. Refusals (`Ring locked`, `Too far`, …) are text only, lightly tinted. In this file they are still written as `E — take hose`.
+
 | Key | Action |
 |---|---|
 | **W A S D** | Move (in the crane seat: **W / S** push the arm out / pull it in (2.4 m/s at first; designer change 2026-12-18: the crane moves slower, and the crane bench's Crane speed only speeds the moves up a little, at most ×1.45), **A / D** swing it left / right, **Space** raises the boom and **Shift** lowers it (the ring stays put, the cable gets longer), **R** / **F** or the **mouse wheel** raise and lower the grab on its cable (1.2 m/s, a little faster with the crane speed; from just above the ground up to just under the boom tip; **F** pours fuel only on foot); in the big machine's cab: W / S drive forward / back, A / D steer like a car on wheels (only while rolling), or turn on the spot with tracks; it never drives into the sea; it burns fuel while driving; Shift and Space do nothing there) |

@@ -831,6 +831,8 @@ tank, stations built with sand/upgraded with money, gun mods), small-patch
 monsters, harder further out, boss + fill lair ending, long game, curved planet,
 culling for performance.
 
+- **Key prompts (designer change 2026-12-25).** Each key in a hint is a sand-cream keyboard cap (click: a mouse cap with the left button lit) with the action beside it on a translucent dark warm panel; several prompts sit in a row. Hold actions have a ring round the cap: it fills over the 0.25 s of "Hold E — suck fuel" and with the cauldron's stir progress, and is a static track where there is no progress value. Text without a key shows alone; clear refusals are lightly tinted. The strings are still "KEY — action" joined by " · " (`ui/hintParse.js`, `ui/hintView.js`).
+
 ## 10. Our calls (designer can override)
 - Three.js in browser, keyboard + mouse, bright low-poly style.
 - Specific suit/mug/hourglass/wall/station steps listed above were proposed by

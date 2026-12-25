@@ -11,8 +11,19 @@
 #hud .bar > i { display: block; height: 100%; width: 100%; background: #5cccff; transition: width .2s; }
 #hud .bar.low > i { background: #ff8f5a; }
 #hud .drop { width: 16px; height: 20px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
-#hud .hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); width: max-content; max-width: 92vw; text-align: center; font-size: 17px; background: rgba(20,60,80,.35); padding: 6px 12px; border-radius: 8px; }
+/* the key prompts (ui/hintView.js): a warm dark panel holding key cap + action pairs */
+#hud .hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 18px; width: max-content; max-width: 92vw; box-sizing: border-box; font-size: 17px; font-variant-numeric: tabular-nums; background: rgba(48,33,20,.66); border: 1px solid rgba(240,210,138,.35); padding: 5px 14px 5px 10px; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
 #hud .hint:empty { display: none; }
+#hud .hint .hk { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+#hud .hint .hk > .ktext:first-child { padding-left: 4px; }
+#hud .hint .warn .ktext { color: #ffc2a0; }
+#hud .hint .kcaps { display: flex; gap: 3px; }
+#hud .hint .kcap { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 30px; height: 32px; padding-bottom: 1px; border-radius: 7px; background: linear-gradient(#fffaea, #f3e2b8); border: 1px solid #d9b56a; border-bottom: 4px solid #a9813f; box-shadow: 0 2px 5px rgba(0,0,0,.4); color: #3a2a17; font-weight: 700; font-size: 17px; line-height: 1; text-shadow: none; }
+#hud .hint .kcap.word { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+#hud .hint .kcap svg { width: 16px; height: 20px; }
+/* a hold action: a ring round the cap, filling clockwise with --p (0..1) */
+#hud .hint .kring { --p: 0; display: flex; padding: 4px; border-radius: 12px; background: conic-gradient(#ffb52e calc(var(--p) * 360deg), rgba(255,233,180,.34) 0); }
+#hud .hint .klabel { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #f0d28a; }
 #hud .under { position: fixed; inset: 0; background: rgb(3,22,34); opacity: 0; pointer-events: none; }
 #faint { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(255,170,90,.0); color: #fff; font: 600 26px "Trebuchet MS", system-ui, sans-serif; opacity: 0; transition: opacity .6s, background .6s; pointer-events: none; }
 #faint { text-align: center; align-content: center; }
