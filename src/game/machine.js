@@ -130,12 +130,13 @@ export function burn(m, seconds) { m.fuel = Math.max(0, m.fuel - MACHINE.burn * 
 const _sr = { ok: false, taken: 0, reason: undefined }; // one result object per function, reused (nothing allocated per frame in the cab); read it before the next call
 const res = (o, ok, taken, reason) => { o.ok = ok; o.taken = taken; o.reason = reason; return o; };
 /** Suck sand from the pile onto the bed (burns fuel). */
-export function suckSand(m, sand, dt, ms) {
+export function suckSand(m, sand, dt, ms, stream = 0) { // stream: sand/s falling into the nozzle (held in the hourglass's stream): at least that much, straight onto the bed
   if (m.fuel <= EPS) return res(_sr, false, 0, 'nofuel');
   if (m.bed >= ms.bedMax - EPS) return res(_sr, false, 0, 'full');
-  if (sand.pile <= EPS) return res(_sr, false, 0, 'empty');
-  const taken = Math.min((ms.suckRate ?? MACHINE.suckRate) * dt, sand.pile, ms.bedMax - m.bed);
-  sand.pile -= taken; m.bed += taken;
+  const there = Math.max(sand.pile, stream * dt);
+  if (there <= EPS) return res(_sr, false, 0, 'empty');
+  const taken = Math.min(Math.max(ms.suckRate ?? MACHINE.suckRate, stream) * dt, there, ms.bedMax - m.bed);
+  sand.pile = Math.max(0, sand.pile - taken); m.bed += taken;
   burn(m, dt);
   return res(_sr, taken > 0, taken, undefined);
 }
@@ -385,17 +386,25 @@ export function clearWalk(from, to, obstacles = OBSTACLES) {
   return !hit;
 }
 
+/** The parked truck's solid footprint (an oriented box round m.pos: to the front bumper, its widest running gear, its tail, longer with the bed) for world/collision.js; null without the model's numbers. */
+export function machineBox(m, ms) {
+  const b = ms.body;
+  return b && b.side ? { heading: m.heading, front: b.front, back: -b.tail, side: b.side[ms.tracks ? 1 : 0] } : null;
+}
+
 const _x = new THREE.Vector3(), _cand = new THREE.Vector3(), _dirs = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 /** Where the player stands after getting out: the first of the door side (the machine's right), the other side, behind, in front - each `ms.radius + 1` m from the centre -
  *  that is walkable (not in the sea), not inside a solid thing and reached from the cab without crossing a wall. Returns a unit direction (written to `out`),
  *  or null when there is no such spot (the caller says "Can't get out here"). */
 export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3(), behindFirst = false) {
   _x.crossVectors(m.heading, m.pos).normalize(); // forward x up = the right-hand side
-  const a = (ms.radius + 1) / R, c = Math.cos(a), s = Math.sin(a);
+  const box = machineBox(m, ms);
   if (behindFirst) { _dirs[0].copy(m.heading).negate(); _dirs[1].copy(_x); _dirs[2].copy(_x).negate(); _dirs[3].copy(m.heading); } // (from the crane seat: the back first)
   else { _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate(); _dirs[3].copy(m.heading); }
   for (let i = 0; i < 4; i++) {
-    _cand.copy(m.pos).multiplyScalar(c).addScaledVector(_dirs[i], s).normalize();
+    const d = _dirs[i], along = d.dot(m.heading), edge = !box ? 0 : Math.abs(along) < 0.5 ? box.side : along > 0 ? box.front : box.back; // clear of the truck's footprint on that side
+    const a = Math.max(ms.radius + 1, edge + 0.7) / R;
+    _cand.copy(m.pos).multiplyScalar(Math.cos(a)).addScaledVector(d, Math.sin(a)).normalize();
     if (hf.walkable(_cand) && !blocked(_cand, 0, obstacles) && clearWalk(m.pos, _cand, obstacles)) return out.copy(_cand);
   }
   return null;

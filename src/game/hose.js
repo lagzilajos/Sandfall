@@ -51,6 +51,24 @@ export function aimDist(eye, view, p, tol) {
   const px = dx - view.x * t, py = dy - view.y * t, pz = dz - view.z * t;
   return px * px + py * py + pz * pz <= tol * tol ? t : -1;
 }
+/** The falling stream's height (the glass's hole above the ground) and how close (m) to its axis the sand vacuum's nozzle catches it. */
+export const STREAM_TOP = 8, STREAM_CATCH = 0.6;
+const PILE_PAD = 0.35, AIM_STEP = 0.1, AIM_FAR = 8;
+/** The sand vacuum's aim (designer change 2026-12-26): where the view ray first enters the visible sand pile (a cone `pileR` wide and `pileH` high round `base`, padded a little, never smaller than a small mound) or the falling
+ *  stream (a thin column above `base` up to the glass). `up`: unit, the pile's axis. Returns the distance along the view and writes the point to `out`, or -1; `vacAim.stream` says the hit is in the stream. */
+export function vacAim(eye, view, base, up, pileR, pileH, out) {
+  const r = Math.max(0.8, pileR), h = Math.max(0.5, pileH);
+  for (let t = 0.3; t <= AIM_FAR; t += AIM_STEP) {
+    const x = eye.x + view.x * t - base.x, y = eye.y + view.y * t - base.y, z = eye.z + view.z * t - base.z;
+    const a = x * up.x + y * up.y + z * up.z, radial = Math.sqrt(Math.max(0, x * x + y * y + z * z - a * a));
+    const stream = a >= -0.3 && a <= STREAM_TOP && radial <= STREAM_CATCH;
+    if (stream || (a >= -0.3 && a <= h + PILE_PAD && radial <= r * Math.max(0, 1 - Math.max(0, a) / h) + PILE_PAD)) {
+      out.copy(eye).addScaledVector(view, t); vacAim.stream = stream; return t;
+    }
+  }
+  vacAim.stream = false;
+  return -1;
+}
 /** The vacuum / pour refusals as hint lines: result `reason` of game/machine.js suckSand / unloadWater / pourIntoCauldron (`what`: 'sand' | 'evap' | 'cauldron'). */
 export function pourHint(reason, what) {
   if (reason === 'far') return 'Too far';

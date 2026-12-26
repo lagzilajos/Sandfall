@@ -6,12 +6,12 @@ import { MAX_DT, RADAR } from './config.js';
 import { radarBlips } from './game/radar.js';
 import { spawnState, stepPlayer, cameraFromPlayer, settleInWater } from './player/controller.js';
 import { createInput } from './player/input.js';
-import { newSandState, tickPile, putBack, scoop, throwTarget, throwSand, canBuildAt, wallThrow, distanceToHourglass } from './game/sand.js';
+import { newSandState, tickPile, putBack, scoop, throwTarget, throwSand, canBuildAt, wallThrow, distanceToHourglass, pileShape } from './game/sand.js';
 import { createHourglass } from './render/hourglass.js';
 import { createProps } from './render/props.js';
 import { createGrassTufts } from './render/grassTufts.js';
 import { createThrowFx } from './render/throwFx.js';
-import { PLANET_RADIUS, PILE_MAX, SCOOP_RANGE, WATER_MAX, THROW_RADIUS, EYE_HEIGHT, SWIM_EYE_HEIGHT, SWIM_BOB, SWIM_BOB_HZ } from './config.js';
+import { PLANET_RADIUS, SCOOP_RANGE, WATER_MAX, THROW_RADIUS, EYE_HEIGHT, SWIM_EYE_HEIGHT, SWIM_BOB, SWIM_BOB_HZ } from './config.js';
 import { newSurvival, survivalContext, tickSurvival, slurp, usePond, nearPond, respawn, loseCoins } from './game/survival.js';
 import { createHud } from './ui/hud.js';
 import { createHotbar } from './ui/hotbar.js';
@@ -42,11 +42,11 @@ import { createGunShop } from './render/gunshop.js';
 import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
 import { createHoseLine } from './render/hoseLine.js';
-import { newHose, activeLength, takeBlock as hoseTakeBlock, leash, suckHint as hoseSuckHint, surfaceHit, groundDist, aimDist, pourHint } from './game/hose.js';
+import { newHose, activeLength, takeBlock as hoseTakeBlock, leash, suckHint as hoseSuckHint, surfaceHit, groundDist, aimDist, vacAim, pourHint } from './game/hose.js';
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
 import { newGunLock } from './game/gunlock.js';
-import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, entryKind, suckSand, suckFuel, suckWater, unloadWater, pourIntoCauldron, suckTarget, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, clampCraneDrop, craneTarget, machineBox, entryKind, suckSand, suckFuel, suckWater, unloadWater, pourIntoCauldron, suckTarget, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, wrapYaw, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -411,7 +411,7 @@ function syncMachine() {
   machineView.group.visible = machine.placed;
   if (!machine.placed) { setMachineObstacle(machine.pos, ms.radius, false); return; }
   machineView.setLook(ms.look, ms.tracks, ms.bedStep); machineView.setGauges(ms.fuelMax > 0 ? machine.fuel / ms.fuelMax : 0, ms.waterMax > 0 ? machine.water / ms.waterMax : 0); machineView.setPose(machine.pos, machine.heading); machineView.setCovered(ms.covered); machineView.setWater(ms.waterMax > 0, ms.waterMax > 0 ? machine.water / ms.waterMax : 0, ms.waterStep); // (the key bought: the tarp slides off)
-  setMachineObstacle(machine.pos, ms.radius, !inCab);
+  setMachineObstacle(machine.pos, ms.radius, !inCab, machineBox(machine, ms));
 }
 /** The hangar is open (or you own the machine key) but the machine stands nowhere: it goes into the hangar facing the door, under its tarp unless you own the key. */
 function ensureMachine() { if (ensureParked(machine, stats.machine, hangarPoint(0, 0), HANGAR_DOOR_DIR, hangar.unlocked)) { syncMachine(); save(); } }
@@ -1208,16 +1208,16 @@ function frame(now) {
     const hoseOn = hose.out && !swimming, wasHoseSucking = hoseSucking; let hoseWater = null, hoseNote = '';
     hoseSucking = false; hoseAim = false; hosePour = null;
     if (hoseOn && hose.kind === 'vacuum') {
-      // the sand vacuum: aimed at the hourglass pile's top (within MACHINE.vacuumReach of your eye), a held click sucks its sand into the truck's bed (the Suction ladder's rate, burns fuel like the cab's did)
-      const f = Math.min(1, sand.pile / PILE_MAX);
-      _hitPt.copy(HOURGLASS_DIR).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(HOURGLASS_DIR)) + 0.3 + 2.0 * f);
-      const d = aimDist(camera.position, _view, _hitPt, MACHINE.vacuumAim);
+      // the sand vacuum: aimed anywhere at the hourglass's pile or falling stream (within MACHINE.vacuumReach of your eye), a held click sucks the sand into the truck's bed (the Suction ladder's rate, burns fuel)
+      const shape = pileShape(sand.pile);
+      _aimPt.copy(HOURGLASS_DIR).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(HOURGLASS_DIR)));
+      const d = vacAim(camera.position, _view, _aimPt, HOURGLASS_DIR, shape.r, shape.h, _hitPt);
       hosePour = d >= 0 ? 'sand' : null; hoseAim = d >= 0 && d <= MACHINE.vacuumReach;
       if (inp.fireHeld) {
         if (d < 0) { hoseNote = 'Aim at the sand pile'; hoseRefused = false; }
         else if (!hoseAim) { hoseNote = pourHint('far'); if (!hoseRefused) { hoseRefused = true; refuse(); } }
         else {
-          const r = suckSand(machine, sand, dt, stats.machine);
+          const r = suckSand(machine, sand, dt, stats.machine, vacAim.stream ? stats.pileRate : 0);
           if (r.ok) { hoseSucking = true; hoseRefused = false; }
           else { hoseNote = pourHint(r.reason, 'sand'); if (!hoseRefused) { hoseRefused = true; refuse(); } }
         }
@@ -1532,13 +1532,13 @@ function frame(now) {
   if (_hoseArg.on) { // the hose lies on the ground from the reel to your hand; sucking, its end goes down into the water where you aim and the swirl turns there
     if (hose.kind === 'vacuum') machineView.vacReelWorld(_hoseArg.start); else machineView.reelWorld(_hoseArg.start);
     _hoseArg.kind = hose.kind; _hoseArg.len = activeLength(hose, stats.machine); _hoseArg.sucking = hoseSucking; _hoseArg.aim = hoseAim;
-    // the grip point: just in front of and below the camera, off the bottom of the view (the hose seems to come out of your hand); the pipe's tip: on the water where you aim, or hanging in the air a little in front of you
+    // the grip point: just in front of and below the camera, off the bottom of the view (the hose seems to come out of your hand); the pipe's tip: on the water where you aim, unused when not aiming (only the ground hose shows)
     camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements; _hRight.set(ce[0], ce[1], ce[2]); _hUp.set(ce[4], ce[5], ce[6]);
     _hoseArg.eye.copy(camera.position); _hoseArg.grip.copy(camera.position).addScaledVector(_view, 0.9).addScaledVector(_hUp, -0.95).addScaledVector(_hRight, 0.4);
     _hoseArg.hip.copy(camera.position).addScaledVector(_view, -0.3).addScaledVector(_hUp, -0.95).addScaledVector(_hRight, 0.3); // (behind and below the camera: the trailing hose never shows in front of you)
     _hoseArg.fwd.copy(player.forward); _hoseArg.right.crossVectors(player.forward, player.pos).normalize();
     if (hoseAim) _hoseArg.tip.copy(_hitPt);
-    else { _hpDir.copy(player.pos).addScaledVector(player.forward, 1.9).addScaledVector(_hoseArg.right, 0.3).normalize(); _hoseArg.tip.copy(_hpDir).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_hpDir)) + 0.2); }
+    else _hoseArg.tip.copy(_hoseArg.grip);
   }
   hoseLine.update(dt, _hoseArg);
   renderAll(!surv.passedOut && !inCab && !hands.isHidden());

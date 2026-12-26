@@ -37,11 +37,13 @@ function barricadeObstacles() { const out = []; for (let i = 0; i < SEGMENTS; i+
 export const BARRICADE_OBSTACLES = OBSTACLES.filter((o) => typeof o.id === 'string' && o.id.startsWith('barricade'));
 
 export const MACHINE_ID = 'machine';
-/** The big machine: one moving circle (off until it is placed). main keeps it in step with the machine's position and look. */
+/** The big machine (off until it is placed): an oriented box round its body (designer change 2026-12-26; a plain circle when no box is given). main keeps it in step with the machine's position and look. */
 export const machineObstacle = { kind: 'circle', id: MACHINE_ID, dir: new THREE.Vector3(0, 1, 0), radius: 1.5, top: -Infinity };
 OBSTACLES.push(machineObstacle);
-export function setMachineObstacle(dir, radius, on) {
-  machineObstacle.dir.copy(dir); machineObstacle.radius = radius; machineObstacle.top = on ? Infinity : -Infinity;
+export function setMachineObstacle(dir, radius, on, box = null) {
+  const o = machineObstacle;
+  o.dir.copy(dir); o.radius = radius; o.kind = box ? 'box' : 'circle';
+  if (box) { o.fwd = (o.fwd || new THREE.Vector3()).copy(box.heading); (o.right || (o.right = new THREE.Vector3())).crossVectors(o.fwd, o.dir).normalize(); o.side = box.side; o.front = box.front; o.back = box.back; o.radius = Math.hypot(box.side, Math.max(box.front, box.back)); } machineObstacle.top = on ? Infinity : -Infinity;
 }
 
 /** A solid wall: the line from local point (x1, z1) to (x2, z2) of the hut, `radius` metres thick each side. `dir` (its middle) and `radius`
@@ -116,12 +118,28 @@ function segmentDistance(dir, o) {
   return _pp.distanceTo(_c) * R;
 }
 
+/** Metres from dir to the outline of an oriented box obstacle: positive outside, negative inside (the depth to the nearest face). Leaves the outward direction's local parts in _box. */
+const _box = { x: 0, z: 0 };
+function boxDistance(dir, o) {
+  _pp.set(dir.x, dir.y, dir.z).normalize();
+  const up = _pp.dot(o.dir);
+  if (up <= 0) return Infinity;
+  const x = Math.atan2(_pp.dot(o.right), up) * R, z = Math.atan2(_pp.dot(o.fwd), up) * R;
+  const ox = Math.abs(x) - o.side, oz = Math.max(z - o.front, -o.back - z);
+  const sx = Math.sign(x) || 1, sz = z - o.front > -o.back - z ? 1 : -1;
+  if (ox > 0 || oz > 0) { _box.x = sx * Math.max(0, ox); _box.z = sz * Math.max(0, oz); return Math.hypot(_box.x, _box.z); }
+  if (ox > oz) { _box.x = sx; _box.z = 0; } else { _box.x = 0; _box.z = sz; }
+  return Math.max(ox, oz);
+}
+
 /** Is a player standing at dir (feet this high above the ground) inside an obstacle? */
 export function blocked(dir, feetAboveGround, obstacles = OBSTACLES, radius = PLAYER_RADIUS) {
   for (const o of obstacles) {
     if (feetAboveGround >= o.top) continue;
     if (o.kind === 'circle') {
       if (groundDistance(dir, o.dir) < o.radius + radius) return true;
+    } else if (o.kind === 'box') {
+      if (boxDistance(dir, o) < radius) return true;
     } else if (o.kind === 'segment') {
       if (segmentDistance(dir, o) < o.thick + radius) return true;
     } else {
@@ -136,6 +154,7 @@ export function blocked(dir, feetAboveGround, obstacles = OBSTACLES, radius = PL
 function penetration(dir, o, radius = PLAYER_RADIUS) {
   if (o.kind === 'circle') return o.radius + radius - groundDistance(dir, o.dir);
   if (o.kind === 'segment') return o.thick + radius - segmentDistance(dir, o);
+  if (o.kind === 'box') return radius - boxDistance(dir, o);
   const d = groundDistance(dir, POLE);
   return Math.min(d - (o.inner - radius), o.outer + radius - d);
 }
@@ -169,6 +188,9 @@ export function obstacleNormal(dir, feetAboveGround, obstacles = OBSTACLES, marg
     if (o.kind === 'circle') {
       if (groundDistance(dir, o.dir) >= o.radius + PLAYER_RADIUS + margin) continue;
       _n.copy(_up).sub(o.dir);
+    } else if (o.kind === 'box') {
+      if (boxDistance(dir, o) >= PLAYER_RADIUS + margin) continue;
+      _n.set(0, 0, 0).addScaledVector(o.right, _box.x).addScaledVector(o.fwd, _box.z);
     } else if (o.kind === 'segment') {
       if (segmentDistance(dir, o) >= o.thick + PLAYER_RADIUS + margin) continue;
       _n.copy(_up).sub(_c);

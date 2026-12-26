@@ -11,7 +11,7 @@ export function createHud() {
   root.innerHTML = `
     <div class="scopeview"><svg viewBox="-50 -50 100 100" preserveAspectRatio="xMidYMid slice">
       <defs>
-        <radialGradient id="scVig" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" fx="0" fy="0"><stop offset="0.70" stop-color="#000" stop-opacity="0"/><stop offset="0.93" stop-color="#000" stop-opacity=".38"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient>
+        <radialGradient id="scVig" cx="0" cy="0" r="39" gradientUnits="userSpaceOnUse" fx="0" fy="0"><stop offset="0.93" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient>
         <mask id="scHole"><rect x="-400" y="-400" width="800" height="800" fill="#fff"/><circle r="39" fill="#000"/></mask>
       </defs>
       <rect x="-400" y="-400" width="800" height="800" fill="#000" mask="url(#scHole)"/>

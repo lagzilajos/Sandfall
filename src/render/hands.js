@@ -18,7 +18,7 @@ const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the w
 const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's grip: lift it into view
 // The held hose end (water nozzle or sand vacuum; designer 2026-12-26: compact, low in the lower right, pointing forward, clear of the crosshair).
 // x/y/z, rx/ry/rz: the wrist; pitch (up) / yaw (in toward the middle) / roll / scale: the nozzle in the fist.
-const HOSE_RIG = { x: 0.3, y: -0.215, z: -0.65, rx: 0.55, ry: 0.55, rz: 0, pitch: 0.2, yaw: 0.3, roll: 0.05, scale: 1 };
+const HOSE_RIG = { x: 0.33, y: -0.25, z: -0.66, rx: 0.55, ry: 0.55, rz: 0, pitch: 0.16, yaw: 0.3, roll: 0.05, scale: 0.78 };
 // The rifle hold (a first-person view-model, camera space). hip: where the pistol grip sits; conv: the barrel points at (0, 0, -conv);
 // aim (scope up): the gun turns straight ahead with the scope's eyepiece `eye` m in front of the eye and its axis `below` m under the
 // crosshair. right/left: the hands' orientation in gun space (see the gun block in update); *Arm: where each forearm runs from the wrist
@@ -993,7 +993,13 @@ export function createHands() {
     scoopSand() { scoopT = 0; },
     /** E at the pond (mug) or at the water inside the wall (pail): dip down and forward, tip it in, lift it back. */
     scoopWater() { fillT = 0; },
-    resize(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
+    /** Narrower than 16:9 the held things shrink (so they never fill a narrow window): by (aspect / (16:9)) ^ 0.6, anchored to the bottom edge (designer change 2026-12-26). */
+    resize(a) {
+      camera.aspect = a; camera.updateProjectionMatrix();
+      const s = Math.min(1, (a / (16 / 9)) ** 0.6), e = camera.projectionMatrix.elements;
+      e[0] *= s; e[5] *= s; e[9] = 1 - s;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    },
     update(dt, { carried: carriedIn, mugSips, mugMax, moving, sprint, toolAmount = 1, toolMax = toolAmount, carryMax = 2, bagAmount = carriedIn, bagMax = carryMax, wallPlaced = false, wallKind = 'sandbag', pailSips = 0, pailMax = 4, handSips = 0, sackSips = 0, sackMax = 20, canFill = 0 }) {
       bagT = Math.min(1, bagT + dt / BAG_REACH);
       if (throwT >= 1 && scoopT >= 1 && bagT >= 1) inHand = false; // the carried sand rides in the bag at your hip; it is in the hand only for a scoop or a throw

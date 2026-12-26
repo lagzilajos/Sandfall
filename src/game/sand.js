@@ -26,6 +26,11 @@ export function scoop(sand, playerPos, carryMax = CARRY_MAX, key = 'carried') {
   return sand;
 }
 
+/** The visible pile's cone at the hourglass for this much sand (metres): render/hourglass.js draws it, the sand vacuum aims at it. */
+export function pileShape(amount) {
+  const f = Math.max(0, Math.min(1, amount / PILE_MAX));
+  return { r: 0.35 + 3.65 * Math.sqrt(f), h: 0.08 + 2.5 * f + 0.25 * Math.min(1, amount / 4) };
+}
 /** Put sand from `key` back onto the pile (all of it: the PILE_MAX cap only stops the pile growing by itself). Only within SCOOP_RANGE of the hourglass.
  *  Returns how much went back. */
 export function putBack(sand, playerPos, key = 'carried') {
