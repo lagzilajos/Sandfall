@@ -19,6 +19,7 @@ const presetToggles = (level) => Object.fromEntries(TOGGLES.map((k) => [k, QUALI
 export const DEFAULTS = Object.freeze({
   ...Object.fromEntries(Object.entries(RANGES).map(([k, r]) => [k, r.def])),
   graphics: 'high', ...presetToggles('high'), invertY: false, showFps: false,
+  truckCam: 'third', // the truck's camera: 'third' person or the 'cab' view (C in the truck)
 });
 
 function number(v, { min, max, step, def }) {
@@ -40,6 +41,7 @@ export function validate(raw) {
   for (const k of TOGGLES) s[k] = typeof r[k] === 'boolean' ? r[k] : QUALITY[base][k];
   s.invertY = r.invertY === true;
   s.showFps = r.showFps === true;
+  s.truckCam = r.truckCam === 'cab' ? 'cab' : 'third';
   const match = presetOf(s);
   if (match !== 'custom') s.graphics = match;
   return s;

@@ -1,10 +1,11 @@
-// The water tank's hose (game/hose.js): its length per tank step, the leash round the reel, taking / hanging it up, the suck rate from the crane bench ladder, the refusals, and what the cab's hold-E no longer does.
+// The water tank's hose (game/hose.js): its length per tank step, the walk-away rule, taking / hanging it up, the suck rate from the crane bench ladder, the refusals, and what the cab's hold-E no longer does.
 import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS as R } from '../src/config.js';
 import { newUpgrades, machineStats } from '../src/game/upgrades.js';
 import { newMachine, suckWater, suckTarget } from '../src/game/machine.js';
-import { newHose, hoseLength, takeBlock, leash, groundDist, slackBow, surfaceHit, suckHint } from '../src/game/hose.js';
+import { newHose, hoseLength, takeBlock, hoseReach, groundDist, slackBow, surfaceHit, suckHint } from '../src/game/hose.js';
+import { createHoseLine } from '../src/render/hoseLine.js';
 import { newInventory, held, selectSlot } from '../src/game/inventory.js';
 
 const up = (lv = {}) => { const u = newUpgrades(); Object.assign(u.levels, { machine: 1, ...lv }); return u; };
@@ -28,21 +29,12 @@ test('taking the hose: a tank, the machine placed and uncovered, within 1.5 m of
   h.out = true; expect(takeBlock(h, ms, true, 1.0)).toBe('out');
 });
 
-test('the leash: inside the hose\'s length you are not moved, beyond it you are put back on the circle round the reel', () => {
-  const reel = dirAt(30, 0.4), inside = dirAt(34, 0.4), out = dirAt(55, 0.4);
-  const p = inside.clone(); expect(leash(reel, p, 10)).toBe(false); expect(p.distanceTo(inside)).toBeLessThan(1e-12);
-  const q = out.clone(); expect(leash(reel, q, 10)).toBe(true);
-  expect(groundDist(reel, q)).toBeCloseTo(10, 4); expect(q.length()).toBeCloseTo(1, 9);
-  expect(groundDist(q, out)).toBeCloseTo(groundDist(reel, out) - 10, 3); // pulled straight back along the way you came
-  const r = dirAt(30 + 22, 1.1); r.copy(dirAt(52, 0.4)); expect(leash(reel, r, 22)).toBe(false); // 22 m reaches the 52 m mark
-  expect(leash(reel, dirAt(52.5, 0.4), 22)).toBe(true);
-  const same = reel.clone(); expect(leash(reel, same, 5)).toBe(false); // standing on the reel
-  expect(leash(reel, dirAt(40, 2), 0)).toBe(true); // a zero-length hose keeps you on the reel
+test('walking away: fine, then "too short" close to the length, and back on the reel 2 m past it', () => {
+  expect(hoseReach(5, 10)).toBe('ok'); expect(hoseReach(9, 10)).toBe('ok');
+  expect(hoseReach(9.1, 10)).toBe('warn'); expect(hoseReach(10, 10)).toBe('warn'); expect(hoseReach(12, 10)).toBe('warn');
+  expect(hoseReach(12.01, 10)).toBe('return'); expect(hoseReach(40, 22)).toBe('return');
 });
-test('the leash never needs an allocation and keeps the direction a unit vector, however far you were', () => {
-  const reel = dirAt(0, 0);
-  for (const far of [11, 80, 400, 1500]) { const p = dirAt(far, 2.2); leash(reel, p, 10); expect(p.length()).toBeCloseTo(1, 9); expect(groundDist(reel, p)).toBeCloseTo(10, 3); }
-});
+
 test('groundDist: metres along the ground whatever the heights', () => {
   expect(groundDist(dirAt(0).multiplyScalar(R + 3), dirAt(12.5, 1).multiplyScalar(R))).toBeCloseTo(12.5, 4);
 });
@@ -103,4 +95,15 @@ test('where the view ray meets the sea: the first crossing within reach', () => 
   expect(surfaceHit(eye, look, R, 4, out)).toBe(true); expect(out.length()).toBeCloseTo(R, 6);
   expect(surfaceHit(eye, look, R, 2, out)).toBe(false); // out of reach (2.83 m to the water)
   expect(surfaceHit(eye, new THREE.Vector3(0, 0.3, -0.95).normalize(), R, 40, out)).toBe(false); // looking up
+});
+
+test('a returned hose is drawn running back onto its reel for a moment, then not at all', () => {
+  const scene = new THREE.Scene(), line = createHoseLine(scene, { groundHeight: () => 1 });
+  const at = (m) => dirAt(m).multiplyScalar(R + 2), x = new THREE.Vector3(1, 0, 0), z = new THREE.Vector3(0, 0, 1);
+  const st = { on: true, start: at(0), hip: at(8), grip: at(9), eye: at(8), fwd: x, right: z, tip: at(9), aim: false, len: 10, kind: 'vacuum', sucking: false };
+  line.update(0.016, st);
+  line.rewind(); expect(line.rewinding).toBe('vacuum');
+  line.update(0.1, { ...st, on: false }); expect(scene.children[0].visible).toBe(true);
+  for (let i = 0; i < 8; i++) line.update(0.1, { ...st, on: false });
+  expect(line.rewinding).toBe(null); expect(scene.children[0].visible).toBe(false);
 });

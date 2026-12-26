@@ -38,7 +38,7 @@ describe('parseHint', () => {
     expect(parseHint('Aim at the sand pile · hold click — suck sand')).toEqual([plain('Aim at the sand pile'), keyed(['Click'], 'suck sand', true)]);
   });
 
-  it('reads the crane seat controls', () => {
+  it('reads the crane controls', () => {
     expect(parseHint('E — get out · W/S — arm · Space/Shift — boom · Click — grab/drop · Hold click — pour')).toEqual([
       keyed(['E'], 'get out'), keyed(['W', 'S'], 'arm'), keyed(['Space', 'Shift'], 'boom'), keyed(['Click'], 'grab/drop'), keyed(['Click'], 'pour', true),
     ]);

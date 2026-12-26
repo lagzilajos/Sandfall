@@ -38,24 +38,19 @@ test('walking into the truck from any side never ends inside its footprint (ever
   } finally { setMachineObstacle(m.pos, 1.5, false); }
 });
 
-test('the solid box leaves getting in, the crane seat, the reels, the chest and getting out working', () => {
+test('the solid box leaves getting in, the reels, the chest and getting out working', () => {
   const m = truck(), hf = { walkable: () => true };
   for (let look = 0; look < 3; look++) for (let step = 0; step < 4; step++) for (const tracks of [false, true]) {
     const ms = stats(look, step, tracks), box = machineBox(m, ms), free = (d) => !blocked(d, 0, [machineObstacle]);
     setMachineObstacle(m.pos, ms.radius, true, box);
     try {
-      const spot = at(m, -ms.spot.x, ms.spot.z);
-      const beside = at(m, Math.max(Math.abs(ms.spot.x), box.side + PLAYER_RADIUS) + 0.05, ms.spot.z);
-      expect(free(beside)).toBe(true); expect(groundDist(beside, spot)).toBeLessThanOrEqual(MACHINE.seatRange);
-      expect(entryKind(at(m, 0, box.front + PLAYER_RADIUS + 0.1), m, ms, spot, [])).toBe(look < 3 ? 'cab' : null);
+      expect(entryKind(at(m, 0, box.front + PLAYER_RADIUS + 0.1), m, ms, [])).toBe(look < 3 ? 'cab' : null);
       // behind the tail: still within reach of the rear deck's reel and chest (their places as in render/machine.js)
       const k = ms.body.k, bz0 = ms.body.bed[0], rear = -box.back - PLAYER_RADIUS - 0.05;
       expect(Math.hypot(0, bz0 - 0.22 * k - rear)).toBeLessThanOrEqual(MACHINE.hoseRange);
       expect(Math.abs(bz0 - 0.1 * k - 0.22 * k - rear)).toBeLessThanOrEqual(MACHINE.chest.range);
-      for (const behind of [false, true]) {
-        const out = exitSpot(m, hf, ms, [machineObstacle], new THREE.Vector3(), behind);
-        expect(out && free(out)).toBe(true);
-      }
+      const out = exitSpot(m, hf, ms, [machineObstacle], new THREE.Vector3());
+      expect(out && free(out)).toBe(true);
     } finally { setMachineObstacle(m.pos, 1.5, false); }
   }
 });

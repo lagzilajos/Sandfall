@@ -443,3 +443,10 @@ Crane column directly behind the cab on a pedestal deck (in front of the bed), s
 - **Running gear:** turned tyres with rounded shoulders, a staggered chevron tread and a deep yellow rim (dish, hub, eight nuts); body-coloured arches with a dirt blend and black mud flaps behind every wheel; crawler tracks get grousers all round and toothed sprockets.
 - **Body:** chamfered steel bumpers with a yellow-and-black warning panel, red tail lights; stakes and a stiffening rib on the bed's sides (clear of the hose socket, the vacuum reel and the ledge); an aluminium saddle tank (left) and a tool box (right) under the deck between the arches; a lift ram (dark barrel, chrome rod) from a lug on the turret to the boom, re-aimed every frame (hidden while the pour pipe is on).
 - **Materials:** the body is `MeshStandardMaterial` (roughness 0.62, metalness 0.04), a less saturated industrial yellow, a darker lower-panel blend, black rubber, one chrome material (one more draw call per look). About 50 k vertices per look (was 32 k).
+
+## Designer change 2026-12-26: third-person truck, crane from the driver's seat, hoses return
+This replaces the crane seat (and its entry spot) and the hose leash described above.
+- **Chase camera** (`game/truckcam.js`): 9–12 m behind and 5.8–7 m up by truck look, heading eased, mouse orbits (pitch clamped), recentres after 1 s of driving with the mouse at rest, never below ground / sea + 1 m, kept inside the hangar. **C** switches to the cab view (mirrors, dashboard radar); remembered in the settings (`truckCam`). Third person shows the radar as a HUD disc.
+- **Crane mode:** **Q** in the truck (machine owned; not while a grab runs). Controls as in the old crane seat; the truck does not drive; the camera looks past the crane at the ring; **E** gets out. The ladder and seat stay on the model as decoration.
+- **Arm home:** any throttle outside crane mode eases the arm, swing, boom and grab to the parked pose in about 1 s.
+- **Hoses:** `Hose too short` from 1 m short of the length; more than 2 m past it, or on getting into the truck, the hose runs back onto its reel with the toast `Hose back on the reel`.

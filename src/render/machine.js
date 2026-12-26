@@ -744,6 +744,8 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** How strongly the truck's lamps shine right now 0..1 (for tests): 0 by day and under the tarp. */
     lampLevel() { return headGlow.level(); },
     setRadar(range) { radarScreen.setRange(range); for (const L of looks) L.radarG.visible = range > 0; },
+    /** The radar's picture (a canvas), for the third-person HUD disc. */
+    radarCanvas() { return radarScreen.canvas; },
     /** Advance the radar's sweep clock (call every frame while you sit in the cab). */
     radarTick(dt) { radarScreen.tick(dt); },
     /** Redraw the radar's screen (about 10 times a second): `blips[0..n)` from `radarBlips`, `top` the most valuable find in range (or null). */
@@ -815,10 +817,6 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     cabWorld(out) { const L = cur(); return out.set(0, L.eye, L.cabZ).applyQuaternion(group.quaternion).add(group.position); },
     /** Where the jaws' tips are in world coordinates right now (as of the last update): the sand falls from here. */
     jawsWorld(out) { const L = cur(); if (L.pipeOn) { L.spoutG.updateWorldMatrix(true, false); L.spoutG.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.spoutDrop); } L.hook.updateWorldMatrix(true, false); L.hook.getWorldPosition(out); return out.addScaledVector(_v.copy(out).normalize(), -L.hang); },
-    /** The seated eye point of the crane seat in world coordinates (behind and above the crane, looking back along the boom). */
-    seatWorld(out) { const L = cur(); return out.set(L.seat.px, L.seat.eyeY, L.seat.zs).applyQuaternion(group.quaternion).add(group.position); },
-    /** The ground spot behind the machine where you stand to climb into the crane seat, in world coordinates. */
-    seatSpotWorld(out) { const L = cur(); return out.set(L.spot.x, 0, L.spot.z).applyQuaternion(group.quaternion).add(group.position); },
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = cur(); return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {

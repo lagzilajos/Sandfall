@@ -232,30 +232,19 @@ test('crane: saved and loaded, clamped on load, default for old saves', () => {
   delete wild.crane;
   expect(machineFromSave(wild, ms).crane).toEqual({ yaw: 0, ext: 3, lift: 0.3, drop: 2 });
 });
-test('entryKind (designer change 2026-12-17): the crane seat at the right side by the ladder, the cab only from its rear wall forwards, nothing from the back, never through a wall or without the key', () => {
-  const ms = msFor(), m = parkedAt(), spot = modelGround(m, ms.spot.x, ms.spot.z, new THREE.Vector3());
+test('entryKind: the cab only from its rear wall forwards, nothing from the back or the old crane seat spot, never through a wall', () => {
+  const ms = msFor(), m = parkedAt();
   const at = (x, z) => modelGround(m, x, z, new THREE.Vector3());
-  expect(entryKind(spot, m, ms, spot, [])).toBe('crane');
-  expect(entryKind(at(ms.spot.x, ms.spot.z - 1.2), m, ms, spot, [])).toBe('crane'); // 1.2 m behind the spot, still in the seat range
-  expect(entryKind(at(ms.spot.x, ms.spot.z - 1.6), m, ms, spot, [])).toBe(null); // out of the seat range, beside the bed: nothing
-  expect(entryKind(at(ms.spot.x, ms.cabRear + 0.1), m, ms, spot, [])).toBe('cab'); // the same side but ahead of the cab's rear wall: the door
-  expect(entryKind(at(ms.spot.x, ms.cabRear - 0.1), m, ms, spot, [])).toBe('crane'); // and just behind that line: the seat
-  expect(entryKind(at(0, ms.radius + 1), m, ms, spot, [])).toBe('cab'); // in front
-  expect(entryKind(at(ms.radius + 1, ms.cabRear + 0.5), m, ms, spot, [])).toBe('cab'); // beside the cab (left)
-  expect(entryKind(at(-(ms.radius + 1), ms.cabRear + 0.2), m, ms, spot, [])).toBe('cab'); // beside the cab on the door side
-  expect(entryKind(at(ms.radius + 1, ms.cabRear - 0.2), m, ms, spot, [])).toBe(null); // beside the bed on the left: nothing
-  expect(entryKind(at(0, -ms.radius - 0.5), m, ms, spot, [])).toBe(null); // the back of the machine: nothing any more (the chest and the reel live there)
-  expect(entryKind(at(0, MACHINE.looks[0].body.tail - 1), m, ms, spot, [])).toBe(null);
-  expect(entryKind(at(ms.radius + 1, -ms.radius), m, ms, spot, [])).toBe(null); // the rear left corner
-  expect(entryKind(at(ms.radius + 4, 0), m, ms, spot, [])).toBe(null);
-  // the two zones never overlap: scan a grid round the machine; ahead of the cab's rear wall only 'cab' or nothing, behind it only 'crane' or nothing
-  for (let x = -6; x <= 6; x += 0.5) for (let z = -6; z <= 6; z += 0.5) {
-    const k = entryKind(at(x, z), m, ms, spot, []), f = forwardOf(at(x, z), m);
-    if (f >= ms.cabRear) expect(k).not.toBe('crane'); else expect(k).not.toBe('cab');
-  }
-  expect(entryKind(spot, m, { ...ms, owned: false }, spot, [])).toBe(null);
-  expect(entryKind(spot, { ...m, placed: false }, ms, spot, [])).toBe(null);
-  expect(forwardOf(at(1, 2.5), m)).toBeCloseTo(2.5, 2); expect(forwardOf(at(-3, -4), m)).toBeCloseTo(-4, 2);
+  expect(entryKind(at(ms.spot.x, ms.spot.z), m, ms, [])).toBe(null); // the old seat's spot: Q in the truck works the crane now
+  expect(entryKind(at(ms.spot.x, ms.cabRear + 0.1), m, ms, [])).toBe('cab');
+  expect(entryKind(at(0, ms.radius + 1), m, ms, [])).toBe('cab'); // in front
+  expect(entryKind(at(ms.radius + 1, ms.cabRear + 0.5), m, ms, [])).toBe('cab'); // beside the cab (left)
+  expect(entryKind(at(-(ms.radius + 1), ms.cabRear + 0.2), m, ms, [])).toBe('cab'); // beside the cab on the door side
+  expect(entryKind(at(ms.radius + 1, ms.cabRear - 0.2), m, ms, [])).toBe(null); // beside the bed
+  expect(entryKind(at(0, -ms.radius - 0.5), m, ms, [])).toBe(null); // the back
+  expect(entryKind(at(ms.radius + 4, 0), m, ms, [])).toBe(null);
+  expect(entryKind(at(0, ms.radius + 1), m, { ...ms, owned: false }, [])).toBe(null);
+  expect(entryKind(at(0, ms.radius + 1), { ...m, placed: false }, ms, [])).toBe(null);
 });
 test('the crane post stands directly behind the cab in front of the bed on the centre line, the seat behind it a little to the right, the spot at the ladder\'s foot on the right side outside the circle', () => {
   const k = [1, 1.47, 2.13], s = [0.9, 1.25, 1.8];

@@ -1,5 +1,5 @@
 // The water tank's hose (hangar `mwater` + crane bench `mwsuck`): a coiled hose on a reel at the tank's rear end. On foot you take its end in your hand (E at the reel), walk with it as far as it is long
-// (a leash round the reel), hold the click at the sea to fill the machine's tank, and hang it back up (E at the reel). Pure rules, no DOM; the picture is render/hoseLine.js, the wiring is in main.js.
+// (walk further and it goes back on the reel), hold the click at the sea to fill the machine's tank, and hang it back up (E at the reel). Pure rules, no DOM; the picture is render/hoseLine.js, the wiring is in main.js.
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS as R } from '../config.js';
 
@@ -30,19 +30,10 @@ export function takeBlock(h, ms, placed, d, kind = 'water') {
 /** Can E at the reel hang the hose (its end in hand, close enough to the reel)? */
 export const hangOk = (h, d) => !!h.out && d <= (MACHINE.hoseRange ?? 1.5);
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3();
-/** The leash: keep the unit direction `p` at most `maxLen` metres (along the ground) from the reel's unit direction `reel`. Moves `p` back along the great circle towards the reel when it is further out, and returns true then
- *  (the hose is at its end). `p` and `reel` must be unit vectors. */
-export function leash(reel, p, maxLen) {
-  const d = dist(reel, p);
-  if (!(d > maxLen + EPS)) return false;
-  const th = d / R, t = Math.max(0, maxLen) / d; // slerp from the reel to p by the share t of the angle
-  const s = Math.sin(th);
-  if (s < 1e-9) return false;
-  _a.copy(reel).multiplyScalar(Math.sin((1 - t) * th) / s); _b.copy(p).multiplyScalar(Math.sin(t * th) / s);
-  p.copy(_a).add(_b).normalize();
-  return true;
-}
+/** Walking away with a hose (designer change 2026-12-26): within `warn` m of its length it says "Hose too short", more than `past` m further than it reaches it goes back on its reel by itself. */
+export const HOSE_SLACK = { warn: 1, past: 2 };
+/** 'ok' | 'warn' | 'return' for standing `d` m from the reel with a hose `len` m long. */
+export const hoseReach = (d, len) => (d > len + HOSE_SLACK.past ? 'return' : d > len - HOSE_SLACK.warn ? 'warn' : 'ok');
 
 /** Distance along the view (unit `view` from `eye`) to the point `p` when the ray passes within `tol` metres of it and the point is ahead of you; -1 when you are not looking at it. */
 export function aimDist(eye, view, p, tol) {

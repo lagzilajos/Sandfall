@@ -102,5 +102,5 @@ export function createRadarScreen() {
   function setRange(rg) { if (rg !== range) { range = rg; drawnRange = -1; } }
   /** Advance the sweep clock (call every frame while the screen is on). */
   function tick(dt) { t += dt; }
-  return { material, texture: tex, redraw, setRange, tick, get time() { return t; }, dispose() { tex.dispose(); material.dispose(); } };
+  return { canvas, material, texture: tex, redraw, setRange, tick, get time() { return t; }, dispose() { tex.dispose(); material.dispose(); } };
 }

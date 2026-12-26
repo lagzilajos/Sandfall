@@ -396,11 +396,10 @@ const _x = new THREE.Vector3(), _cand = new THREE.Vector3(), _dirs = [new THREE.
 /** Where the player stands after getting out: the first of the door side (the machine's right), the other side, behind, in front - each `ms.radius + 1` m from the centre -
  *  that is walkable (not in the sea), not inside a solid thing and reached from the cab without crossing a wall. Returns a unit direction (written to `out`),
  *  or null when there is no such spot (the caller says "Can't get out here"). */
-export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3(), behindFirst = false) {
+export function exitSpot(m, hf, ms, obstacles = OBSTACLES, out = new THREE.Vector3()) {
   _x.crossVectors(m.heading, m.pos).normalize(); // forward x up = the right-hand side
   const box = machineBox(m, ms);
-  if (behindFirst) { _dirs[0].copy(m.heading).negate(); _dirs[1].copy(_x); _dirs[2].copy(_x).negate(); _dirs[3].copy(m.heading); } // (from the crane seat: the back first)
-  else { _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate(); _dirs[3].copy(m.heading); }
+  { _dirs[0].copy(_x); _dirs[1].copy(_x).negate(); _dirs[2].copy(m.heading).negate(); _dirs[3].copy(m.heading); }
   for (let i = 0; i < 4; i++) {
     const d = _dirs[i], along = d.dot(m.heading), edge = !box ? 0 : Math.abs(along) < 0.5 ? box.side : along > 0 ? box.front : box.back; // clear of the truck's footprint on that side
     const a = Math.max(ms.radius + 1, edge + 0.7) / R;
@@ -469,15 +468,29 @@ export function steerCrane(m, input, dt, ms) {
   return c.yaw !== y || c.ext !== e || c.lift !== l || c.drop !== dr;
 }
 
+const HOME_RATE = 5, HOME_EPS = 0.02;
+/** Driving off, the arm eases home (designer change 2026-12-26): swing, reach, boom and grab back to the parked pose in about a second. Waits while a grab runs. Returns true while it still has to move. */
+export function parkCrane(m, dt, ms) {
+  const c = m.crane;
+  if (m.grabT > 0) return true;
+  const home = { placed: true, crane: { yaw: 0, ext: clampExt(MACHINE.craneExt, ms, 0), lift: MACHINE.craneLift, drop: MACHINE.craneDrop } };
+  clampCraneDrop(home, ms);
+  const t = home.crane, k = 1 - Math.exp(-dt * HOME_RATE);
+  c.yaw += (t.yaw - c.yaw) * k; c.lift += (t.lift - c.lift) * k; c.drop += (t.drop - c.drop) * k;
+  c.ext = clampExt(c.ext + (t.ext - c.ext) * k, ms, c.yaw);
+  if (Math.abs(c.yaw - t.yaw) < HOME_EPS && Math.abs(c.ext - t.ext) < HOME_EPS && Math.abs(c.lift - t.lift) < HOME_EPS && Math.abs(c.drop - t.drop) < HOME_EPS) {
+    Object.assign(c, t); return false;
+  }
+  clampCraneDrop(m, ms);
+  return true;
+}
+
 /** How far ahead of the machine's centre (metres along its heading) a position stands: negative behind it. Pure; any length of `pos`. */
 export function forwardOf(pos, m) { return R * Math.atan2(pos.dot(m.heading), pos.dot(m.pos)); }
 
-/** Where to get in (designer change 2026-12-17): 'crane' when you stand within `seatRange` of the seat's spot (on the ground at the foot of the ladder on the machine's right side) and are not ahead of the cab's rear wall, 'cab' within ENTER_RANGE of
- *  the machine's circle but only from the cab's rear wall forwards (the front and the sides alongside the cab: the door), null otherwise - nothing from the back of the machine any more. The two zones are split at the cab's rear wall (`ms.cabRear`),
- *  so they never overlap. No wall may be between you and the spot / the machine's centre. */
-export function entryKind(pos, m, ms, spotDir, obstacles = OBSTACLES) {
-  if (!canEnterMachine(m, ms)) return null;
-  const f = forwardOf(pos, m), rear = ms.cabRear ?? 0;
-  if (f < rear) return groundDistance(pos, spotDir) <= MACHINE.seatRange && clearWalk(pos, spotDir, obstacles) ? 'crane' : null;
+/** Where to get in: 'cab' within ENTER_RANGE of the machine's circle but only from the cab's rear wall forwards (the front and the sides alongside the cab: the door), null otherwise. No wall may be between you and the
+ *  machine's centre. (The separate crane seat spot is gone, designer change 2026-12-26: the crane is worked from the driver's seat with Q.) */
+export function entryKind(pos, m, ms, obstacles = OBSTACLES) {
+  if (!canEnterMachine(m, ms) || forwardOf(pos, m) < (ms.cabRear ?? 0)) return null;
   return groundDistance(pos, m.pos) - ms.radius <= ENTER_RANGE && clearWalk(pos, m.pos, obstacles) ? 'cab' : null;
 }

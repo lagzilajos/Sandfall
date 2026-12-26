@@ -52,10 +52,33 @@ export function createHoseLine(scene, heightfield) {
   let clock = 0, swirlOn = false;
   const gh = (v) => Math.max(0, heightfield.groundHeight(v)); // the hose lies on the ground, never under the sea
 
-  return {
+  const REWIND = 0.6; // s the hose takes to run back onto its reel
+  const last = { on: true, aim: false, sucking: false, len: 1, kind: 'water', start: V(), hip: V(), grip: V(), fwd: V(), right: V(), tip: V() }, end = V(), endGrip = V();
+  let wasOn = false, rew = 0;
+
+  const api = {
+    /** The hose in hand goes back to the reel: it is drawn running home for a moment (keep `start` on the reel meanwhile). */
+    rewind() { if (wasOn) { rew = REWIND; end.copy(last.hip); endGrip.copy(last.grip); wasOn = false; } },
+    /** The kind of the hose running home right now, or null. */
+    get rewinding() { return rew > 0 ? last.kind : null; },
     /** st: { on, start (world: where the hose leaves the reel), len (the hose's length in m), hip (world: behind and below the camera, where both tubes meet), grip (world: ahead of and below the view's edge, the second control point), eye (the camera), fwd / right (unit, horizontal), tip (world: where the pipe stands: on the water's surface, or the pipe's
      *  bottom in the air when not aiming), aim (the tip is on the water), sucking } */
     update(dt, st) {
+      if (st.on) { rew = 0; wasOn = true; last.len = st.len; last.kind = st.kind; for (const k of ['start', 'hip', 'grip', 'fwd', 'right', 'tip']) last[k].copy(st[k]); }
+      else {
+        wasOn = false;
+        if (rew > 0) {
+          rew -= dt;
+          if (rew > 0) { const k = smooth(rew / REWIND); last.start.copy(st.start); last.hip.lerpVectors(st.start, end, k); last.grip.lerpVectors(st.start, endGrip, k); draw(dt, last); return; }
+        }
+      }
+      draw(dt, st);
+    },
+    dispose() { scene.remove(A.mesh); scene.remove(B.mesh); scene.remove(pipe); A.geo.dispose(); B.geo.dispose(); pipe.geometry.dispose(); pipeV.geometry.dispose(); scene.remove(pipeV); pipeMat.dispose(); mat.dispose(); swirl.dispose(); swirlSand.dispose(); },
+  };
+  return api;
+
+  function draw(dt, st) {
       if (!st.on) { A.mesh.visible = B.mesh.visible = pipe.visible = pipeV.visible = false; swirl.update(dt, false); swirlSand.update(dt, false); return; }
       vac = st.kind === 'vacuum'; mat.color.set(vac ? VAC_BODY : BODY);
       A.mesh.visible = true; B.mesh.visible = !!st.aim; pipe.visible = st.aim && !vac; pipeV.visible = st.aim && vac; // (not aiming: the nozzle in your hand is the hose's end, nothing hangs in front of you)
@@ -124,7 +147,5 @@ export function createHoseLine(scene, heightfield) {
       const sw = vac ? swirlSand : swirl; (vac ? swirl : swirlSand).update(dt, false);
       if (swirlOn) sw.setAt(st.tip, up);
       sw.update(dt, swirlOn);
-    },
-    dispose() { scene.remove(A.mesh); scene.remove(B.mesh); scene.remove(pipe); A.geo.dispose(); B.geo.dispose(); pipe.geometry.dispose(); pipeV.geometry.dispose(); scene.remove(pipeV); pipeMat.dispose(); mat.dispose(); swirl.dispose(); swirlSand.dispose(); },
-  };
+  }
 }

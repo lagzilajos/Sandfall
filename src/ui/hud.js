@@ -113,6 +113,8 @@ export function createHud() {
     setUnder(a) { if (a !== underShown) { underShown = a; underEl.style.opacity = a.toFixed(3); } },
     /** A crab's bubble hit you: a short red flash round the screen edge. */
     crabHit() { vigCrab.classList.remove('go'); void vigCrab.offsetWidth; vigCrab.classList.add('go'); },
+    /** Third person in the truck: the hint moves down off the truck and the centre dot goes. */
+    setVehicle(on) { root.classList.toggle('vehicle', !!on); },
     /** The sand gun's crosshair circle (its size is the spread, in pixels); `radius` null hides it (gun not out, or the scope is up). */
     setGunCross(radius) {
       if (radius == null) { gcross.style.display = 'none'; return; }
