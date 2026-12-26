@@ -2,7 +2,7 @@
 // adding moving ripples (normals only, the mesh stays put), a colour by the depth of the seabed under it, foam on the shore line,
 // a glittering sun / moon path and a little sky reflection toward the horizon. The day / night tint is still the material's colour.
 import * as THREE from 'three';
-import { PLANET_RADIUS as R, GRID_N } from '../config.js';
+import { PLANET_RADIUS as R, GRID_N, RING_ANGLES } from '../config.js';
 import { TILE, ATLAS_W, ATLAS_H, H_MIN, H_MAX, fillRect, dirtyRects } from './waterDepth.js';
 
 const SIZE = 256; // the ripple texture: RG = slope of a tileable height field, B = foam lace, A = glitter
@@ -48,6 +48,7 @@ varying vec3 vSeaPos;
 uniform sampler2D uSeaDepth; uniform sampler2D uRipple;
 uniform vec4 uScrollA; uniform float uFoamPhase; uniform float uDetailFar; uniform vec3 uSeaEye; // the player's eye (the admin's culling view renders from elsewhere)
 uniform vec3 uShallow; uniform vec3 uDeep;
+uniform float uRingEdge; // m from the pole: the open sea's outer edge (huge when every ring is open)
 // height of the terrain under the unit direction d (the cube-sphere grid of world/cubeSphere.js)
 float seabedAt(vec3 d) {
   vec3 a = abs(d); vec2 q; float f;
@@ -93,6 +94,17 @@ const BODY = `
   diffuseColor.rgb *= mix(mix(uShallow, vec3(1.0), mid), uDeep, far);
   diffuseColor.a *= mix(1.1, 1.3, far);
 
+  // the open rings' outer edge (designer change 2026-12-26): greener water inside, darker blue beyond, a soft pale band about 2 m wide on the line
+  float pastEdge = atan(length(seaUp.xz), seaUp.y) * ${R.toFixed(1)} - uRingEdge;
+  if (uRingEdge < 1.0e5) {
+    float soft = max(fwidth(pastEdge), 0.6);
+    diffuseColor.rgb *= mix(vec3(0.92, 1.12, 0.96), vec3(0.5, 0.6, 0.82), smoothstep(-soft, soft, pastEdge));
+    float wave = sin(uFoamPhase + dot(vSeaPos, vec3(0.23, 0.17, 0.29)));
+    float band = 1.0 - smoothstep(0.3, 1.3 + soft, abs(pastEdge + 0.45 * wave));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.25, 1.3, 1.12), band * (0.55 + 0.15 * wave));
+    diffuseColor.a = mix(diffuseColor.a, 0.92, max(band, smoothstep(0.0, 6.0, pastEdge) * 0.6));
+  }
+
   // foam: a white lip at the water's edge and a broken second line that breathes in and out
   float breathe = sin(uFoamPhase + dot(vSeaPos, vec3(0.35, 0.2, 0.3)));
   float lip = 1.0 - smoothstep(0.02, 0.09 + 0.025 * breathe + 0.07 * (lace - 0.5), depth);
@@ -135,7 +147,7 @@ export function createWaterLook(hf) {
   const uniforms = {
     uSeaDepth: { value: depthTex }, uRipple: { value: makeRippleTexture() },
     uScrollA: { value: new THREE.Vector4() }, uFoamPhase: { value: 0 }, uDetailFar: { value: 50 }, uSeaEye: { value: new THREE.Vector3() },
-    uShallow: { value: tint('#2ce6ff') }, uDeep: { value: tint('#1867b4') },
+    uShallow: { value: tint('#2ce6ff') }, uDeep: { value: tint('#1867b4') }, uRingEdge: { value: RING_ANGLES[0] * R },
   };
   const patch = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -177,6 +189,8 @@ export function createWaterLook(hf) {
     /** How far from the eye the ripples, glitter and foam reach (metres). */
     setFar(m) { uniforms.uDetailFar.value = m; },
     setEye(p) { uniforms.uSeaEye.value.copy(p); },
+    /** `open` = planet.open: where the edge band is drawn. */
+    setRings(open) { uniforms.uRingEdge.value = open > RING_ANGLES.length ? 1e9 : RING_ANGLES[open - 1] * R; },
     update(renderer, t) {
       if (dirty.size) flush(renderer);
       uniforms.uScrollA.value.set(frac(t * 0.021), frac(t * 0.013), frac(-t * 0.047), frac(t * 0.031));

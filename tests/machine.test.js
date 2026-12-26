@@ -56,11 +56,13 @@ test('grabBlock reach: target 7 m away with reach 6', () => {
   const far = new THREE.Vector3().copy(dir).applyAxisAngle(new THREE.Vector3(0, 0, 1), 7 / R);
   expect(grabBlock(m, hf, far, ms)).toBe('reach');
 });
-test('grabBlock build: deep water refuses', () => {
+test('grabBlock: deep water takes sand in an open ring; a closed ring refuses it', () => {
   const hf = new Heightfield();
   const sea = dirFromPole(500, 1);
   const m = mk({ pos: sea.clone(), grabLoad: 10 });
-  expect(grabBlock(m, hf, sea, { ...ms, reach: 10 })).toBe('build');
+  expect(grabBlock(m, hf, sea, { ...ms, reach: 10 })).toBeNull();
+  hf.openRings = 1;
+  expect(grabBlock(m, hf, sea, { ...ms, reach: 10 })).toBe('ring');
 });
 test('startGrab only runs the jaws\' animation; finishGrab drops the load (all of it, up to what can land)', () => {
   const hf = new Heightfield(), dir = dirFromPole(100, 1); // shallow water: lots of room for sand
@@ -553,26 +555,26 @@ describe('the pour pipe (the Machine grab column\'s top step): no jaws, sand pou
     m.bed = 0; expect(pourBlock(m, flat, t, ms)).toBe('empty'); m.bed = 50;
     const q = pipe(); m.crane.yaw = Math.PI; m.crane.ext = 2.5; expect(pourBlock(m, flat, craneTarget(m, q, new THREE.Vector3()), q)).toBe('machine'); // over the bed
     m.crane.yaw = 0; m.crane.ext = ms.reach; expect(pourBlock(m, flat, modelGround(m, 0, -ms.reach - 9), ms)).toBe('reach');
-    const deep = { groundHeight: () => -50, walkable: () => false, baseGroundHeight: () => -50 }; expect(pourBlock(m, deep, t, ms)).toBe('build');
+    const deep = { groundHeight: () => -50, walkable: () => false, baseGroundHeight: () => -50, openRings: 0 }; expect(pourBlock(m, deep, t, ms)).toBe('ring');
   });
   it('a refused spot pours nothing: the bed keeps its sand when nothing can land', () => {
     const { m, ms } = setup(), deepDir = dirFromPole(160, 1), hf = new Heightfield();
     m.pos.copy(deepDir); const t = craneTarget(m, ms, new THREE.Vector3());
     if (pourBlock(m, hf, t, ms) !== null) { const before = m.bed; expect(before).toBe(100); }
-    const deep = { groundHeight: () => -50, baseGroundHeight: () => -50, addSand: () => 0, addSandCells: () => 0 };
-    expect(pourBlock(m, deep, t, ms)).toBe('build'); expect(pourSand(m, deep, t, ms, 1)).toBe(0); expect(m.bed).toBe(100);
+    const deep = { openRings: 0, groundHeight: () => -50, baseGroundHeight: () => -50, addSand: () => 0, addSandCells: () => 0 };
+    expect(pourBlock(m, deep, t, ms)).toBe('ring'); expect(pourSand(m, deep, t, ms, 1)).toBe(0); expect(m.bed).toBe(100);
   });
   it('the lair vortex (a sink, game/lair.js lairSink): the pipe pours into it however deep it is, and what it swallows leaves the bed; the jaws may drop there too', () => {
     const { m, ms, t } = setup();
-    const deep = { groundHeight: () => -40, baseGroundHeight: () => -40, addSand: () => 0, addSandCells: () => 0 };
+    const deep = { openRings: 0, groundHeight: () => -40, baseGroundHeight: () => -40, addSand: () => 0, addSandCells: () => 0 };
     let got = 0; const sink = { at: () => true, take: (a) => { const k = Math.min(a, 5); got += k; return k; } };
     expect(pourBlock(m, deep, t, ms, null, sink)).toBeNull();
-    expect(pourBlock(m, deep, t, ms, null, { at: () => false, take: () => 0 })).toBe('build');
+    expect(pourBlock(m, deep, t, ms, null, { at: () => false, take: () => 0 })).toBe('ring');
     expect(pourSand(m, deep, t, ms, 1, null, sink)).toBe(5); expect(got).toBe(5); expect(m.bed).toBe(95);
     const g = Object.assign(parkedAt(), { fuel: 10, grabLoad: 20 }), gs = msFor({ mbed: 3, mgrab: 2, mreach: 2 }); g.crane.yaw = 0; g.crane.ext = 9;
     const gt = craneTarget(g, gs, new THREE.Vector3());
     expect(overBed(g, gs)).toBe(false); expect(jawFloor(g, gs)).toBeLessThanOrEqual(0);
-    expect(grabBlock(g, deep, gt, gs)).toBe('build'); expect(grabBlock(g, deep, gt, gs, null, sink)).toBeNull();
+    expect(grabBlock(g, deep, gt, gs)).toBe('ring'); expect(grabBlock(g, deep, gt, gs, null, sink)).toBeNull();
     expect(finishGrab(g, deep, gt, gs, null, sink).used).toBe(5); expect(g.grabLoad).toBe(15);
   });
   it('a load left in the jaws goes back into the bed on load (up to what fits) and the animation stops', () => {

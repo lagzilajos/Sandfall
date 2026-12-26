@@ -5,7 +5,9 @@ export const CHUNK_CELLS = 64; // cells per chunk edge (~79 m)
 export const BEACH_HEIGHT = 0.3; // max height above sea level for thrown sand: level with the island's shore edge (well under the wall top)
 export const LOD_FAR_DISTANCE = 120;
 export const ISLAND_ANGLE = 0.04; // rad from north pole (+Y): 40 m island
-export const RING_ANGLES = [0.70, 1.57, 2.44];
+// Outer edge of each ring but the last (rad from the pole; 1 rad = 1000 m): ring 0 ends 150 m out, then 310, 500, 800, 1300, 2100 m; ring 6 is the rest of the planet.
+// (designer change 2026-12-26: seven rings, and close enough edges to see in the sea's colour)
+export const RING_ANGLES = [0.15, 0.31, 0.5, 0.8, 1.3, 2.1];
 export const EYE_HEIGHT = 1.7;
 export const WALK_SPEED = 6;
 export const SPRINT_SPEED = 10;
@@ -62,19 +64,17 @@ export const SWIM_BOB = 0.05; // metres the camera bobs up and down while swimmi
 export const SWIM_BOB_HZ = 0.5;
 export const SHALLOW_DEPTH = 1.2; // water shallower than this (ground deeper than WADE_DEPTH) you stand in instead of swimming
 export const SHALLOW_SPEED = 2.2; // m/s walking on the sea floor in shallow water
-export const SHALLOW_DAMAGE = 10 / 3; // health per second in shallow water (a third of SWIM_DAMAGE)
-export const DEEP_SAND_LIMIT = 1.5; // thrown sand only builds where the water is shallower than this (inside a drained wall: anywhere)
 // The thing in the sea (designer 2026-12-24): swim without a break for warnAfter s and a shadow circles under you; grabAfter s later a tentacle pulls you under.
 export const SEAGRAB = {
-  warnAfter: 3, grabAfter: 3, // s of swimming before the warning, then before the grab (designer 2026-12-24: grab at 6 s, well before a full health bar drowns you at 10 s)
+  warnAfter: 3, grabAfter: 3, // s of swimming before the warning, then before the grab (designer 2026-12-24)
+  wadeGrace: 2, // s of standing in the shallows before the count starts over (a bumpy sea floor must not keep resetting it, designer change 2026-12-26)
   grabTime: 1.2, // s the grab lasts before you pass out
   dip: 1.15, dark: 0.93, // m the eye is pulled down; how dark the screen gets (0..1)
   warnText: 'Something is circling below\u2026',
 };
 export const DEATH_MONEY_LOSS = 0.25; // fraction of your coins (floored) you lose when you pass out
 export const HEALTH_MAX = 100;
-export const SWIM_DAMAGE = 10; // health per second in deep water: a full bar lasts 10 s
-export const HEALTH_REGEN = 15; // health per second on land
+export const HEALTH_REGEN = 15; // health per second on land (water costs no health, designer change 2026-12-26: the thing in the sea is the danger)
 // Wall and draining (money loop, slice A)
 export const WALL_RADIUS = 3.2; // octagon circumradius, metres (vertex distance from the centre)
 export const WALL_WATER = 40; // sips of seawater a sandbag enclosure holds (one scoop = one mug of sips)
@@ -244,7 +244,7 @@ export const TREASURE = {
 export const SWIRL = { radius: 0.35, spin: 2.4, fade: 0.4, drops: 8, inner: 0.55, innerSpin: 1.8, ripple: 1.2, alpha: 0.6 }; // radius m, spin rad/s, fade s (in and out), foam flecks per swirl, inner layer size (x radius), inner layer spin (x spin), ripple period s, spiral arm opacity
 
 /** Planet meter (designer change 2026-12-16): land made by the player (m², whole planet) that opens the next ring (goals[0] opens ring 1, ...). */
-export const PLANET = { goals: [1500, 6000, 20000], names: ['Shallows', 'Deep water', 'Very deep', 'The Abyss'] };
+export const PLANET = { goals: [1500, 6000, 20000, 50000, 120000, 300000], names: ['Shallows', 'Deep water', 'Very deep', 'The Abyss', 'The Trench', 'The Deep Plain', 'The Far Sea'] };
 // Water stations (spec §7.8; designer 2026-12-16): fixed outlines in every open ring; build with sand, upgrade with coins; the only job is refilling your mug.
 // spots: [metres from the pole, compass angle] per ring (phis kept off the hut / hangar / evaporator line so the work yard view stays clear).
 export const WATER_STATIONS = {
@@ -276,6 +276,7 @@ export const CRABS = {
   spawnMin: 60, spawnMax: 110, // m from the player: where in the sea a crab appears
   every: 15, firstDelay: 4, // s between spawns while it is night (the first comes `firstDelay` s into the night)
   maxAlive: [4, 5, 6, 7],
+  bands: [0.70, 1.57, 2.44], // rad from the pole: where the next size of crab starts (their own bands, not the planet's rings)
   tiers: [ // by the ring of the spawn point
     { name: 'small', hp: 3, speed: 1.6, scale: 0.8 },
     { name: 'medium', hp: 6, speed: 2.0, scale: 1.0 },
@@ -379,4 +380,4 @@ export const SHADOW = { half: 35, map: 1024, dist: 100, turnStep: 0.006, minCast
  *  the next ring's goal with your own sand. margin: cells built past the goal. The show, in seconds: `out` (the camera rises), `sweep` (the streak
  *  builds the land, whatever its size), `hold`, `back`. height: the camera's height above the island in metres (more for a wider fill);
  *  bands: the streak's passes; rise: seconds one cell takes to come up. */
-export const AUTOFILL = { margin: 1, out: 1.8, sweep: 6.5, hold: 0.5, back: 1.6, height: [150, 200], bands: 6, rise: 0.35 };
+export const AUTOFILL = { margin: 1, out: 1.8, sweep: 6.5, hold: 0.5, back: 1.6, height: [150, 500], bands: 6, rise: 0.35 };

@@ -45,6 +45,17 @@ describe('sea grab', () => {
     expect(run(s, 0.5, { swimming: false })).toEqual([]);
   });
 
+  it('a short stand in the shallows (a bumpy floor) only pauses the count; a long one starts it over', () => {
+    const s = newSeaGrab(), wade = { swimming: false, wading: true };
+    run(s, W - 1);
+    expect(run(s, SEAGRAB.wadeGrace - 0.5, wade)).toEqual([]);
+    expect(s.t).toBeCloseTo(W - 1);
+    expect(run(s, 1)).toEqual(['warn']);
+    expect(run(s, SEAGRAB.wadeGrace + 0.2, wade)).toEqual(['clear']);
+    expect(s.t).toBe(0);
+    expect(run(s, 30, wade)).toEqual([]); // wading alone never counts
+  });
+
   it('never counts in a safe state', () => {
     const s = newSeaGrab();
     expect(run(s, 60, { swimming: true, safe: true })).toEqual([]);

@@ -1,7 +1,7 @@
 // Heat and thirst: a water meter that drains in the sun, a mug to drink from, the pond and shade to recover.
 import {
   WATER_MAX, DRAIN_BASE, PLAYER_SAND_MULT, GRASS_MULT, GRASS_HEIGHT, SHADE_RADIUS, POND_RADIUS, INTERACT_RANGE,
-  MUG_SIPS, SIP_RESTORE, MAX_DT, PLANET_RADIUS, HEALTH_MAX, SWIM_DAMAGE, SHALLOW_DAMAGE, HEALTH_REGEN, DEATH_MONEY_LOSS,
+  MUG_SIPS, SIP_RESTORE, MAX_DT, PLANET_RADIUS, HEALTH_MAX, HEALTH_REGEN, DEATH_MONEY_LOSS,
 } from '../config.js';
 import { HOURGLASS_DIR, POND_DIR, groundDistance, insideHut, insideHangar } from '../world/landmarks.js';
 import { angleFromPole } from '../world/seabed.js';
@@ -36,17 +36,14 @@ export function tickSurvival(surv, ctx, dt) {
   return tickHealth(surv, ctx.inWater ?? !!ctx.swimming, dt);
 }
 
-/** Health drains in deep water (a full bar lasts HEALTH_MAX / SWIM_DAMAGE seconds), slowly in shallow water, and refills on land.
- *  `water`: 'swim' (or true), 'shallow', or null/false. At 0 you pass out (cause 'drowned'). */
+/** Water costs no health (designer change 2026-12-26: the thing in the sea is the danger); health refills on land and just holds while you are in
+ *  the water. `water`: 'swim' (or true), 'shallow', or null/false. At 0 you pass out. */
 export function tickHealth(surv, water, dt) {
   dt = Math.min(dt, MAX_DT);
   if (surv.passedOut) return surv;
   if (!Number.isFinite(surv.health)) surv.health = HEALTH_MAX;
   if (surv.regenPause > 0) surv.regenPause = Math.max(0, surv.regenPause - dt); // a crab bubble hit: no regen for a while
-  const damage = water === 'shallow' ? SHALLOW_DAMAGE : water ? SWIM_DAMAGE : 0;
-  surv.health = damage > 0
-    ? Math.max(0, surv.health - damage * dt)
-    : surv.regenPause > 0 ? surv.health : Math.min(HEALTH_MAX, surv.health + HEALTH_REGEN * dt);
+  if (!water && !(surv.regenPause > 0)) surv.health = Math.min(HEALTH_MAX, surv.health + HEALTH_REGEN * dt);
   if (surv.health <= 0) { surv.passedOut = true; surv.faintCause = 'drowned'; }
   return surv;
 }

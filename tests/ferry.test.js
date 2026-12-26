@@ -13,7 +13,7 @@ const hf = new Heightfield();
 const at = (d, h = 0) => d.clone().multiplyScalar(R + h);
 
 test('the ferry is locked until The Abyss is open', () => {
-  expect(ABYSS_OPEN).toBe(PLANET.goals.length + 1);
+  expect(ABYSS_OPEN).toBe(4); expect(PLANET.names[ABYSS_OPEN - 1]).toBe('The Abyss'); // (the rings after it don't move the ferry)
   const p = newPlanet();
   for (let o = 1; o < ABYSS_OPEN; o++) { p.open = o; expect(ferryBlock(p.open)).toBe('locked'); expect(ferryHint(DOCKS.islet, p.open)).toBe('Opens with The Abyss'); }
   p.open = ABYSS_OPEN; expect(ferryBlock(p.open)).toBe(null);

@@ -6,7 +6,8 @@ import { planFill, fillable, cellCost, neighbours, spendOrder, showOrder, showPh
 import { makeWall, inside, onBand } from '../src/game/wall.js';
 import { SPOTS } from '../src/game/stations.js';
 import { dirFromPole, groundDistance } from '../src/world/landmarks.js';
-import { PLANET, BEACH_HEIGHT, DEEP_SAND_LIMIT, WATER_STATIONS } from '../src/config.js';
+import { ringOf, angleFromPole } from '../src/world/seabed.js';
+import { PLANET, BEACH_HEIGHT, WATER_STATIONS } from '../src/config.js';
 
 function world() { const hf = new Heightfield(), planet = newPlanet(); trackLand(planet, hf); return { hf, planet }; }
 const build = (hf, cells) => { for (const c of cells) hf.setHeight(c, BEACH_HEIGHT, true); hf.emit(cells); };
@@ -15,7 +16,7 @@ test('the cost is the sand the depth takes, not the area', () => {
   const { hf, planet } = world();
   const plan = planFill(hf, planet);
   expect(plan.ok).toBe(true);
-  plan.cells.forEach((c, k) => { expect(plan.costs[k]).toBeCloseTo(BEACH_HEIGHT - hf.height(c), 6); expect(-hf.height(c)).toBeLessThan(DEEP_SAND_LIMIT); });
+  plan.cells.forEach((c, k) => { expect(plan.costs[k]).toBeCloseTo(BEACH_HEIGHT - hf.height(c), 6); });
   expect(plan.total).toBeCloseTo(plan.costs.reduce((a, b) => a + b, 0), 6);
   expect(plan.total).toBeGreaterThan(plan.cells.length * BEACH_HEIGHT); // (more than a film of sand: the sea floor is under it)
   const c = plan.cells[0];
@@ -75,12 +76,22 @@ test('a closed ring and all rings open', () => {
 
 test('no room: nothing buildable round the island', () => {
   const { hf, planet } = world();
-  const first = planFill(hf, planet);
-  for (const c of first.cells) hf.setHeight(c, -DEEP_SAND_LIMIT - 0.5, true); // a deep moat
-  let plan = planFill(hf, planet);
-  for (let k = 0; k < 6 && plan.ok; k++) { for (const c of plan.cells) hf.setHeight(c, -DEEP_SAND_LIMIT - 0.5, true); plan = planFill(hf, planet); }
+  hf.setWall(makeWall({ x: 0, y: 1, z: 0 }, 0, { radius: 400, kind: 'metal' })); // a wall round everything ring 0 could use
+  const plan = planFill(hf, planet);
   expect(plan.ok).toBe(false);
   expect(plan.reason).toBe('room');
+});
+
+test('ring by ring: only the next goal is planned, and each plan fits its open rings, however deep', () => {
+  const { hf, planet } = world();
+  for (let k = 0; k < 3; k++) {
+    const plan = planFill(hf, planet);
+    expect(plan.ok).toBe(true);
+    for (const c of plan.cells) expect(ringOf(angleFromPole(cellToDir(c, { x: 0, y: 0, z: 0 })))).toBeLessThan(planet.open);
+    build(hf, plan.cells);
+    expect(updatePlanet(planet)).toBe(true);
+    expect(planet.open).toBe(k + 2); // one ring at a time
+  }
 });
 
 test('sand is taken from the bed, then the pile, then the bank', () => {

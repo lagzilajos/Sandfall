@@ -1,7 +1,9 @@
 // Sand: the hourglass pile (the only sand source), carrying, and throwing into the sea.
 import * as THREE from 'three';
-import { PILE_RATE, PILE_MAX, CARRY_MAX, SCOOP_RANGE, THROW_AMOUNT, THROW_RADIUS, THROW_RANGE, DEEP_SAND_LIMIT, PLANET_RADIUS as R } from '../config.js';
+import { PILE_RATE, PILE_MAX, CARRY_MAX, SCOOP_RANGE, THROW_AMOUNT, THROW_RADIUS, THROW_RANGE, LAIR, PLANET_RADIUS as R } from '../config.js';
 import { inside, onBand, level, distanceToOutline, insideCells } from './wall.js';
+import { ringOf, angleFromPole } from '../world/seabed.js';
+import { LAIR_DIR, groundDistance } from '../world/landmarks.js';
 
 export const PILE_START = 0;
 const POLE = new THREE.Vector3(0, 1, 0);
@@ -84,19 +86,24 @@ export function throwSand(sand, targetDir, heightfield, amount = THROW_AMOUNT, r
 }
 
 
-/** Can thrown sand build at `dir`? Only where the water is shallower than DEEP_SAND_LIMIT (land always works). While your placed
- *  wall still has seawater in it, no sand goes in it or on it: not inside, not on the wall top, and not so close outside that the
- *  throw's spread (`radius`) would reach over the wall: pump it dry first. Once it is drained you can build anywhere inside.
- *  The terrain is read without the wall top (a throw at the wall itself follows the sea floor under it). */
-export function canBuildAt(hf, dir, wall = null, radius = 0) {
-  const g = (hf.baseGroundHeight || hf.groundHeight).call(hf, dir);
+const ATOLL_REACH = 90; // m: the lair atoll is never ring-locked (the ferry brings you there before its ring opens)
+
+/** Why thrown sand can't build at `dir` (null = it can; designer change 2026-12-26: any depth of water, inside the open rings). 'wall': while your
+ *  placed wall still has seawater in it, no sand goes in it or on it: not inside, not on the wall top, and not so close outside that the throw's
+ *  spread (`radius`) would reach over the wall: pump it dry first. Once it is drained you can build anywhere inside. 'ring': a ring that is not open
+ *  yet (hf.openRings, kept by main; unset = all open). 'pit': the whirlpool's pit in the middle of the lair. */
+export function buildBlockAt(hf, dir, wall = null, radius = 0) {
   if (wall && wall.water > 1e-6) {
-    if (inside(wall, dir.x, dir.y, dir.z) || onBand(wall, dir.x, dir.y, dir.z)) return false;
-    if (radius > 0 && distanceToOutline(wall, dir) < radius + 0.4) return false;
+    if (inside(wall, dir.x, dir.y, dir.z) || onBand(wall, dir.x, dir.y, dir.z)) return 'wall';
+    if (radius > 0 && distanceToOutline(wall, dir) < radius + 0.4) return 'wall';
   }
-  if (wall && inside(wall, dir.x, dir.y, dir.z)) return true; // drained
-  return -g < DEEP_SAND_LIMIT;
+  if (wall && inside(wall, dir.x, dir.y, dir.z)) return null; // drained
+  const lair = groundDistance(dir, LAIR_DIR);
+  if (lair < LAIR.vortexR) return 'pit';
+  if (lair > ATOLL_REACH && ringOf(angleFromPole(dir)) >= (hf.openRings ?? Infinity)) return 'ring';
+  return null;
 }
+export const canBuildAt = (hf, dir, wall = null, radius = 0) => !buildBlockAt(hf, dir, wall, radius);
 
 /** Is this throw a "fill the wall" throw? The wall is drained and the target is inside it or on its top: the sand then goes
  *  only into the cells inside (lowest first), never outside or on the wall top, and the marker is the wall's octagon. */

@@ -88,20 +88,19 @@ test('slurp: a quarter sip at a time; stops when the mug is empty or you are not
 
 // ---- Part 4: health ----
 import { tickHealth } from '../src/game/survival.js';
-import { HEALTH_MAX, SWIM_DAMAGE, HEALTH_REGEN } from '../src/config.js';
+import { HEALTH_MAX, HEALTH_REGEN } from '../src/config.js';
 const inShade = { inShade: true, onPlayerSand: false, angleFromHome: 0 };
 
 test('a new survival state has full health', () => {
   expect(newSurvival().health).toBe(HEALTH_MAX);
 });
-test('swimming drains health so a full bar lasts about 10 s; then you pass out (drowned)', () => {
-  expect(HEALTH_MAX / SWIM_DAMAGE).toBeGreaterThan(9); expect(HEALTH_MAX / SWIM_DAMAGE).toBeLessThan(11);
-  const s = newSurvival();
-  for (let i = 0; i < 5 * 60; i++) tickSurvival(s, { ...inShade, swimming: true }, 1 / 60);
-  expect(s.health).toBeCloseTo(HEALTH_MAX - 5 * SWIM_DAMAGE, 1);
-  expect(s.passedOut).toBe(false);
-  for (let i = 0; i < 6 * 60; i++) tickSurvival(s, { ...inShade, swimming: true }, 1 / 60);
-  expect(s.health).toBe(0); expect(s.passedOut).toBe(true); expect(s.faintCause).toBe('drowned');
+test('swimming and wading cost no health and never drown you (designer 2026-12-26)', () => {
+  for (const water of ['swim', 'shallow']) {
+    const s = newSurvival();
+    for (let i = 0; i < 60 * 60; i++) tickSurvival(s, { ...inShade, inWater: water, swimming: water === 'swim' }, 1 / 60);
+    expect(s.health).toBe(HEALTH_MAX); expect(s.passedOut).toBe(false);
+  }
+  const hurt = { ...newSurvival(), health: 40 }; tickHealth(hurt, 'swim', 0.1); expect(hurt.health).toBe(40); // no healing in the water either
 });
 test('health regenerates on land, capped at the maximum', () => {
   const s = { ...newSurvival(), health: 40 };
@@ -127,25 +126,9 @@ test('respawn after drowning: full health, not swimming, back home', () => {
   expect(player.swimming).toBe(false);
 });
 
-// ---- Round 2: shallow water damage, losing coins ----
-import { SHALLOW_DAMAGE, DEATH_MONEY_LOSS } from '../src/config.js';
+// ---- losing coins ----
+import { DEATH_MONEY_LOSS } from '../src/config.js';
 import { loseCoins } from '../src/game/survival.js';
-test('shallow water drains health at a third of the swim rate', () => {
-  expect(SHALLOW_DAMAGE).toBeCloseTo(SWIM_DAMAGE / 3, 5);
-  const s = newSurvival();
-  for (let i = 0; i < 5 * 60; i++) tickSurvival(s, { ...inShade, inWater: 'shallow' }, 1 / 60);
-  expect(s.health).toBeCloseTo(HEALTH_MAX - SHALLOW_DAMAGE * 5, 1);
-  expect(s.passedOut).toBe(false);
-  const d = newSurvival(); tickHealth(d, 'swim', 0.1);
-  expect(d.health).toBeCloseTo(HEALTH_MAX - SWIM_DAMAGE * 0.1, 5);
-  const e = newSurvival(); tickHealth(e, 'shallow', 0.1); tickHealth(e, null, 0.1);
-  expect(e.health).toBeCloseTo(Math.min(HEALTH_MAX, HEALTH_MAX - SHALLOW_DAMAGE * 0.1 + HEALTH_REGEN * 0.1), 5);
-});
-test('a full bar lasts about 30 s in shallow water, then you drown', () => {
-  const s = newSurvival();
-  for (let i = 0; i < 31 * 60; i++) tickSurvival(s, { ...inShade, inWater: 'shallow' }, 1 / 60);
-  expect(s.passedOut).toBe(true); expect(s.faintCause).toBe('drowned');
-});
 test('passing out costs 25% of your coins, floored', () => {
   expect(DEATH_MONEY_LOSS).toBe(0.25);
   const w = { money: 50 };
@@ -169,10 +152,9 @@ test('survivalContext: inside the hut and the hangar is shade, just outside them
   expect(survivalContext(hangarPoint(0, HANGAR.hd + 2).multiplyScalar(R), hf).inShade).toBe(false);
 });
 
-test('the suit slows thirst: drain x thirstMult; water damage unchanged', () => {
+test('the suit slows thirst: drain x thirstMult', () => {
   const lost = (mult) => { const x = newSurvival(); const w = x.water; tickSurvival(x, { ...sun, thirstMult: mult }, 0.1); return w - x.water; };
   const base = lost(undefined);
   expect(base).toBeGreaterThan(0);
   expect(lost(0.7)).toBeCloseTo(base * 0.7); expect(lost(0.45)).toBeCloseTo(base * 0.45);
-  const h = newSurvival(); tickHealth(h, 'swim', 0.1); expect(h.health).toBeCloseTo(HEALTH_MAX - SWIM_DAMAGE * 0.1);
 });

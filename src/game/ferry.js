@@ -6,7 +6,7 @@ import { FERRY, PLANET, PLANET_RADIUS as R } from '../config.js';
 import { isletPoint, lairPoint, LAIR_DIR, ISLET_DIR, groundDistance } from '../world/landmarks.js';
 
 /** planet.open once The Abyss (the last ring) is open. */
-export const ABYSS_OPEN = PLANET.goals.length + 1;
+export const ABYSS_OPEN = PLANET.names.indexOf('The Abyss') + 1;
 
 /** One dock: `centre` its island's centre, `point(metres, bearing)` places things on that island. All directions are unit THREE.Vector3s.
  *  a / b: the deck's land and sea ends, mid: its middle, axis: the unit tangent at mid along the deck toward the sea, side: the tangent across it,

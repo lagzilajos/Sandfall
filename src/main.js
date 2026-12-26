@@ -6,7 +6,7 @@ import { MAX_DT, RADAR } from './config.js';
 import { radarBlips } from './game/radar.js';
 import { spawnState, stepPlayer, cameraFromPlayer, settleInWater } from './player/controller.js';
 import { createInput } from './player/input.js';
-import { newSandState, tickPile, putBack, scoop, throwTarget, throwSand, canBuildAt, wallThrow, distanceToHourglass, pileShape } from './game/sand.js';
+import { newSandState, tickPile, putBack, scoop, throwTarget, throwSand, canBuildAt, buildBlockAt, wallThrow, distanceToHourglass, pileShape } from './game/sand.js';
 import { createHourglass } from './render/hourglass.js';
 import { createProps } from './render/props.js';
 import { createGrassTufts } from './render/grassTufts.js';
@@ -395,6 +395,7 @@ radarDisc.style.cssText = 'position:fixed;right:18px;bottom:18px;width:176px;hei
 const thirdPerson = () => inCab && (craneMode || settings.truckCam === 'third');
 const _cabPos = new THREE.Vector3(), _cabFwd = new THREE.Vector3(), _cabRight = new THREE.Vector3(), _cabM = new THREE.Matrix4(), _cabQ = new THREE.Quaternion(), _AXIS_X = new THREE.Vector3(1, 0, 0);
 const _exit = new THREE.Vector3(), _mDoor = new THREE.Vector3(), _savePos = new THREE.Vector3(), _saveLast = new THREE.Vector3();
+const _palmTo = new THREE.Vector3();
 const _noDrive = { moved: false, reason: undefined }, _cabHud = { surv: null, hintText: '', swimming: false, money: 0, showMoney: false }; // reused every frame in the cab
 const POUR_STEP = 0.1, _pourFail = new THREE.Vector3(); let pouring = false, pourRefused = false, pourAcc = 0; // pouring: the pour pipe's stream runs this frame; pourRefused: this press was already refused (one note and shake per press)
 let cabNote = '', cabNoteT = 0; // a short message that stays for a moment ("Can't get out here")
@@ -517,11 +518,14 @@ function craneFrame(inp, dt, ms) {
       else { _grab.frac = pickSand(machine, ms) / ms.grab; grabKind = 1; save(); }
     } else if (why !== 'busy') {
       machineBar.shake();
-      cabNote = why === 'nofuel' ? 'No fuel' : why === 'empty' ? (loaded ? 'Nothing in the grab' : 'Bed empty') : why === 'high' ? 'Lower the grab into the sand' : why === 'away' ? 'Swing over the bed' : why === 'loaded' ? 'Grab is full' : why === 'full' ? 'Bed full' : why === 'machine' ? 'Not on the machine' : "Can't drop there"; cabNoteT = 1.4;
+      cabNote = why === 'nofuel' ? 'No fuel' : why === 'empty' ? (loaded ? 'Nothing in the grab' : 'Bed empty') : why === 'high' ? 'Lower the grab into the sand' : why === 'away' ? 'Swing over the bed' : why === 'loaded' ? 'Grab is full' : why === 'full' ? 'Bed full' : why === 'machine' ? 'Not on the machine' : BUILD_NOTES[why] || "Can't drop there"; cabNoteT = 1.4;
     }
   }
   cabTail(dt, ms);
 }
+/** Why the ground at the ring won't take sand (game/sand.js buildBlockAt), in words. */
+const BUILD_NOTES = { ring: 'Ring locked — the darker sea is not open yet', wall: 'Drain the wall first', pit: 'The pit swallows it' };
+const FULL_NOTE = 'Already full there — move the arm';
 /** Crane mode with the pour pipe (the ring is already at `_aimCap`): the ring shows where the stream lands (yellow = it can pour, red = it can't); HOLD the left button to pour from the bed at the pour rate until the
  *  bed is empty or you let go; a red ring pours nothing (one note and shake per press). */
 function pipeFrame(inp, dt, ms) {
@@ -540,9 +544,9 @@ function pipeFrame(inp, dt, ms) {
       pouring = true; pourAcc += dt; _pourArg.to.copy(_aimCap).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_aimCap)));
       if (pourAcc >= POUR_STEP) { // (the sand lands in steps of a tenth of a second: the heightfield's landing work is not done every frame)
         const used = pourSand(machine, heightfield, _aimCap, ms, pourAcc, heightfield.wall, vortexSink); pourAcc = 0;
-        if (used <= 0) { pouring = false; pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = 'No room for sand there'; cabNoteT = 1.6; }
+        if (used <= 0) { pouring = false; pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = FULL_NOTE; cabNoteT = 1.6; }
       }
-    } else { pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = why === 'empty' ? 'Bed empty' : why === 'machine' ? 'Not on the machine' : why === 'reach' ? 'Out of reach' : "Can't pour there"; cabNoteT = 1.4; }
+    } else { pourRefused = true; _pourFail.copy(_aimCap); machineBar.shake(); cabNote = why === 'empty' ? 'Bed empty' : why === 'machine' ? 'Not on the machine' : why === 'reach' ? 'Out of reach' : BUILD_NOTES[why] || "Can't pour there"; cabNoteT = 1.4; }
   }
   _mvArgs.pour = pouring ? _pourArg : null;
   if (was && !pouring) save(); // (the bed's new level goes into the save when the stream stops)
@@ -949,8 +953,10 @@ function renderAll(withHands) {
   const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position, camera.quaternion, performance.now() / 1000);
   detailView.eye.copy(camera.position);
-  waterLook.setEye(camera.position); waterLook.setFar(fly.on ? seaFar * 100 : seaFar); // (the ending's fly-around looks at the sea from far up)
+  waterLook.setEye(camera.position); waterLook.setRings(planet.open); waterLook.setFar(fly.on ? seaFar * 100 : seaFar); // (the ending's fly-around looks at the sea from far up)
   waterLook.update(renderer, performance.now() / 1000);
+  if (inCab && !craneMode && settings.truckCam === 'third') props.palms.clearView(camera.position, _palmTo.copy(machine.pos).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(machine.pos)) + 1.5));
+  else props.palms.clearView();
   props.palms.update(performance.now() / 1000, camera.position); tufts.update(camera.position, performance.now() / 1000);
   if (fillShow.on) { scene.fog.near = ENDING.fog[0]; scene.fog.far = ENDING.fog[1]; }
   if (fly.on) { const k = Math.min(1, fly.t / 1.5); scene.fog.near += (ENDING.fog[0] - scene.fog.near) * k; scene.fog.far += (ENDING.fog[1] - scene.fog.far) * k; } // the ending's fly-around sees across the planet (scenery sets the fog back every frame)
@@ -1022,6 +1028,7 @@ function frame(now) {
   if (window.__debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
   if (seaGrab.phase === 'grab') Object.assign(inp, { moveX: 0, moveZ: 0, sprint: false, jump: false, lookDX: 0, lookDY: 0, interact: false, interactHeld: false, deposit: false, throw: false, fireHeld: false, aimHeld: false, reload: false, slot: -1, slotDelta: 0 }); // held: nothing you press does anything
   hud.setVisible(playing && !fly.on && !endingOpen && !fillShow.on);
+  heightfield.openRings = planet.open; // (sand only builds in open rings)
   if (!fillShow.on && updatePlanet(planet)) { hud.ringToast(`${PLANET.names[planet.open - 1]} is open!`); save(); }
   { const near = nearLair(player.pos) && !ferry.riding, atLair = lair.stage === 'vortex' && near, atBoss = lair.stage === 'boss' && near, atHole = lair.stage === 'hole' && near; // near the lair the vortex bar (then the sea monster's health, then its hole) takes the planet meter's place
     hud.setPlanet(benchOpen || shopOpen || atLair || atBoss || atHole ? null : planetProgress(planet));
@@ -1138,7 +1145,7 @@ function frame(now) {
       const d = groundDist(player.pos, _reelPt), len = activeLength(hose, stats.machine), reach = hoseReach(d, len);
       if (reach === 'return') returnHose(); else { hoseAtEnd = reach === 'warn'; hoseShort = d > len; }
     }
-    for (const ev of seaGrabTick(seaGrab, dt, { swimming: !!player.swimming, safe: !!player.climbing })) if (ev === 'warn') hud.ringToast(SEAGRAB.warnText);
+    for (const ev of seaGrabTick(seaGrab, dt, { swimming: !!player.swimming, wading: player.inWater === 'shallow', safe: !!player.climbing })) if (ev === 'warn') hud.ringToast(SEAGRAB.warnText);
     if (seaGrab.phase === 'grab') {
       player.pitch += (0.12 - player.pitch) * Math.min(1, dt * 6); // your head turns up to see what has you
       if (seaGrab.progress >= 1) { surv.passedOut = true; surv.faintCause = 'seagrab'; }
@@ -1152,7 +1159,7 @@ function frame(now) {
     const dockNow = swimming ? null : dockAt(player.pos); // a ferry jetty's boarding spot within reach
     const barrelNow = !swimming && !dockNow && nearBarrel(player.pos); // the always-full water barrel at the lair dock
     barricadeSlot = !swimming && !dockNow && !barrelNow && (lair.stage === 'vortex' || lair.stage === 'boss') && nearLair(player.pos, 40) ? slotAt(player.pos) : -1; // (gone once the monster is beaten) // a barricade slot round the lair's pit (step 7 task 3)
-    const stationNow = nearestSpot(planet, player.pos); // a water station spot (outline or built) of an open ring within reach, swimming or not
+    const stationNow = nearestSpot(planet, player.pos, undefined, stations); // a water station spot (outline or built) of an open ring within reach, swimming or not
     const benchDist = groundDistance(player.pos, WORKBENCH_DIR), doorDist = groundDistance(player.pos, HUT_DOOR_DIR);
     // the locked door: just outside it (never from inside the hut); at the door the door wins over the bench beside it
     const nearDoor = !hut.unlocked && !inHut && hutLocal(player.pos).z > HUT.hd - 0.3 && doorDist <= HUT_DOOR_RANGE && doorDist < benchDist;
@@ -1442,7 +1449,7 @@ function frame(now) {
         const pr = punch(punchState, crabs, { pos: player.pos, look: _view, swimming, inCab });
         if (pr.killed) bump(tally, 'crabs');
         if (pr.ok) { hands.punch(); if (!pr.crab && lair.stage === 'boss') punchBoss(lair.boss, camera.position, PUNCH.range); } // (the sea monster takes 1 a punch, if you can reach it)
-      } else if (poolAmount() > 0 && !canBuild) refuse(); // too deep: the sand stays in the bag (the ring is red)
+      } else if (poolAmount() > 0 && !canBuild) { refuse(); hud.toast(BUILD_NOTES[buildBlockAt(heightfield, target, wall, throwPower()[1])] || "Can't build there"); } // the sand stays in the bag (the ring is red)
       else if (poolAmount() > 0) {
         if (held(inv) !== 'hands') throwSandNow(target);
         else if (bagReachT <= 0) { hands.reachBag(); bagReachT = BAG_REACH; } // bare hands: reach into the bag first, the throw leaves when the hand comes back up
@@ -1572,7 +1579,7 @@ function frame(now) {
         else _grab.to.copy(_grabTarget).multiplyScalar(PLANET_RADIUS + Math.max(0, heightfield.groundHeight(_grabTarget)));
         if (machine.grabLoad > 0) throwFx.fall(_fallFrom, _grab.to);
       }
-      if (machine.grabT <= 0) { if (grabKind < 0 && finishGrab(machine, heightfield, _grabTarget, ms, heightfield.wall, vortexSink).used <= 0 && machine.grabLoad > 0) { cabNote = 'No room for sand there'; cabNoteT = 1.6; machineBar.shake(); } grabKind = 0; grabFall = false; save(); }
+      if (machine.grabT <= 0) { if (grabKind < 0 && finishGrab(machine, heightfield, _grabTarget, ms, heightfield.wall, vortexSink).used <= 0 && machine.grabLoad > 0) { cabNote = FULL_NOTE; cabNoteT = 1.6; machineBar.shake(); } grabKind = 0; grabFall = false; save(); }
     }
     if (craneHoming) craneHoming = parkCrane(machine, dt, stats.machine);
     _mvArgs.grab = machine.grabT > 0 && grabKind !== 0 ? _grab : null;

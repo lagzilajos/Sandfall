@@ -55,8 +55,11 @@ test('goals open the rings in order and the rings never close', () => {
   expect(updatePlanet(planet)).toBe(false);
   planet.cells = cellsFor(PLANET.goals[2]);
   expect(updatePlanet(planet)).toBe(true); expect(planet.open).toBe(4);
+  expect(planetProgress(planet)).toMatchObject({ name: 'The Trench', goal: PLANET.goals[3] });
+  planet.cells = cellsFor(PLANET.goals[PLANET.goals.length - 1]);
+  expect(updatePlanet(planet)).toBe(true); expect(planet.open).toBe(PLANET.names.length);
   planet.cells = 0; // the land washes away
-  expect(updatePlanet(planet)).toBe(false); expect(planet.open).toBe(4);
+  expect(updatePlanet(planet)).toBe(false); expect(planet.open).toBe(PLANET.names.length);
   expect(planetProgress(planet).name).toBeNull();
   const q = newPlanet();
   expect(planetProgress(q)).toMatchObject({ name: 'Deep water', goal: PLANET.goals[0] });
@@ -70,7 +73,7 @@ test('save round trip keeps the open rings; an old save has none and is worked o
   expect(planetFromSave(planetToSave(planet))).toEqual({ open: 3 });
   const old = JSON.parse(serialize(game)); delete old.planet;
   expect(deserialize(JSON.stringify(old), new Heightfield()).planet).toEqual({ open: 1 });
-  expect(planetFromSave({ open: 99 }).open).toBe(4);
+  expect(planetFromSave({ open: 99 }).open).toBe(PLANET.names.length);
   expect(planetFromSave(null).open).toBe(1);
   // migration: loading land that already earned a ring opens it
   const hf2 = new Heightfield(), p2 = newPlanet(); trackLand(p2, hf2);
@@ -81,7 +84,8 @@ test('save round trip keeps the open rings; an old save has none and is worked o
 });
 
 test('ringLocked: a direction in each ring with 1 / 2 / 4 rings open', () => {
-  const dirs = [dirAt(RING_ANGLES[0] - 0.2), dirAt(RING_ANGLES[1] - 0.2), dirAt(RING_ANGLES[2] - 0.2), dirAt(RING_ANGLES[2] + 0.2)];
+  expect(RING_ANGLES.length).toBe(PLANET.goals.length); // one edge between each pair of rings
+  const dirs = [0.1, 0.2, 0.4, 0.6].map(dirAt);
   const p = newPlanet();
   for (const [open, locked] of [[1, [false, true, true, true]], [2, [false, false, true, true]], [4, [false, false, false, false]]]) {
     p.open = open;

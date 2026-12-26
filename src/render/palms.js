@@ -93,7 +93,8 @@ export function palmGeometry(shape) {
 
 export function createPalms(scene, heightfield) {
   // the sway ends `uSwayFar` metres from the eye `uEye` (the shadows' pass has its own camera, so the eye is handed in)
-  const uniforms = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uSwayFar: { value: 50 } };
+  const uniforms = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uSwayFar: { value: 50 },
+    uClearA: { value: new THREE.Vector3() }, uClearB: { value: new THREE.Vector3() }, uClear: { value: 0 } }; // the third-person truck's view: nothing of a palm within ~4 m of the line from the camera to the truck
   const holder = new THREE.Object3D();
   const all = PALM_SPOTS.map(([m, phi], i) => {
     const d = dirFromPole(m, phi), shape = palmShape([m, phi]), g = palmGeometry(shape);
@@ -111,10 +112,14 @@ export function createPalms(scene, heightfield) {
   const sway = (material) => {
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
+      if (material.isMeshLambertMaterial) { // (the seen palms only: their shadows stay)
+        s.fragmentShader = 'uniform vec3 uClearA;\nuniform vec3 uClearB;\nuniform float uClear;\nvarying vec3 vPalm;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>',
+          '#include <clipping_planes_fragment>\nif (uClear > 0.5) { vec3 ab = uClearB - uClearA, ap = vPalm - uClearA; float off = length(ap - ab * clamp(dot(ap, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0)); if (off < 3.0 + fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.0058))))) discard; }');
+      }
       // a little of the leaf's own colour shines through, so the shaded undersides stay green, not muddy
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * 0.14;');
-      s.vertexShader = 'uniform float uTime;\nuniform vec3 uEye;\nuniform float uSwayFar;\nattribute vec3 aSway;\nattribute float aPhase;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\ntransformed += aSway * (sin(uTime * 1.3 + aPhase) * 0.75 + sin(uTime * 2.9 + aPhase * 1.7 + position.x * 1.5 + position.z * 1.5) * 0.25) * (1.0 - smoothstep(uSwayFar * 0.8, uSwayFar + 0.001, distance(position, uEye)));');
+      s.vertexShader = 'varying vec3 vPalm;\nuniform float uTime;\nuniform vec3 uEye;\nuniform float uSwayFar;\nattribute vec3 aSway;\nattribute float aPhase;\n' + s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed += aSway * (sin(uTime * 1.3 + aPhase) * 0.75 + sin(uTime * 2.9 + aPhase * 1.7 + position.x * 1.5 + position.z * 1.5) * 0.25) * (1.0 - smoothstep(uSwayFar * 0.8, uSwayFar + 0.001, distance(position, uEye)));\nvPalm = transformed;');
     };
     material.customProgramCacheKey = () => `palmSway-${material.type}`;
     return material;
@@ -126,6 +131,8 @@ export function createPalms(scene, heightfield) {
   return {
     mesh,
     update(seconds, eye) { uniforms.uTime.value = seconds; uniforms.uEye.value.copy(eye); },
+    /** See through the palms between `eye` and `target` (world points); no arguments: show them all. */
+    clearView(eye, target) { uniforms.uClear.value = eye ? 1 : 0; if (eye) { uniforms.uClearA.value.copy(eye); uniforms.uClearB.value.copy(target); } },
     /** How far from the eye the crowns still move (metres, the Detail setting); 0 = not at all. */
     setSwayFar(m) { uniforms.uSwayFar.value = m; },
   };

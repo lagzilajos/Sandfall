@@ -6,7 +6,7 @@ const atAngle = (a, phi = 0.3) => ({ x: Math.sin(a) * Math.cos(phi), y: Math.cos
 
 test('pole is island land, ring angles map to rings', () => {
   expect(seabedHeight({ x: 0, y: 1, z: 0 })).toBeGreaterThanOrEqual(0.3);
-  expect(ringOf(0.5)).toBe(0); expect(ringOf(1.0)).toBe(1); expect(ringOf(2.0)).toBe(2); expect(ringOf(3.0)).toBe(3);
+  expect([0.1, 0.2, 0.4, 0.6, 1.0, 1.7, 3.0].map(ringOf)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 });
 test('angleFromPole', () => {
   expect(angleFromPole({ x: 0, y: 1, z: 0 })).toBeCloseTo(0);

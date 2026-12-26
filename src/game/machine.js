@@ -1,7 +1,7 @@
 // The big machine's pure rules (hangar, phase 3): state, save, sucking sand and fuel, fuel burn, the crane grab. No rendering, no input.
 import * as THREE from 'three';
 import { MACHINE, PLANET_RADIUS as R, lookAtStep } from '../config.js';
-import { throwSand, canBuildAt } from './sand.js';
+import { throwSand, buildBlockAt } from './sand.js';
 import { groundDistance } from '../world/landmarks.js';
 import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/collision.js';
 import { inside, onBand, level as wallLevel, drain } from './wall.js';
@@ -279,8 +279,7 @@ export function grabBlock(m, hf, targetDir, ms, wall = null, sink = null) {
   if (overBed(m, ms)) return m.bed >= ms.bedMax - EPS ? 'full' : null;
   if (jawFloor(m, ms) > 0) return 'machine';
   if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach'; // the arm's reach is measured from the crane post
-  if (!(sink && sink.at(targetDir)) && !canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build'; // (the lair's vortex swallows sand however deep it is)
-  return null;
+  return sink && sink.at(targetDir) ? null : buildBlockAt(hf, targetDir, wall, ms.dropRadius); // (the lair's vortex swallows sand even where nothing can be built)
 }
 
 /** Why the pour pipe can't pour now (null = it can): the bed holds sand, the ring is not over the machine's own body (the bed, deck, cab), it is in the arm's reach and sand can lie there (the jaws' drop rules). */
@@ -288,8 +287,7 @@ export function pourBlock(m, hf, targetDir, ms, wall = null, sink = null) {
   if (m.bed <= EPS) return 'empty';
   if (jawFloor(m, ms) > 0) return 'machine';
   if (groundDistance(ms.post ? postDir(m, ms, _pd) : m.pos, targetDir) > ms.reach + EPS) return 'reach';
-  if (!(sink && sink.at(targetDir)) && !canBuildAt(hf, targetDir, wall, ms.dropRadius)) return 'build';
-  return null;
+  return sink && sink.at(targetDir) ? null : buildBlockAt(hf, targetDir, wall, ms.dropRadius);
 }
 /** The pipe pours for `dt` seconds: `pourRate` x dt leaves the bed (at most what it holds) and falls at targetDir with the landing rules of a throw (what can't land stays in the bed). Returns the amount that left the bed. */
 export function pourSand(m, hf, targetDir, ms, dt, wall = null, sink = null) {

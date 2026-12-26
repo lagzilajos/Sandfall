@@ -13,10 +13,10 @@ import {
   tickStations, catchUp, fillBlock, fillMug, stationHint, stationsToSave, stationsFromSave, holds,
 } from '../src/game/stations.js';
 
-const setup = (open = 4) => { const hf = new Heightfield(), planet = newPlanet(); trackLand(planet, hf); planet.open = open; return { hf, planet, st: newStations(), up: { bank: 5000 }, wallet: { money: 0 } }; };
-const ring = (r) => SPOTS.filter((s) => s.ring === r);
+const setup = (open = 7) => { const hf = new Heightfield(), planet = newPlanet(); trackLand(planet, hf); planet.open = open; return { hf, planet, st: newStations(), up: { bank: 5000 }, wallet: { money: 0 } }; };
+const ring = (r) => SPOTS.filter((s) => s.tier === r); // (the spot lists: by build cost)
 
-test('spots per ring: 6 / 4 / 3 / 2, each really inside its ring, in the sea and off the hut / hangar line', () => {
+test('spot lists: 6 / 4 / 3 / 2, each in the ring it says, in the sea and off the hut / hangar line', () => {
   expect([0, 1, 2, 3].map((r) => ring(r).length)).toEqual([6, 4, 3, 2]);
   expect(ring(0).map((s) => s.metres)).toEqual([70, 95, 130, 170, 230, 300]);
   expect(ring(1).map((s) => s.metres)).toEqual([760, 900, 1100, 1350]);
@@ -34,16 +34,18 @@ test('spots per ring: 6 / 4 / 3 / 2, each really inside its ring, in the sea and
   }
 });
 
-test('spots only show while their ring is open', () => {
-  expect(visibleSpots(1).map((s) => s.ring)).toEqual([0, 0, 0, 0, 0, 0]);
-  expect(visibleSpots(2).length).toBe(10);
-  expect(visibleSpots(4).length).toBe(15);
-  const { planet, st, up } = setup(1);
+test('spots only show while their ring is open (a built one keeps working)', () => {
+  const rings = SPOTS.map((s) => s.ring);
+  for (let open = 1; open <= 7; open++) expect(visibleSpots(open).length).toBe(rings.filter((r) => r < open).length);
+  expect(visibleSpots(1).length).toBeGreaterThan(0);
+  const { hf, planet, st, up } = setup(1);
   const far = ring(1)[0];
   expect(nearestSpot(planet, far.dir)).toBeNull();
   expect(buildBlock(st, planet, up, far)).toBe('locked');
-  planet.open = 2;
+  planet.open = 7;
   expect(nearestSpot(planet, far.dir)).toBe(far);
+  buildStation(st, planet, up, hf, far); planet.open = 1;
+  expect(nearestSpot(planet, far.dir, 4, st)).toBe(far);
 });
 
 test('nearestSpot: within 4 m of the centre only', () => {

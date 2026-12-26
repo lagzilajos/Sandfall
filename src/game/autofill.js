@@ -1,7 +1,6 @@
 // "Finish the ring" (designer 2026-12-26): plan the land still missing from the next ring's goal, what it costs in sand, and how it is paid.
-// Pure logic, no rendering. The plan follows the building rules: only next to land, only in an open ring, not where the water is too deep for
-// sand, never in or on the placed wall, over a water station's spot, a jetty or the lair atoll (with its hole).
-import { PLANET, PLANET_RADIUS as R, GRID_N as N, BEACH_HEIGHT, DEEP_SAND_LIMIT, AUTOFILL, LAIR, WATER_STATIONS } from '../config.js';
+// Pure logic, no rendering. The plan follows the building rules: only next to land, only in an open ring (any depth), never in or on the placed wall, over a water station's spot, a jetty or the lair atoll (with its hole).
+import { PLANET, PLANET_RADIUS as R, GRID_N as N, BEACH_HEIGHT, AUTOFILL, LAIR, WATER_STATIONS } from '../config.js';
 import { CELL_COUNT, cellToDir, dirToCell, faceUVToDir } from '../world/cubeSphere.js';
 import { CELL_SIZE } from '../world/heightfield.js';
 import { ringOf, angleFromPole } from '../world/seabed.js';
@@ -25,7 +24,7 @@ const _d = { x: 0, y: 0, z: 0 };
 /** May the game build cell `c` into land now? `open` = planet.open. */
 export function fillable(hf, c, open) {
   const h = hf.height(c);
-  if (hf.seabed(c) >= 0 || h >= 0 || -h >= DEEP_SAND_LIMIT) return false; // natural ground, already land, or too deep for sand
+  if (hf.seabed(c) >= 0 || h >= 0) return false; // natural ground or already land
   const d = cellToDir(c, _d), w = hf.wall;
   if (ringOf(angleFromPole(d)) >= open) return false;
   if (w && (inside(w, d.x, d.y, d.z) || onBand(w, d.x, d.y, d.z))) return false;

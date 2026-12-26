@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { CRABS as C, PLANET_RADIUS as R, ISLAND_ANGLE, HEALTH_MAX, MAX_DT, LAIR } from '../config.js';
 import { dirToCell, cellToDir } from '../world/cubeSphere.js';
 import { cellsInDisc } from '../world/heightfield.js';
-import { angleFromPole, ringOf } from '../world/seabed.js';
+import { angleFromPole } from '../world/seabed.js';
 import { moveBlocked, blocked, OBSTACLES } from '../world/collision.js';
 import { insideHut, insideHangar, LAIR_DIR } from '../world/landmarks.js';
 import { onBand, inside } from './wall.js';
@@ -109,9 +109,10 @@ export function findTarget(hf, from, stations, out, range = C.targetRange) {
 }
 
 // ---- spawning ----
-export function tierAt(dir) { return Math.min(C.tiers.length - 1, ringOf(angleFromPole(dir))); }
+const bandOf = (dir) => { const a = angleFromPole(dir); let r = 0; while (r < C.bands.length && a >= C.bands[r]) r++; return r; };
+export function tierAt(dir) { return Math.min(C.tiers.length - 1, bandOf(dir)); }
 /** How many crabs may be out at once: by the ring the PLAYER is in. */
-export function maxAlive(playerPos) { return C.maxAlive[Math.min(C.maxAlive.length - 1, ringOf(angleFromPole(playerPos)))]; }
+export function maxAlive(playerPos) { return C.maxAlive[Math.min(C.maxAlive.length - 1, bandOf(playerPos))]; }
 
 /** Put a crab at `dir` (any length) of tier `tier` (default: by the ring of the spot). Returns the crab. `opts.hunt`: it goes for the player, day or night,
  *  and never goes home at dawn (the sea monster's crabs, step 7 task 3). */

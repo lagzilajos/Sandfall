@@ -2,10 +2,12 @@
 // and it refills your mug (the pond's job, out at sea). Pure rules: no rendering. `st.built[id] = { lvl, water }` (lvl 1..3, water in sips).
 import { WATER_STATIONS as WS, BEACH_HEIGHT } from '../config.js';
 import { dirFromPole, groundDistance } from '../world/landmarks.js';
+import { ringOf, angleFromPole } from '../world/seabed.js';
 import { cellsInDisc } from '../world/heightfield.js';
 
-/** Every spot of every ring: { id, ring, metres, phi, dir }. The id is the save key ('r0_3' = ring 0, fourth spot). */
-export const SPOTS = WS.spots.flatMap((list, ring) => list.map(([metres, phi], k) => ({ id: `r${ring}_${k}`, ring, metres, phi, dir: dirFromPole(metres, phi) })));
+/** Every spot: { id, tier, ring, metres, phi, dir }. The id is the save key ('r0_3' = list 0, fourth spot); `tier` (the list) sets the build cost,
+ *  `ring` is the planet ring it stands in. */
+export const SPOTS = WS.spots.flatMap((list, tier) => list.map(([metres, phi], k) => { const dir = dirFromPole(metres, phi); return { id: `r${tier}_${k}`, tier, ring: ringOf(angleFromPole(dir)), metres, phi, dir }; }));
 const BY_ID = new Map(SPOTS.map((s) => [s.id, s]));
 export const spotById = (id) => BY_ID.get(id) || null;
 
@@ -18,13 +20,13 @@ export const levelOf = (st, spot) => st.built[spot.id]?.lvl || 0;
 export const isBuilt = (st, spot) => !!st.built[spot.id];
 export const spec = (lvl) => WS.levels[Math.max(1, Math.min(WS.levels.length, lvl)) - 1];
 export const holds = (st, spot) => (isBuilt(st, spot) ? spec(st.built[spot.id].lvl).hold : 0);
-export const buildCost = (spot) => WS.buildSand[spot.ring];
+export const buildCost = (spot) => WS.buildSand[spot.tier];
 
 /** The open-ring spot within `range` metres of `pos` (the closest one), or null. */
-export function nearestSpot(planet, pos, range = WS.range) {
+export function nearestSpot(planet, pos, range = WS.range, st = null) {
   let best = null, bd = range;
   for (const s of SPOTS) {
-    if (s.ring >= planet.open) continue;
+    if (s.ring >= planet.open && !(st && isBuilt(st, s))) continue; // (a station built before keeps working)
     const d = groundDistance(pos, s.dir);
     if (d <= bd) { best = s; bd = d; }
   }

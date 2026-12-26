@@ -5,24 +5,26 @@ import { SEAGRAB } from '../config.js';
 const EPS = 1e-6; // (sums of small steps fall a hair short of the round number)
 const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 
-/** t: seconds of unbroken swimming; grab: seconds into the grab; progress: 0..1 through the warning, then through the grab. */
-export function newSeaGrab() { return { phase: 'idle', t: 0, grab: 0, progress: 0 }; }
+/** t: seconds of swimming; wade: seconds stood in the shallows since; grab: seconds into the grab; progress: 0..1 through the warning, then through the grab. */
+export function newSeaGrab() { return { phase: 'idle', t: 0, wade: 0, grab: 0, progress: 0 }; }
 
-/** Count one frame. `swimming`: in deep water (not on land, the jetty or wading); `safe`: in the truck, on the ferry, etc.
+/** Count one frame. `swimming`: in water too deep to stand in; `wading`: standing in the shallows (the count waits; after SEAGRAB.wadeGrace s it
+ *  starts over); `safe`: in the truck, on the ferry, etc. Dry land or `safe` starts over at once.
  *  Returns this frame's events: 'warn' (the shadow appears), 'grab' (once), 'clear' (you got out during the warning). */
-export function seaGrabTick(s, dt, { swimming = false, safe = false } = {}) {
+export function seaGrabTick(s, dt, { swimming = false, wading = false, safe = false } = {}) {
   const events = [];
   if (s.phase === 'grab') { // nothing gets you out; the caller faints you at progress 1 and starts afresh when you wake
     s.grab += dt;
     s.progress = s.grab >= SEAGRAB.grabTime - EPS ? 1 : s.grab / SEAGRAB.grabTime;
     return events;
   }
+  if (!swimming && wading && !safe && s.t > 0 && (s.wade += dt) < SEAGRAB.wadeGrace - EPS) return events;
   if (!swimming || safe) {
     if (s.phase === 'warn') events.push('clear');
-    s.phase = 'idle'; s.t = 0; s.progress = 0;
+    s.phase = 'idle'; s.t = 0; s.wade = 0; s.progress = 0;
     return events;
   }
-  s.t += dt;
+  s.wade = 0; s.t += dt;
   if (s.phase === 'idle' && s.t >= SEAGRAB.warnAfter - EPS) { s.phase = 'warn'; events.push('warn'); }
   if (s.phase === 'warn') {
     s.progress = Math.max(0, Math.min(1, (s.t - SEAGRAB.warnAfter) / SEAGRAB.grabAfter));

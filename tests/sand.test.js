@@ -101,21 +101,25 @@ test('the start is slow: the pile starts empty, gives 2 sand in 15 s, and you ca
   expect(CARRY_MAX).toBe(2);
 });
 
-// ---- Round 2: deep water needs the wall ----
-import { canBuildAt } from '../src/game/sand.js';
-import { DEEP_SAND_LIMIT } from '../src/config.js';
+// ---- where sand can build: open rings, any depth ----
+import { canBuildAt, buildBlockAt } from '../src/game/sand.js';
+import { LAIR_DIR, dirFromPole } from '../src/world/landmarks.js';
 import { makeWall, drain, localToDir, level } from '../src/game/wall.js';
 import { cellsInDisc } from '../src/world/heightfield.js';
 const dirAt = (m) => new THREE.Vector3(0, Math.cos(m / R), Math.sin(m / R));
-test('sand only builds where the water is shallower than DEEP_SAND_LIMIT', () => {
+test('every open-sea and land spot in an open ring takes sand, however deep (the pour dead spot, designer 2026-12-26)', () => {
   const hf = new Heightfield();
-  for (const c of cellsInDisc(dirAt(60), 6).keys()) hf.setHeight(c, -1.0);
-  for (const c of cellsInDisc(dirAt(80), 6).keys()) hf.setHeight(c, -2.5);
-  expect(canBuildAt(hf, dirAt(10))).toBe(true); // land
-  expect(canBuildAt(hf, dirAt(60))).toBe(true); // 1 m of water
-  expect(canBuildAt(hf, dirAt(80))).toBe(false); // 2.5 m
-  for (const c of cellsInDisc(dirAt(60), 6).keys()) hf.setHeight(c, -DEEP_SAND_LIMIT - 0.01);
-  expect(canBuildAt(hf, dirAt(60))).toBe(false);
+  // the bumpy floor 250-360 m out straddles the old 1.5 m limit, and everything further was refused
+  for (let m = 10; m <= 500; m += 1.7) for (const phi of [0, 1, 2.6, 4.4]) expect(buildBlockAt(hf, dirFromPole(m, phi))).toBeNull();
+  for (const c of cellsInDisc(dirAt(80), 6).keys()) hf.setHeight(c, -5);
+  expect(canBuildAt(hf, dirAt(80))).toBe(true);
+});
+test('a ring that is not open yet refuses sand; the lair atoll never does, its pit does', () => {
+  const hf = new Heightfield(); hf.openRings = 1;
+  expect(buildBlockAt(hf, dirAt(100))).toBeNull();
+  expect(buildBlockAt(hf, dirAt(200))).toBe('ring');
+  expect(buildBlockAt(hf, LAIR_DIR.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), 30 / R))).toBeNull();
+  expect(buildBlockAt(hf, LAIR_DIR)).toBe('pit');
 });
 test('no sand in or on a wall that still has water in it; a drained wall can be built in anywhere', () => {
   const hf = new Heightfield();
@@ -124,13 +128,13 @@ test('no sand in or on a wall that still has water in it; a drained wall can be 
   hf.setWall(w);
   const mid = localToDir(w, 0, 0), outside = localToDir(w, 7, 0);
   expect(canBuildAt(hf, mid, w)).toBe(false); // full of water, 3 m
-  expect(canBuildAt(hf, mid, null)).toBe(false);
+  expect(canBuildAt(hf, mid, null)).toBe(true); // (without the wall the sea takes sand however deep)
   drain(w, 5); expect(level(w)).toBeCloseTo(-1.5, 5);
-  expect(canBuildAt(hf, mid, w)).toBe(false); // 1.5 m of water left on a 3 m floor
+  expect(buildBlockAt(hf, mid, w)).toBe('wall'); // 1.5 m of water left on a 3 m floor
   drain(w, 4.9); expect(canBuildAt(hf, mid, w)).toBe(false); // a little water left: still no
   expect(canBuildAt(hf, localToDir(w, w.apothem, 0.1), w)).toBe(false); // nor on the wall top
   drain(w, 10); expect(canBuildAt(hf, mid, w)).toBe(true); // dry
-  expect(canBuildAt(hf, outside, w)).toBe(false); // outside the wall the deep sea is still too deep
+  expect(canBuildAt(hf, outside, w)).toBe(true); // the open sea beside it takes sand
 });
 test('a throw just outside a wet wall whose spread would reach over it is refused', () => {
   const hf = new Heightfield();
@@ -142,14 +146,14 @@ test('a throw just outside a wet wall whose spread would reach over it is refuse
   expect(canBuildAt(hf, far, w, 1.5)).toBe(true);
   drain(w, 10); expect(canBuildAt(hf, near, w, 1.5)).toBe(true);
 });
-test('the wall top over deep water is not buildable, even though you can stand on it', () => {
+test('the top of a drained wall takes sand like the sea under it', () => {
   const hf = new Heightfield();
   for (const c of cellsInDisc(dirAt(80), 8).keys()) hf.setHeight(c, -3);
   const w = makeWall(dirAt(80), 0, { water: 0, cap: 10, floor: -3 });
   hf.setWall(w);
   const band = localToDir(w, w.apothem, 0.1);
   expect(hf.groundHeight(band)).toBeGreaterThan(0);
-  expect(canBuildAt(hf, band, w)).toBe(false);
+  expect(canBuildAt(hf, band, w)).toBe(true);
 });
 
 // ---- throwing into a drained wall: the sand stays inside the octagon ----

@@ -924,3 +924,12 @@ This replaces the crane seat (and its entry spot) and the hose leash described a
 - **Crane mode:** **Q** in the truck (machine owned; not while a grab runs). Controls as in the old crane seat; the truck does not drive; the camera looks past the crane at the ring; **E** gets out. The ladder and seat stay on the model as decoration.
 - **Arm home:** any throttle outside crane mode eases the arm, swing, boom and grab to the parked pose in about 1 s.
 - **Hoses:** `Hose too short` from 1 m short of the length; more than 2 m past it, or on getting into the truck, the hose runs back onto its reel with the toast `Hose back on the reel`.
+
+## Designer change 2026-12-26: seven rings, ring edges in the sea, harmless water, any depth
+- **Rings:** Shallows, Deep water, Very deep, The Abyss, The Trench, The Deep Plain, The Far Sea; goals 1500 / 6000 / 20 000 / 50 000 / 120 000 / 300 000 m² of land; outer edges 150 / 310 / 500 / 800 / 1300 / 2100 m (`RING_ANGLES`), the last ring is the rest of the planet. "Finish <ring>" offers only the next goal. The ferry still opens with The Abyss. Night crabs keep their own size bands (700 / 1570 / 2440 m).
+- **Sea colour:** greener inside the open rings, a pale animated band about 2 m wide on their edge, darker blue beyond.
+- **Building:** sand builds at any depth inside the open rings (the old 1.5 m limit is gone); refused in closed rings (`Ring locked`), at a wet wall (`Drain the wall first`) and over the whirlpool's pit. The lair atoll is never ring-locked.
+- **Water:** no health cost. The sea grab is the danger; a short stand in the shallows (under 2 s) pauses its count.
+- **Truck view:** palms within about 4 m of the line from the camera to the truck are not drawn.
+
+(This replaces the 1.5 m build limit, the swim / shallow damage and the ring counts said earlier in this document.)

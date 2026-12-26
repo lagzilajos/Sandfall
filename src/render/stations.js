@@ -138,7 +138,7 @@ export function createStationsView(scene, heightfield) {
       const camDir = _d.copy(camPos).normalize();
       for (const spot of SPOTS) {
         let e = entries.get(spot.id);
-        const lvl = levelOf(st, spot), shown = spot.ring < open && Math.acos(Math.max(-1, Math.min(1, camDir.dot(spot.dir)))) * R <= WS.hideDist;
+        const lvl = levelOf(st, spot), shown = (spot.ring < open || lvl > 0) && Math.acos(Math.max(-1, Math.min(1, camDir.dot(spot.dir)))) * R <= WS.hideDist;
         if (!shown) { if (e) e.group.visible = false; continue; }
         if (e && e.lvl !== lvl) { drop(e); entries.delete(spot.id); e = null; }
         if (!e) { e = make(spot, lvl); entries.set(spot.id, e); root.add(e.group); }
