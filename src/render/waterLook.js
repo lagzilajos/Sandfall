@@ -46,7 +46,7 @@ const tint = (hex) => { const c = new THREE.Color(hex); return new THREE.Vector3
 const PARS = `
 varying vec3 vSeaPos;
 uniform sampler2D uSeaDepth; uniform sampler2D uRipple;
-uniform vec4 uScrollA; uniform float uFoamPhase; uniform float uDetailFar;
+uniform vec4 uScrollA; uniform float uFoamPhase; uniform float uDetailFar; uniform vec3 uSeaEye; // the player's eye (the admin's culling view renders from elsewhere)
 uniform vec3 uShallow; uniform vec3 uDeep;
 // height of the terrain under the unit direction d (the cube-sphere grid of world/cubeSphere.js)
 float seabedAt(vec3 d) {
@@ -72,8 +72,9 @@ const BODY = `
   vec3 seaUp = normalize(vSeaPos);
   vec3 tw = seaUp * seaUp; tw *= tw; tw *= tw; tw /= tw.x + tw.y + tw.z; // the ripples are projected along the three axes and blended
   vec3 seaSlope = vec3(0.0); float lace = 0.0, glit = 0.0;
+  float eyeDist = distance(vSeaPos, uSeaEye);
   // the Detail distance: ripples, glitter and foam end here (plain depth colour beyond, and the ripples are not even sampled)
-  float seaNear = 1.0 - smoothstep(uDetailFar * 0.7, uDetailFar + 0.001, length(vViewPosition));
+  float seaNear = 1.0 - smoothstep(uDetailFar * 0.7, uDetailFar + 0.001, eyeDist);
   #ifdef SEA_LOW
     lace = 0.5; // Low graphics: a flat sea (no ripple or glitter samples), keeping the depth colour and the foam's edge
   #else
@@ -96,7 +97,7 @@ const BODY = `
   float breathe = sin(uFoamPhase + dot(vSeaPos, vec3(0.35, 0.2, 0.3)));
   float lip = 1.0 - smoothstep(0.02, 0.09 + 0.025 * breathe + 0.07 * (lace - 0.5), depth);
   float surf = (1.0 - smoothstep(0.012, 0.045, abs(depth - 0.125 - 0.035 * breathe))) * smoothstep(0.44, 0.66, lace); // (nothing from 0.2 m down: the natural shallows stay clear)
-  float foam = clamp(lip + surf * 0.75, 0.0, 1.0) * (1.0 - smoothstep(90.0, 230.0, length(vViewPosition)));
+  float foam = clamp(lip + surf * 0.75, 0.0, 1.0) * (1.0 - smoothstep(90.0, 230.0, eyeDist));
   #ifndef SEA_LOW
     foam *= seaNear;
   #endif
@@ -133,7 +134,7 @@ export function createWaterLook(hf) {
   hf.onChange((list) => dirtyRects(hf, list, dirty));
   const uniforms = {
     uSeaDepth: { value: depthTex }, uRipple: { value: makeRippleTexture() },
-    uScrollA: { value: new THREE.Vector4() }, uFoamPhase: { value: 0 }, uDetailFar: { value: 50 },
+    uScrollA: { value: new THREE.Vector4() }, uFoamPhase: { value: 0 }, uDetailFar: { value: 50 }, uSeaEye: { value: new THREE.Vector3() },
     uShallow: { value: tint('#2ce6ff') }, uDeep: { value: tint('#1867b4') },
   };
   const patch = (sh) => {
@@ -175,6 +176,7 @@ export function createWaterLook(hf) {
     },
     /** How far from the eye the ripples, glitter and foam reach (metres). */
     setFar(m) { uniforms.uDetailFar.value = m; },
+    setEye(p) { uniforms.uSeaEye.value.copy(p); },
     update(renderer, t) {
       if (dirty.size) flush(renderer);
       uniforms.uScrollA.value.set(frac(t * 0.021), frac(t * 0.013), frac(-t * 0.047), frac(t * 0.031));

@@ -24,8 +24,10 @@ export function createAdminPanel() {
     const r = el('div', 'key'); r.append(cap(String((slot + 1) % 10)), el('span', '', name)); return r; // (the tenth key is 0)
   };
   const layerRows = ADMIN_LAYERS.map((l, i) => { const r = row(i, l.name), pill = el('span', 'pill'); r.append(pill); return { id: l.id, r, pill, on: null }; });
+  const view = el('div', 'key'), viewPill = el('span', 'pill'); view.append(cap('V'), el('span', '', 'Culling view'), viewPill);
+  let viewOn = null;
   const info = el('pre');
-  root.append(el('h2', '', 'ADMIN · F3'), grid, ...layerRows.map((l) => l.r), ...ADMIN_GIFTS.map((g, i) => row(ADMIN_LAYERS.length + i, g.name)), info);
+  root.append(el('h2', '', 'ADMIN · F3'), grid, ...layerRows.map((l) => l.r), view, ...ADMIN_GIFTS.map((g, i) => row(ADMIN_LAYERS.length + i, g.name)), info);
   document.body.append(root);
 
   const f = (x, n = 2) => (Number.isFinite(x) ? x.toFixed(n) : '-');
@@ -44,6 +46,7 @@ export function createAdminPanel() {
       set(stat.chunks, String(s.chunks)); set(stat.graphics, s.graphics === 'low' ? 'Low' : 'High'); set(stat.detail, `${s.detail} m`);
     },
     update(i) {
+      if (!!i.cull !== viewOn) { viewOn = !!i.cull; view.classList.toggle('on', viewOn); viewPill.textContent = viewOn ? 'ON' : 'OFF'; }
       for (const l of layerRows) {
         const on = !!i.layers?.[l.id];
         if (on !== l.on) { l.on = on; l.r.classList.toggle('on', on); l.pill.textContent = on ? 'ON' : 'OFF'; }
