@@ -16,6 +16,9 @@ const PUMP_HOLD = new THREE.Vector3(-0.035, 0.015, 0); // the carried pump hangs
 const CAN_SCALE = [1, 1.12, 1.25, 1.4]; // the held can grows with the Fuel can upgrade
 const CAN_RIG = { x: 0.2, y: -0.06, z: -0.5, rx: 0.6, ry: 0.7, rz: 0 }; // the wrist for the fuel can: palm down, back of the hand up
 const CAN_HOLD = new THREE.Vector3(0, 0, 0); // the can hangs from the fist's grip: lift it into view
+// The held hose end (water nozzle or sand vacuum; designer 2026-12-26: compact, low in the lower right, pointing forward, clear of the crosshair).
+// x/y/z, rx/ry/rz: the wrist; pitch (up) / yaw (in toward the middle) / roll / scale: the nozzle in the fist.
+const HOSE_RIG = { x: 0.3, y: -0.215, z: -0.65, rx: 0.55, ry: 0.55, rz: 0, pitch: 0.2, yaw: 0.3, roll: 0.05, scale: 1 };
 // The rifle hold (a first-person view-model, camera space). hip: where the pistol grip sits; conv: the barrel points at (0, 0, -conv);
 // aim (scope up): the gun turns straight ahead with the scope's eyepiece `eye` m in front of the eye and its axis `below` m under the
 // crosshair. right/left: the hands' orientation in gun space (see the gun block in update); *Arm: where each forearm runs from the wrist
@@ -914,7 +917,7 @@ export function createHands() {
   const applyPose = (target, k) => applyPoseTo(R, cur, target, k);
 
   return {
-    scene, camera, gunPose: GUN_POSE, poses: POSES, gunRetune() { gunQs = gunHandQuats(); }, // (gunPose / poses: for tuning from a test script)
+    scene, camera, hoseRig: HOSE_RIG, gunPose: GUN_POSE, poses: POSES, gunRetune() { gunQs = gunHandQuats(); }, // (gunPose / poses: for tuning from a test script)
     /** What your upgrades look like: glove on or bare hands, carry ('one'|'both'|'pockets'|'pouch'|'sack'|'bigsack'),
      *  mug ('mug'|'bigMug'|'bottle'|'canteen'), suit ('shirt'|'light'|'desert': the cuff). */
     setLook({ glove = false, carry = 'one', mug: mugKind = 'mug', suit = 'shirt' }) {
@@ -1155,7 +1158,7 @@ export function createHands() {
       if (shown === 'hose') {
         // the hose's nozzle in the fist, held out forward (the same wrist as the fuel can); sucking makes it shiver a little
         hoseClock += dt; const sh = hoseSuck ? 1 : 0;
-        x = CAN_RIG.x - 0.02; y = CAN_RIG.y + 0.02 - drop + Math.abs(Math.sin(bobT)) * bobAmp + Math.sin(hoseClock * 53) * 0.0015 * sh; z = CAN_RIG.z + 0.03; rx = CAN_RIG.rx; ry = CAN_RIG.ry; rz = CAN_RIG.rz;
+        x = HOSE_RIG.x; y = HOSE_RIG.y - drop + Math.abs(Math.sin(bobT)) * bobAmp + Math.sin(hoseClock * 53) * 0.0015 * sh; z = HOSE_RIG.z; rx = HOSE_RIG.rx; ry = HOSE_RIG.ry; rz = HOSE_RIG.rz;
       }
       if (shown === 'can') {
         // the fuel can hangs from the fist by its handle: filling dips it, pouring (click / F at the motor) tips it over the tank
@@ -1263,8 +1266,8 @@ export function createHands() {
         fingers[1].mid.getWorldPosition(_tipA); fingers[1].tip.getWorldPosition(_tipB);
         _tipA.add(_tipB).multiplyScalar(0.5);
         hand.getWorldQuaternion(_qa); _G.set(1, 0, 0).applyQuaternion(_qa); _G.y = 0; _G.normalize();
-        hh.group.quaternion.setFromEuler(_e.set(0.8 + Math.sin(bobT * 0.7) * 0.02, CAN_YAW + 0.6, 0.05, 'YXZ')); // the nozzle points up and to the left of the fist, the hose falls away below it
-        hh.group.scale.setScalar(1.25);
+        hh.group.quaternion.setFromEuler(_e.set(HOSE_RIG.pitch + Math.sin(bobT * 0.7) * 0.02, HOSE_RIG.yaw, HOSE_RIG.roll, 'YXZ')); // the nozzle points forward, a little up and in; the hose falls away below it
+        hh.group.scale.setScalar(HOSE_RIG.scale);
         hh.group.position.copy(_tipA).add(_v.copy(CAN_HOLD).applyQuaternion(_qa));
         hh.pulse(hoseSuck ? hoseClock * 9 : -10);
         if (hh === vacHeld) vacHeld.setFill(vacFill);
@@ -1383,10 +1386,11 @@ export function createHands() {
         for (let k = 0; k < 24; k++) emit(_v, { x: (Math.random() - 0.5) * 0.4, y: 0.15 + Math.random() * 0.3, z: -1.2 - Math.random() * 0.8 });
       }
       // --- left hand ---
-      leftRig.visible = pairHands || !!bag;
+      const bagOut = !!bag && shown !== 'hose'; // a hose in your hand: the sack / pouch is put away too (designer 2026-12-26)
+      leftRig.visible = pairHands || bagOut;
       if (!pairHands) handWater.visible = false;
       heapL.visible = false;
-      if (bag) bag.bag.visible = true;
+      if (bag) bag.bag.visible = bagOut;
       armL.visible = false;
       if (pairHands) {
         // mirror image of the right hand (palms up, little fingers meeting in the middle)
@@ -1438,7 +1442,7 @@ export function createHands() {
             for (let k = 0; k < 16; k++) emit(_v, { x: (Math.random() - 0.5) * 0.4, y: 0.15 + Math.random() * 0.3, z: -1.2 - Math.random() * 0.8 });
           }
         }
-      } else if (bag) {
+      } else if (bagOut) {
         // left fist holding the pouch or the sack by its neck: both hang down and swing a little with the walk
         const lb = Math.cos(bobT + 1) * bobAmp, sack = bag.kind !== 'pouch'; // the sack and the big sack hang the same way
         armL.visible = sack;

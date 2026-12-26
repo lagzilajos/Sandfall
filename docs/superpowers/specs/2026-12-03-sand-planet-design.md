@@ -148,6 +148,8 @@ crack upgrade. The pile is not drawn when empty.
     dumps it into the water. Late-game; biggest throughput.
 
 ### 7.4 Planet meter
+- **Finish the ring (designer change 2026-12-26):** a row at the top of the workbench menu, `Finish <next ring>`, with the m² left and the sand cost, hidden once all rings are open. The plan (`game/autofill.js`) grows from the home island's coast layer by layer, shallowest cells first, up to the goal + 1 cell; only next to land, in an open ring, shallower than the thrown-sand limit, never in or on the wall, on a water-station spot, a jetty or the lair atoll. Cost = beach height − cell height, summed. Paid from the truck's bed, then the hourglass pile, then the bank; nothing is spent without room or sand. The show (`render/autofillShow.js`, `AUTOFILL` in `config.js`): camera up to 150–200 m, a comet with a trail raises the cells in passes round the island, camera back; about 10.4 s; Space / Esc skip; input off, HUD hidden but a "Filling…" bar, time and thirst paused, crabs hidden, saved at the end.
+- **Held hoses (designer change 2026-12-26):** the water nozzle and the sand vacuum are held low in the lower right, pointing forward, clear of the crosshair; the sack or pouch in the left hand is put away while a hose is out (`HOSE_RIG` in `render/hands.js`).
 Shows % of the planet turned into land. Filling it unlocks rings and reveals
 new things (islands, wrecks, ruins to explore/loot).
 

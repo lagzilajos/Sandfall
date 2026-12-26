@@ -40,7 +40,7 @@ const ICONS = {
 };
 const GRAIN = `<svg class="grain" viewBox="0 0 16 16"><path d="M2 13c2-6 4-9 6-9s4 3 6 9z" fill="#f1d79a" stroke="#8a6a35" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 
-export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
+export function createSkillTree({ onBuy, onClose, keyOffer = () => false, onFinish = () => {}, finishOffer = () => null }) {
   const el = document.createElement('div');
   el.id = 'skilltree';
   el.innerHTML = `<style>
@@ -85,6 +85,8 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     #skilltree .keyrow svg { width: 32px; height: 32px; }
     #skilltree .keyrow small { display: block; font-size: 12px; opacity: .85; }
     #skilltree .keyrow .cost { margin: 0; }
+    #skilltree .finishrow { grid-template-columns: 1fr auto auto; align-items: center; column-gap: 12px; margin: 0 0 8px; background: rgba(255,224,138,.16); border: 2px solid rgba(255,224,138,.45); border-radius: 10px; padding: 6px 12px; font-size: 14px; }
+    #skilltree .finishrow small { display: block; font-size: 12px; opacity: .85; }
     #skilltree button.buy { font-family: inherit; font-weight: 700; font-size: 13px; color: #3a2a10; background: #ffe08a; border: none; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
     #skilltree button.buy:hover { background: #ffd052; }
     #skilltree button.buy:disabled { background: rgba(255,255,255,.18); color: #ffd9c2; cursor: not-allowed; }
@@ -108,6 +110,11 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
       #skilltree .node { padding: 3px 7px; line-height: 1.15; }
       #skilltree .cost { margin-top: 1px; }
       #skilltree .keyrow { margin-top: 5px; padding: 2px 10px; }
+      #skilltree .finishrow { margin-bottom: 4px; padding: 1px 10px; font-size: 13px; }
+      #skilltree .finishrow small { display: inline; margin-left: 8px; font-size: 11px; }
+      #skilltree .finishrow .cost { margin: 0; }
+      #skilltree .finishrow button.buy { padding: 3px 12px; }
+      #skilltree .finishrow ~ .keyrow { margin-top: 3px; padding: 0 10px; }
       #skilltree footer { margin-top: 4px; padding-top: 5px; padding-bottom: 8px; }
     }
     @keyframes st-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
@@ -115,6 +122,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
   <div class="board">
     <header><h2>Workbench</h2><div class="heads"><div class="bank coins">${COIN}<span class="cn">0</span>&nbsp;coins</div><div class="bank sand">${GRAIN}<span class="n">0</span>&nbsp;sand</div></div></header>
     <div class="msg"></div>
+    <div class="finishrow" style="display:none"><div><b></b><small></small></div><div class="cost"></div><button class="buy"></button></div>
     <div class="cols"></div>
     <div class="keyrow" style="display:none"></div>
     <footer><span class="hint">Bring sand here to pay for upgrades: press F at the bench to put in the sand you're holding.</span>
@@ -122,11 +130,29 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
   </div>`;
   document.body.append(el);
   const cols = el.querySelector('.cols'), bankN = el.querySelector('.bank .n'), coinN = el.querySelector('.bank .cn'), msg = el.querySelector('.msg'), keyRow = el.querySelector('.keyrow');
+  const finishRow = el.querySelector('.finishrow'), finishBuy = finishRow.querySelector('button'), finishCost = finishRow.querySelector('.cost');
+  finishBuy.onclick = () => onFinish();
   el.querySelector('.close').onclick = () => onClose();
   let up = null, wallet = null, msgTimer = 0, station = 'bench';
   const title = el.querySelector('h2'), hint = el.querySelector('.hint');
 
+  /** The "Finish <ring>" row at the top of the workbench (designer 2026-12-26); finishOffer() is null when there is nothing to finish. */
+  function renderFinish() {
+    const f = station === 'bench' ? finishOffer() : null;
+    finishRow.style.display = f ? 'grid' : 'none';
+    if (!f) return;
+    const short = Math.max(0, Math.ceil(f.cost - f.have - 1e-6)), poor = f.room && short > 0;
+    const set = (node, html) => { if (node.innerHTML !== html) node.innerHTML = html; }; // (only on a change: a click under the cursor would be lost)
+    set(finishRow.querySelector('b'), `Finish ${f.name}`);
+    set(finishRow.querySelector('small'), f.room ? `${Math.ceil(f.left)} m² left · paid from truck bed, pile, then bench` : 'No room to build — clear a path');
+    set(finishCost, f.room ? `${GRAIN}${Math.ceil(f.cost)}` : '');
+    finishCost.classList.toggle('missing', poor);
+    finishBuy.disabled = !f.room || poor;
+    set(finishBuy, !f.room ? 'No room' : poor ? `Need ${short} more sand` : 'Finish');
+  }
+
   function render() {
+    renderFinish();
     bankN.textContent = String(Math.floor(up.bank + 1e-6));
     coinN.textContent = String(Math.floor((wallet?.money || 0) + 1e-6));
     el.classList.toggle('wallbench', station === 'wallbench');
@@ -196,6 +222,7 @@ export function createSkillTree({ onBuy, onClose, keyOffer = () => false }) {
     sync() {
       if (!this.open) return;
       if (shape() !== lastShape) { render(); return; }
+      renderFinish();
       bankN.textContent = String(Math.floor(up.bank + 1e-6));
       coinN.textContent = String(Math.floor((wallet?.money || 0) + 1e-6));
       cols.querySelectorAll('button.node[data-b]').forEach((btn) => {

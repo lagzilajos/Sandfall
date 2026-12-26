@@ -31,6 +31,8 @@ At night crabs climb out of the sea, **one every 15 seconds** (4 at a time in th
 
 ## Water stations
 
+**Finish the ring (designer change 2026-12-26).** The workbench menu has a row at the top, **Finish <next ring>**: the m² still missing and the sand it costs (the real volume: deeper water takes more). With enough in the truck's bed, the hourglass pile and the workbench together (taken in that order), **Finish** builds that land for you, out from your coast and the shallowest first: the camera rises over the island, a golden comet races round it raising the sea floor, and you come back to where you stood (about 10 s; **Space** or **Esc** skips). Time, thirst and crabs stand still meanwhile. Otherwise the button reads `Need N more sand`, or `No room to build — clear a path`.
+
 Every open ring shows glowing cyan **outlines** on the water (a dashed ring and a tall light pillar you can see from far away) at fixed spots: 6 in the Shallows (70 to 300 m from the hourglass), 4 in Deep water, 3 in Very deep, 2 in The Abyss. Stand within 4 m of one (wading, swimming or standing) and press **E** to **build** a water barrel there: it costs sand from the workbench bank (60 / 150 / 300 / 600 by ring) and turns the 2.6 m round the spot into land. At a built station **E fills your mug** (mug out, slot 2: `E — fill mug (12 left)`; `Station empty` when it is dry) and **F upgrades** it with coins: Water barrel (holds 6 sips, +1 sip / 20 s) → Water station (300 coins, 20 sips, 1 sip / 8 s) → Big station (1200 coins, 60 sips, 1 sip / 3 s). A station refills while the game is closed too (up to 12 hours, never past full). Its only job is the mug: no shade, no respawn.
 
 ## Treasure radar

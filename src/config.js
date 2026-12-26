@@ -374,3 +374,9 @@ export const BOSS = {
 // turnStep = the light's direction moves in steps of this angle (rad), bias / normalBias against shadow acne,
 // minCaster: meshes with a smaller bounding radius (m) cast none.
 export const SHADOW = { half: 35, map: 1024, dist: 100, turnStep: 0.006, minCaster: 0.14, bias: -0.0004, normalBias: 0.04 };
+
+/** "Finish the ring" at the workbench (designer 2026-12-26; game/autofill.js, render/autofillShow.js): the game builds the land still missing from
+ *  the next ring's goal with your own sand. margin: cells built past the goal. The show, in seconds: `out` (the camera rises), `sweep` (the streak
+ *  builds the land, whatever its size), `hold`, `back`. height: the camera's height above the island in metres (more for a wider fill);
+ *  bands: the streak's passes; rise: seconds one cell takes to come up. */
+export const AUTOFILL = { margin: 1, out: 1.8, sweep: 6.5, hold: 0.5, back: 1.6, height: [150, 200], bands: 6, rise: 0.35 };

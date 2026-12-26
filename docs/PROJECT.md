@@ -125,6 +125,8 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 - The tool ladder is long, so you don't get the truck early.
 - The hourglass is the only sand source.
 
+**Designer change 2026-12-26: Finish the ring.** The workbench menu can build the land still missing for the next ring from your own sand (bed, pile, bank), with a fly-over show (`game/autofill.js`, `render/autofillShow.js`, `AUTOFILL`). Also the held hose nozzles are smaller on screen and the sack is put away while a hose is out.
+
 **Designer change 2026-12-26: Settings screen.** One Settings button in the menus replaces the Graphics and Detail cycling buttons: View distance, Detail distance (now continuous), Render scale, Field of view, mouse sensitivity and invert Y, Show FPS, the graphics preset and five switches, Reset to default (see the README's Settings section). `game/settings.js`, `ui/settingsPanel.js`, `tests/settings.test.js`.
 
 ## 4. Upgrade ladders (current numbers, all in `src/game/upgrades.js`)
@@ -198,6 +200,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `render/gunBalls.js` | The sand gun's balls in flight: one InstancedMesh for the whole pool |
 | `render/crabs.js` | The crabs (shell, six stepping legs, two claws, eye stalks, spikes on the big tiers; one shared InstancedMesh per part, colour per tier, white hit flash, washing splash, tip-over) and the bubbles with their pop droplets: about 8 draw calls for the whole herd |
 | `game/daynight.js` | Day / night clock (pure): `{ t }` seconds into the 13-minute cycle, `isNight` / `nightFactor` / `phase`, the HUD countdown text, the sun's angle, the admin jump, save / load (old saves: morning) |
+| `game/autofill.js` | "Finish the ring": which cells to build, what they cost in sand, the spend order, the show's order and timeline (pure) |
 | `game/planet.js` | Planet meter logic: land made (counted once, then followed through the heightfield's change events), open rings (never fewer), `ringLocked`, save / load |
 | `config.js` | Tuning numbers (planet size, grid, speeds, thirst, sand rates…) |
 | `game/sand.js` | Pile growth, scooping, where a throw lands, throwing, `canBuildAt` (deep water needs the wall) |
@@ -237,6 +240,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `render/boss.js` | The sea monster's look (body, claws, glowing eyes), the ground slam glow |
 | `render/hole.js` | The beaten monster's dry sand hole at the lair; its floor rises as it fills, by the bowl's volume (step 7 task 4) |
 | `render/headglow.js` | The truck's lamps at night: the additive ground glow and the two beams (no real light) |
+| `render/autofillShow.js` | The "Finish the ring" show: camera up and back, the comet and trail, the land rising, the Filling… bar |
 | `render/flyaround.js` | The ending's fly-around: the camera path from the lair across the planet, over the ferry islet, to the home island (pure `flyPose`, `slerpDir`) |
 | `ui/ending.js` | The ending screen: the run's numbers and Keep playing |
 | `game/stats.js` | The ending's counters (days, coins earned, treasures, crabs, play time), saved as `stats` |
