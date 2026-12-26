@@ -16,7 +16,7 @@ export function createAdminPanel() {
   const root = el('div'); root.id = 'admin';
   root.setAttribute('aria-label', 'Admin information');
   const grid = el('div', 'stats'), stat = {};
-  for (const name of ['fps', 'frame', 'draws', 'triangles', 'chunks', 'graphics', 'detail']) {
+  for (const name of ['fps', 'frame', 'draws', 'triangles', 'chunks', 'graphics', 'detail', 'view', 'scale']) {
     const box = el('div', 'stat'), value = el('b', '', '-');
     box.append(el('small', '', name), value); grid.append(box); stat[name] = value;
   }
@@ -43,7 +43,8 @@ export function createAdminPanel() {
       statsAt = now;
       set(stat.fps, f(1000 / frameMs, 0)); set(stat.frame, `${f(frameMs, 1)} ms`);
       set(stat.draws, String(s.drawCalls)); set(stat.triangles, s.triangles >= 1000 ? `${f(s.triangles / 1000, 0)}k` : String(s.triangles));
-      set(stat.chunks, String(s.chunks)); set(stat.graphics, s.graphics === 'low' ? 'Low' : 'High'); set(stat.detail, `${s.detail} m`);
+      set(stat.chunks, String(s.chunks)); set(stat.graphics, { high: 'High', low: 'Low' }[s.graphics] || 'Custom'); set(stat.detail, `${s.detail} m`);
+      set(stat.view, `${s.view} m`); set(stat.scale, `${s.scale} %`);
     },
     update(i) {
       if (!!i.cull !== viewOn) { viewOn = !!i.cull; view.classList.toggle('on', viewOn); viewPill.textContent = viewOn ? 'ON' : 'OFF'; }

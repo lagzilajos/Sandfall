@@ -125,6 +125,8 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 - The tool ladder is long, so you don't get the truck early.
 - The hourglass is the only sand source.
 
+**Designer change 2026-12-26: Settings screen.** One Settings button in the menus replaces the Graphics and Detail cycling buttons: View distance, Detail distance (now continuous), Render scale, Field of view, mouse sensitivity and invert Y, Show FPS, the graphics preset and five switches, Reset to default (see the README's Settings section). `game/settings.js`, `ui/settingsPanel.js`, `tests/settings.test.js`.
+
 ## 4. Upgrade ladders (current numbers, all in `src/game/upgrades.js`)
 | Ladder | Steps | Cost (sand) |
 |---|---|---|
@@ -252,7 +254,9 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 | `render/skyColors.js` | Pure sky colours by time of day, the fog's horizon colour, the horizon dip |
 | `render/lightLook.js` | Pure: the lights' colours and strength by the sun's height and the night factor |
 | `render/shadows.js` | The sun / moon shadow box round the player, its cheap soft filter, and which meshes cast / receive |
-| `game/quality.js` | The graphics setting High / Low (pure, saved in `localStorage`) |
+| `game/quality.js` | The graphics presets High / Low and their flags (pure) |
+| `game/settings.js` | Every player setting: defaults, ranges, validation, presets, saving under `sandfall.settings` (pure) |
+| `ui/settingsPanel.js` | The Settings panel in the title and pause menu |
 | `render/props.js` | Palm trees and the pond |
 | `render/hourglass.js` | The broken hourglass, its growing hole, the sand stream and pile |
 | `render/legs.js` | Your own body, seen when you look down: broad low-poly torso (blue shirt, hem) over long charcoal pants (tucked into rubber boots; wader bib with the waders), bare feet / sandals / rubber boots / waders, walking swing |

@@ -1,6 +1,9 @@
 // Main menu (Continue / New game) and pause menu (Resume / Main menu). Pointer lock needs a click,
-// so the menu's buttons start or resume play. hasSave() is asked each time the main menu shows.
-export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, graphics, onGraphics, detail, onDetail }) {
+// so the menu's buttons start or resume play. hasSave() is asked each time the main menu shows. Settings opens ui/settingsPanel.js
+// in place of the card; `settings` is its get / set / preset / reset.
+import { createSettingsPanel } from './settingsPanel.js';
+
+export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, settings }) {
   const el = document.createElement('div');
   el.id = 'menu';
   el.innerHTML = `
@@ -12,9 +15,8 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
       #menu button { display: block; width: 100%; margin: 8px 0; padding: 12px; font-family: inherit; font-weight: 600; font-size: 18px; color: #3a2a10; background: #ffe08a; border: none; border-radius: 10px; cursor: pointer; }
       #menu button:hover { background: #fff0b8; }
       #menu button[hidden] { display: none; }
-      #menu button[data-a="gfx"], #menu button[data-a="detail"] { font-size: 14px; padding: 7px; background: rgba(255,255,255,.18); color: #fff; }
-      #menu button[data-a="gfx"]:hover, #menu button[data-a="detail"]:hover { background: rgba(255,255,255,.3); }
-      #menu button[data-a="detail"].dim { opacity: .5; }
+      #menu button[data-a="settings"] { font-size: 15px; padding: 8px; }
+      #menu .card[hidden] { display: none; }
       #menu ul { text-align: left; margin: 16px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.6; opacity: .9; }
       #menu .bg { display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
       #menu.title { background: #3fa9e8; }
@@ -109,8 +111,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
       <button data-a="main" hidden>Main menu</button>
       <button data-a="continue" hidden>Continue</button>
       <button data-a="new">New game</button>
-      <button data-a="gfx"></button>
-      <button data-a="detail"></button>
+      <button data-a="settings">Settings</button>
       <ul>
         <li><b>WASD</b> move · <b>Shift</b> run · <b>Mouse</b> look</li>
         <li><b>E</b> scoop sand at the hourglass (hands) / fill your mug at the pond (mug) / open the workbench · <b>F</b> put sand in the workbench</li>
@@ -135,7 +136,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
   btn('continue').onclick = () => { started = true; onContinue(); };
   // Paused: a click anywhere (not just on Resume), Enter or Space continues. These can grab the mouse again;
   // browsers never let the Esc key do that (Esc always frees the mouse), so after Esc you'd still need a click.
-  const isPaused = () => started && el.style.display !== 'none';
+  const isPaused = () => started && el.style.display !== 'none' && !panel.open; // (not while the Settings panel is up)
   el.addEventListener('click', (e) => { if (isPaused() && !e.target.closest('button')) onResume(); });
   addEventListener('keydown', (e) => {
     if (isPaused() && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); onResume(); }
@@ -146,21 +147,18 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, g
     if (hasSave() && !confirm('Start over? Your saved planet will be lost.')) return;
     started = true; onNew();
   };
-  let level = graphics;
-  let far = detail;
-  const showLevel = () => {
-    btn('gfx').textContent = `Graphics: ${level === 'low' ? 'Low' : 'High'}`;
-    btn('detail').textContent = `Detail: ${far} m`;
-    btn('detail').classList.toggle('dim', level === 'low'); // (it only matters on High, but can still be set)
-    btn('detail').title = level === 'low' ? 'Used on High graphics' : 'How far the little details are drawn';
-  };
-  btn('gfx').onclick = () => { level = onGraphics(); showLevel(); };
-  btn('detail').onclick = () => { far = onDetail(); showLevel(); };
-  showLevel();
+  const card = el.querySelector('.card');
+  const panel = createSettingsPanel({ ...settings, onBack: () => closeSettings() });
+  el.append(panel.el);
+  const openSettings = () => { card.hidden = true; panel.show(); };
+  const closeSettings = () => { panel.hide(); card.hidden = false; };
+  btn('settings').onclick = openSettings;
   render();
   return {
     show() { el.style.display = ''; render(); },
-    hide() { el.style.display = 'none'; },
+    hide() { closeSettings(); el.style.display = 'none'; },
+    get settingsOpen() { return panel.open && el.style.display !== 'none'; },
+    closeSettings,
     /** The pause menu (not the main menu) is showing. */
     get paused() { return started && el.style.display !== 'none'; },
     /** The title menu (not the pause menu) is showing: it fully covers the canvas. */

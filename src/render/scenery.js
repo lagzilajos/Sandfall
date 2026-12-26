@@ -54,6 +54,8 @@ export function createScenery(scene) {
 
   const starMat = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, blending: THREE.AdditiveBlending, opacity: 0, fog: false, depthWrite: false });
   const starFrame = new THREE.Group(); starFrame.visible = false; // its +y is the local up; the stars turn slowly with the clock
+  // on the far plane like the sky, so a short View distance never clips them
+  starMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\ngl_Position.z = gl_Position.w * 0.99999;'); };
   const stars = new THREE.Points(makeStars(), starMat); stars.frustumCulled = false; stars.renderOrder = SKY_ORDER + 1; starFrame.add(stars); scene.add(starFrame);
 
   const _up = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
@@ -63,7 +65,11 @@ export function createScenery(scene) {
    *  swings round fast near the antipode: there the pole's sky is first carried to the atoll's centre, then by the shortest arc from there (smooth all over the atoll). */
   const skyTurn = (up, out) => (up.y >= 0 ? out.setFromUnitVectors(_Y, up) : out.multiplyQuaternions(_q2.setFromUnitVectors(LAIR_DIR, up), _qLair));
 
+  let haze = 1; // the View distance setting as a multiple of the default
+
   return {
+    /** The daytime haze ends at `m` metres (the View distance); its start and the night's haze scale with it. */
+    setView(m) { haze = m / FOG_DAY[1]; },
     sun, hemi, water, waterMats, sky: dome,
     /** The graphics setting's flags (game/quality.js): shadows, clouds, the sky's gradient, the glow round the sun and moon; `d`: the Detail distance's numbers (game/detail.js). */
     setQuality(q, d) {
@@ -92,7 +98,7 @@ export function createScenery(scene) {
       const flat = Math.hypot(_fwd.x, _fwd.z), side = flat > 1e-4 ? sunSide((_fwd.x * u.uSunAz.value.x + _fwd.z * u.uSunAz.value.z) / flat) : 0.35;
       horizonColor(dome.pal, 0.35 + (side - 0.35) * clamp01(flat * 2), scene.fog.color); scene.background.copy(scene.fog.color);
       if (!dome.gradient.visible) scene.background.lerp(dome.pal.highAnti, 0.6); // (Low graphics: one flat sky colour)
-      scene.fog.near = FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * nf; scene.fog.far = FOG_DAY[1] + (FOG_NIGHT[1] - FOG_DAY[1]) * nf;
+      scene.fog.near = (FOG_DAY[0] + (FOG_NIGHT[0] - FOG_DAY[0]) * nf) * haze; scene.fog.far = (FOG_DAY[1] + (FOG_NIGHT[1] - FOG_DAY[1]) * nf) * haze;
       // the lights (render/lightLook.js): the ambient, and the one directional light = the sun while it is up, the moon (opposite) while the sun is down,
       // both fading to nothing at the horizon
       lightFor(sinA, nf, dome.pal, light);

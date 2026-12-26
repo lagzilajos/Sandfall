@@ -1,7 +1,7 @@
 // Terrain drawn as chunk meshes. Chunks past the horizon are hidden, far chunks use a low-detail mesh,
 // and Three.js frustum culling skips chunks outside the view.
 import * as THREE from 'three';
-import { GRID_N, CHUNK_CELLS, PLANET_RADIUS } from '../config.js';
+import { GRID_N, CHUNK_CELLS, PLANET_RADIUS, LOD_FAR_DISTANCE } from '../config.js';
 import { faceUVToDir } from '../world/cubeSphere.js';
 import { seabedColor } from './seabedColor.js';
 import { landColor } from './grassColor.js';
@@ -10,6 +10,7 @@ import { beyondHorizon, pickLod } from './visibility.js';
 const R = PLANET_RADIUS;
 const PER_FACE = GRID_N / CHUNK_CELLS;
 const MAX_BUILDS_PER_FRAME = 12;
+const LOD_RANGE = { min: 80, max: 240 }; // metres: how close / far the detailed mesh may end, whatever the view distance
 
 
 const C_PLAYER = new THREE.Color('#ffe9a8');
@@ -17,6 +18,7 @@ const C_PLAYER = new THREE.Color('#ffe9a8');
 export class TerrainChunks {
   constructor(scene, heightfield) {
     this.hf = heightfield;
+    this.lodFar = LOD_FAR_DISTANCE;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.group = new THREE.Group();
     this.group.userData.shadow = 'keep';
@@ -39,6 +41,9 @@ export class TerrainChunks {
     }
     heightfield.onChange((list) => this.markDirty(list));
   }
+
+  /** The View distance setting, as a multiple of the default (1 = as the game always was): the detailed ground reaches that much further. */
+  setViewScale(k) { this.lodFar = Math.max(LOD_RANGE.min, Math.min(LOD_RANGE.max, LOD_FAR_DISTANCE * k)); }
 
   chunkOfCell(idx) {
     const NN = GRID_N * GRID_N, f = Math.floor(idx / NN), r = idx - f * NN;
@@ -121,7 +126,8 @@ export class TerrainChunks {
     for (const chunk of this.chunks) {
       const hidden = beyondHorizon(cam, chunk.center, chunk.angR, chunk.maxH, R);
       let want = -1;
-      if (!hidden) want = pickLod(tmp.copy(chunk.center).multiplyScalar(R).distanceTo(cam) - chunk.angR * R);
+      const near = tmp.copy(chunk.center).multiplyScalar(R).distanceTo(cam) - chunk.angR * R;
+      if (!hidden && near <= camera.far * 2) want = pickLod(near, this.lodFar); // (twice: the corners of a wide view reach past the far plane's depth)
       if (want >= 0 && chunk.dirty[want] && builds < budget) {
         // Prefer near chunks first: near LOD0 always, far ones too while budget lasts.
         this.build(chunk, want); builds++;

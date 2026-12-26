@@ -10,6 +10,7 @@ import { SKY_KEYS, newSkyPalette } from './skyColors.js';
 
 const SUN_R = 0.034, MOON_R = 0.028; // angular radius (rad)
 const HALO = 5; // the glow reaches this many radii
+const CLOUDS = 46;
 export const SKY_ORDER = 1000; // render order of the dome; the stars go just after it, then the sun and moon, then the clouds
 
 // the sky's colour toward a direction `d` in the sky's own frame (y = up); h = its height over the sea's horizon
@@ -87,11 +88,11 @@ void main() {
 
 /** The cloud layer as seen from the eye at the origin: heaps of puffs with flat bellies in a layer 1 unit up, so the far ones are small and low.
  *  The puffs are stored farthest first (they are drawn without depth, so nearer ones must come later). `aLit`: 1 on top, 0 underneath. */
-export function makeCloudGeometry(every = 1) { // every = 2: only every second cloud (the Detail setting)
+export function makeCloudGeometry(share = 1) { // share < 1: that part of the clouds, spread round the sky (the Detail setting)
   let s = 424242; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); // the same sky every time
   const ball = new THREE.IcosahedronGeometry(1, 1); ball.deleteAttribute('uv'); ball.deleteAttribute('normal');
   const puff = mergeVertices(ball);
-  const CLOUDS = 46, puffs = [];
+  const puffs = [];
   for (let i = 0; i < CLOUDS; i++) {
     const az = i * 2.39996 + rnd() * 0.6, el = 0.11 + 1.15 * ((i + 0.5 * rnd()) / CLOUDS) ** 1.3; // spread round the sky, more of them low down
     const dist = 1 / Math.sin(el), cx = Math.cos(el) * Math.cos(az) * dist, cz = Math.cos(el) * Math.sin(az) * dist;
@@ -99,7 +100,7 @@ export function makeCloudGeometry(every = 1) { // every = 2: only every second c
     for (let k = 0; k < n; k++) {
       const t = k / (n - 1) - 0.5, along = t * big * 4.2, across = (rnd() - 0.5) * big * 1.2;
       const r = big * (1.15 - Math.abs(t)) * (0.8 + 0.45 * rnd());
-      if (i % every === 0) puffs.push({ x: cx + Math.cos(turn) * along - Math.sin(turn) * across, z: cz + Math.sin(turn) * along + Math.cos(turn) * across, r });
+      if (Math.floor((i + 1) * share + 1e-9) > Math.floor(i * share + 1e-9)) puffs.push({ x: cx + Math.cos(turn) * along - Math.sin(turn) * across, z: cz + Math.sin(turn) * along + Math.cos(turn) * across, r });
     }
   }
   puffs.sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z));
@@ -137,9 +138,17 @@ export function createSkyDome() {
   quads.setAttribute('position', new THREE.Float32BufferAttribute(corner, 3)); quads.setAttribute('aMoon', new THREE.Float32BufferAttribute(moon, 1));
   add(quads, BODY_VERT, BODY_FRAG, SKY_ORDER + 2, { blending: THREE.CustomBlending }); // (blended, yet drawn with the solid things, so the clouds cover them)
 
-  const all = makeCloudGeometry(), half = makeCloudGeometry(2);
+  const all = makeCloudGeometry();
   const clouds = add(all, CLOUD_VERT, COLOR_FRAG, SKY_ORDER + 3);
-  /** The share of the clouds drawn: 0, 0.5 or 1. */
-  const setClouds = (share) => { clouds.visible = share > 0; clouds.geometry = share < 1 ? half : all; };
+  let shown = CLOUDS;
+  /** The share of the clouds drawn, 0..1. */
+  const setClouds = (share) => {
+    const n = Math.round(share * CLOUDS);
+    clouds.visible = n > 0;
+    if (n === 0 || n === shown) return;
+    if (clouds.geometry !== all) clouds.geometry.dispose();
+    clouds.geometry = n >= CLOUDS ? all : makeCloudGeometry(n / CLOUDS);
+    shown = n;
+  };
   return { group, gradient, clouds, setClouds, pal, uniforms };
 }

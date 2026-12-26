@@ -99,8 +99,8 @@ import { newClock, tickClock, nightFactor, isNight, clockText, adminJump } from 
 import { createWallView } from './render/wall.js';
 import { createWaterLook } from './render/waterLook.js';
 import { markShadows } from './render/shadows.js';
-import { loadGraphics, saveGraphics, nextGraphics, flagsFor } from './game/quality.js';
-import { loadDetail, saveDetail, nextDetail, detailFor } from './game/detail.js';
+import { RANGES, DEFAULTS, validate, applyPreset, presetOf, flagsOf, loadSettings, saveSettings } from './game/settings.js';
+import { detailFor } from './game/detail.js';
 import { view as detailView } from './render/detailRange.js';
 import { createWallGauge } from './render/wallGauge.js';
 import { createWallMarker } from './render/wallMarker.js';
@@ -297,7 +297,7 @@ function startEnding() {
   fly.on = true; fly.t = 0; fly.skip = false; fly.start.copy(camera.position);
   dropHose(); marker.visible = false; wallMarker.mesh.visible = false; wallView.setGhost(null); ghostCheck = null;
   gunAiming = false; updateZoom(1, false); hud.setGunCross(null); hud.setScope(false);
-  camera.far = ENDING.far; camera.updateProjectionMatrix();
+  camera.far = ENDING.far; camera.updateProjectionMatrix(); terrain.setViewScale(1); // (the ending keeps its own far plane and haze, whatever the View distance)
 }
 /** One frame of the fly-around (Esc / Space skip to its end). */
 function flyFrame(dt, inp) {
@@ -311,7 +311,7 @@ function flyFrame(dt, inp) {
 /** The fly-around is over: the camera goes back to the player (where they stood), the far plane back; then the ending screen. */
 function endFly() {
   fly.on = false; fly.skip = false;
-  camera.far = 1500; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0);
+  applyView(); camera.up.set(0, 1, 0);
   syncCamera();
   openEnding();
 }
@@ -715,20 +715,40 @@ function ferryFrame(dt) {
   if (ph.done) { ferry.riding = false; ferryView.setFade(0); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'The rock islet'); save(); }
   return ferry.riding;
 }
-let graphics = loadGraphics(), detail = loadDetail();
-let seaFar = 0;
-function applyGraphics() {
-  const q = flagsFor(graphics), d = detailFor(detail, q);
-  scenery.setQuality(q, d); waterLook.setDetail(q.seaDetail, scenery.waterMats); tufts.setEnabled(q.tufts); tufts.setRange(d.tuftRange);
-  seaFar = d.seaFar; props.palms.setSwayFar(d.swayFar); detailView.far = d.puffFar;
+// --- the settings (ui/settingsPanel.js, game/settings.js): each applies at once ---
+let settings = loadSettings();
+let seaFar = 0, seaOn = null, baseFov = DEFAULTS.fov;
+const fpsTag = document.createElement('div'); fpsTag.id = 'fps'; document.body.append(fpsTag); // (Show FPS)
+/** The View distance: the camera's far plane, the haze and how far the detailed ground reaches. */
+function applyView() {
+  const m = settings.viewDistance;
+  scenery.setView(m);
+  if (fly.on) return; // the ending has its own far plane
+  camera.far = m; camera.updateProjectionMatrix();
+  terrain.setViewScale(m / RANGES.viewDistance.def);
 }
-applyGraphics();
+function applySettings() {
+  const q = flagsOf(settings), d = detailFor(settings.detail, q);
+  scenery.setQuality(q, d); tufts.setEnabled(q.tufts); tufts.setRange(d.tuftRange); tufts.setSway(q.sway);
+  if (q.seaDetail !== seaOn) { seaOn = q.seaDetail; waterLook.setDetail(seaOn, scenery.waterMats); } // (it recompiles the water)
+  seaFar = d.seaFar; props.palms.setSwayFar(d.swayFar); detailView.far = d.puffFar;
+  applyView();
+  baseFov = settings.fov; updateZoom(0, gunAiming);
+  input.sensitivity = settings.sensitivity; input.invertY = settings.invertY;
+  fpsTag.style.display = settings.showFps ? 'block' : 'none';
+  const ratio = Math.min(devicePixelRatio, 2) * settings.renderScale / 100;
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+}
+applySettings();
+function changeSettings(next) { settings = next; saveSettings(settings); applySettings(); return settings; }
 const menu = createMenu({
   hasSave,
-  graphics,
-  onGraphics() { graphics = nextGraphics(graphics); saveGraphics(graphics); applyGraphics(); return graphics; },
-  detail,
-  onDetail() { detail = nextDetail(detail); saveDetail(detail); applyGraphics(); return detail; },
+  settings: {
+    get: () => settings,
+    set: (patch) => changeSettings(validate({ ...settings, ...patch })),
+    preset: (level) => changeSettings(applyPreset(settings, level)),
+    reset: () => changeSettings(validate(DEFAULTS)),
+  },
   onContinue() {
     const l = loadGame(heightfield);
     if (l) applyLoaded(l);
@@ -757,6 +777,7 @@ input.onLockChange((locked) => { if (!locked && fly.on) { fly.skip = true; retur
 // so the game runs with the keyboard and asks for a click to look around.
 // (Ignore an Esc right after pausing: some browsers also deliver the Esc that released the mouse.)
 input.onEscape(() => {
+  if (menu.settingsOpen) { menu.closeSettings(); return; }
   if (fly.on) { fly.skip = true; return; }
   if (endingOpen) { closeEnding(); return; }
   if (performance.now() - pausedAt < 400) return;
@@ -776,7 +797,7 @@ const _findPt = { x: 0, y: 0, z: 0 }, _hv = new THREE.Vector3();
 /** A world point as the hands scene sees it (its camera has a narrower view), put 0.45 m in front of the eye: where a picked-up find starts its flight. */
 function handsSpace(p) {
   camera.updateMatrixWorld(); _hv.set(p.x, p.y, p.z); camera.worldToLocal(_hv);
-  const k = Math.tan(27.5 * Math.PI / 180) / Math.tan(35 * Math.PI / 180) * 0.45 / Math.max(0.2, -_hv.z);
+  const k = Math.tan(27.5 * Math.PI / 180) / Math.tan(baseFov * Math.PI / 360) * 0.45 / Math.max(0.2, -_hv.z);
   return new THREE.Vector3(_hv.x * k, _hv.y * k, -0.45);
 }
 let slurpTimer = 0;
@@ -804,13 +825,12 @@ function syncCamera(dt = 1) {
 syncCamera();
 
 const _gMuz = new THREE.Vector3(), _gRight = new THREE.Vector3(), _gUp = new THREE.Vector3(), _gFrom = new THREE.Vector3(), _gPuff = new THREE.Vector3(), _gView = new THREE.Vector3(), _gLocalUp = new THREE.Vector3();
-const BASE_FOV = 70;
 /** The scope: ease the camera's field of view toward the zoom (hold the right mouse button with the scope on the gun in your hand). */
 function updateZoom(dt, aiming) {
   const goal = aiming ? zoomFor(stats.gun, true) : 1;
   zoomNow += (goal - zoomNow) * Math.min(1, dt * GUN.zoomLerp);
   if (Math.abs(zoomNow - goal) < 0.002) zoomNow = goal;
-  const fov = 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) / zoomNow) * 180 / Math.PI;
+  const fov = 2 * Math.atan(Math.tan(baseFov * Math.PI / 360) / zoomNow) * 180 / Math.PI;
   if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 /** One frame with the sand gun in hand and on foot: R reloads, a click (or the held button) fires at the gun's rate. Returns the crosshair circle's radius in pixels (null: hidden). */
@@ -825,7 +845,7 @@ function gunFrame(inp, swimming) {
     if (r.ok) hands.gunShot();
     else if (r.reason === 'empty' && inp.throw) { refuse(); gunHintT = 2.5; }
   }
-  return gunAiming ? null : crossRadius(st, BASE_FOV, 1, innerHeight);
+  return gunAiming ? null : crossRadius(st, baseFov, 1, innerHeight);
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -856,7 +876,7 @@ function renderAll(withHands) {
   const shaking = shakeT > 0 && !fc;
   if (shaking) { const k = 0.09 * Math.min(1, shakeT); _shake.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k); camera.position.add(_shake); } // the boss wakes: a short rumble
   const overview = cullOn && !fc && !fly.on && !ferry.riding; // (not over the ride's or the ending's own cameras)
-  if (overview) (cullView || (cullView = createCullView())).render(renderer, scene, camera, player, heightfield, detail, cullDist);
+  if (overview) (cullView || (cullView = createCullView())).render(renderer, scene, camera, player, heightfield, settings.detail, cullDist);
   else renderer.render(scene, camera);
   if (shaking) camera.position.sub(_shake);
   if (!withHands || overview) return;
@@ -903,10 +923,13 @@ function updateHotbar() {
     glove: stats.glove, mug: stats.mugLook, carry: stats.carryLook, carryMax: hasSack(stats) ? stats.carryMax : carryLimit(stats, held(inv)) });
 }
 let last = performance.now(), fpsAcc = 0, fpsN = 0;
+let tagMs = 0, tagN = 0; // the corner fps readout: frames over half a second (also while paused)
 window.__stats = { fps: 0, drawCalls: 0, chunksVisible: 0 };
 function frame(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, MAX_DT)); // the first frame stamp can be older than the boot time
   if (adminOn) adminPanel.tick(now - last); // (the true frame time, before the clamp)
+  tagMs += Math.max(0, now - last); tagN++;
+  if (tagMs >= 500) { if (settings.showFps) fpsTag.textContent = `${Math.round((tagN * 1000) / tagMs)} fps`; tagMs = tagN = 0; }
   last = now;
   const inp = input.sample();
   if (window.__debug.queue.length) Object.assign(inp, window.__debug.queue.shift());
@@ -928,7 +951,7 @@ function frame(now) {
     if (r.gift && (ferry.riding || fly.on || endingOpen)) r.gift = null; // (not mid-ride, nor during the ending)
     if (r.gift) { if (r.gift.id === 'time') { adminJump(clock); hud.toast(isNight(clock) ? 'Dusk' : 'Morning'); } else if (r.gift.id === 'ferry') { const stop = adminFerryStop(player.pos); if (stop === 'home') { const sp = spawnState(heightfield); arriveAt({ stand: sp.pos.clone().normalize(), facing: sp.forward.clone(), pad: sp.pos.clone().normalize(), truckHeading: sp.forward.clone() }, false); } else arriveAt(rideTarget(stop === 'islet' ? DOCKS.lair : DOCKS.islet), false); hud.toast(stop === 'home' ? 'Home' : stop === 'islet' ? 'Islet dock' : 'Lair dock'); } else if (r.gift.id === 'ending') { startEnding(); } else if (r.gift.id === 'vortex' && (lair.stage === 'hole' || lair.stage === 'done')) { const v = addHoleSand(lair, r.gift.hole); if (v.taken > 0 || v.finished) onVortexTake(v.taken, false, null, v.finished); hud.toast(lair.stage === 'hole' ? `Monster's hole ${Math.floor(lair.fill)} / ${LAIR.holeFill}` : 'The hole is full'); } else if (r.gift.id === 'vortex') { const v = addLairSand(lair, r.gift.amount); if (v.taken > 0) onVortexTake(v.taken, v.woke, null); hud.toast(lair.stage === 'vortex' ? `Vortex ${Math.floor(lair.fill)} / ${LAIR.wakeFill}` : 'Vortex full'); } else if (r.gift.id === 'bossdmg') { const b = lair.boss; if (lair.stage === 'boss' && targetable(b)) hitBoss(b, null, r.gift.amount); hud.toast(lair.stage !== 'boss' ? 'No sea monster' : targetable(b) ? `Sea monster ${Math.ceil(b.hp)} / ${BOSS.hp}` : 'It is not up'); } else if (r.gift.id === 'barricade') { buildAll(lair.barricade); syncBarricadeSolids(); hud.toast('Barricade built'); } else if (r.gift.id === 'coins') { wallet.money += r.gift.amount; moneySeen += r.gift.amount; /* (admin coins are not earned) */ } else upgrades.bank = (upgrades.bank || 0) + r.gift.amount; if (!['time', 'ferry', 'vortex', 'bossdmg', 'barricade', 'ending'].includes(r.gift.id)) hud.toast(r.gift.name); save(); } } // admin: 3 = coins, 4 = sand, 5 = time, 6 = ferry jump // admin mode: the number keys toggle layers, not hotbar slots
   if (adminOn) {
-    adminPanel.stats({ drawCalls: window.__stats.drawCalls, triangles: renderer.info.render.triangles, chunks: window.__stats.chunksVisible, graphics, detail });
+    adminPanel.stats({ drawCalls: window.__stats.drawCalls, triangles: renderer.info.render.triangles, chunks: window.__stats.chunksVisible, graphics: presetOf(settings), detail: settings.detail, view: settings.viewDistance, scale: settings.renderScale });
     if (adminLayers.grid) adminOverlay.update(dt, player.pos);
     const cell = heightfield.cellAt(player.pos);
     adminPanel.update({ pos: player.pos, ground: heightfield.groundHeight(player.pos), grounded: player.grounded, swimming: player.swimming, health: surv.health, cell,

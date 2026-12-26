@@ -11,18 +11,18 @@ import * as THREE from 'three';
 const high = flagsFor('high'), low = flagsFor('low');
 
 describe('the Detail distance', () => {
-  it('has four steps, defaults to 50 m and cycles', () => {
+  it('runs from 10 to 100 m, defaults to 50 m and cycles through its round steps', () => {
     expect(DETAIL_STEPS).toEqual([10, 25, 50, 100]);
     expect(DETAIL_DEFAULT).toBe(50);
     expect([10, 25, 50, 100].map(nextDetail)).toEqual([25, 50, 100, 10]);
-    expect([null, 'x', 30, 0].map(detailDistance)).toEqual([50, 50, 50, 50]);
+    expect([null, 'x', 30, 0, 500].map(detailDistance)).toEqual([50, 50, 30, 10, 100]);
   });
   it('gives each feature its number on High', () => {
     const f = (m) => detailFor(m, high);
     expect(DETAIL_STEPS.map((m) => f(m).tuftRange)).toEqual([10, 25, 40, 40]);
     expect(DETAIL_STEPS.map((m) => f(m).seaFar)).toEqual([10, 25, 50, 100]);
     expect(DETAIL_STEPS.map((m) => f(m).shadowHalf)).toEqual([12, 25, 50, 50]);
-    expect(DETAIL_STEPS.map((m) => f(m).clouds)).toEqual([0, 0, 0.5, 1]);
+    expect(DETAIL_STEPS.map((m) => f(m).clouds)).toEqual([0, 0, 1 / 3, 1]);
     expect(DETAIL_STEPS.map((m) => f(m).swayFar)).toEqual([10, 25, 50, 100]);
     expect(DETAIL_STEPS.map((m) => f(m).puffFar)).toEqual([10, 25, 50, 100]);
   });
@@ -40,7 +40,7 @@ describe('the Detail distance', () => {
     expect(() => saveDetail(25, broken)).not.toThrow();
   });
   it('can draw half the clouds', () => {
-    const all = makeCloudGeometry().attributes.position.count, half = makeCloudGeometry(2).attributes.position.count;
+    const all = makeCloudGeometry().attributes.position.count, half = makeCloudGeometry(0.5).attributes.position.count;
     expect(half / all).toBeGreaterThan(0.4);
     expect(half / all).toBeLessThan(0.6);
   });

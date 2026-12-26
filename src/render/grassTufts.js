@@ -54,13 +54,13 @@ export function cellTufts(hf, cell) {
 }
 
 export function createGrassTufts(scene, heightfield) {
-  const uniforms = { uTime: { value: 0 }, uRange: { value: TUFTS.range }, uEye: { value: new THREE.Vector3() } };
+  const uniforms = { uTime: { value: 0 }, uRange: { value: TUFTS.range }, uEye: { value: new THREE.Vector3() }, uSway: { value: 1 } };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = 'uniform float uTime;\nuniform float uRange;\nuniform vec3 uEye;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = 'uniform float uTime;\nuniform float uSway;\nuniform float uRange;\nuniform vec3 uEye;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-transformed.x += sin(uTime * 1.8 + root.x * 0.9 + root.z * 0.7) * max(position.y, 0.0) * 0.22;
+transformed.x += sin(uTime * 1.8 + root.x * 0.9 + root.z * 0.7) * max(position.y, 0.0) * 0.22 * uSway;
 transformed *= 1.0 - smoothstep(uRange * 0.6, uRange, distance(root, uEye));`);
     // both sides of a blade are lit the same, like the ground (the normal points up; don't turn it over on the back)
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
@@ -100,6 +100,7 @@ transformed *= 1.0 - smoothstep(uRange * 0.6, uRange, distance(root, uEye));`);
   return {
     mesh,
     setEnabled(on) { mesh.visible = on; },
+    setSway(on) { uniforms.uSway.value = on ? 1 : 0; },
     /** How far the tufts grow (metres, the Detail setting): they fade out over the last part. */
     setRange(m) { if (m !== range) { range = m; uniforms.uRange.value = m; dirty = true; } },
     update(camPos, seconds) {

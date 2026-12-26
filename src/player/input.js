@@ -9,6 +9,9 @@ export function filterLook(dx, dy, prev = { dx: 0, dy: 0 }) {
   return { dx, dy };
 }
 
+/** The mouse's movement with the sensitivity and invert-Y settings. */
+export const scaleLook = (dx, dy, sensitivity, invertY) => ({ x: dx * sensitivity, y: dy * sensitivity * (invertY ? -1 : 1) });
+
 export function createInput(canvas) {
   const keys = new Set();
   let lastMove = { dx: 0, dy: 0 };
@@ -19,18 +22,22 @@ export function createInput(canvas) {
   const lockCbs = [], escCbs = [];
   const api = {
     locked: false,
+    /** Settings: mouse sensitivity (1 = normal) and Invert mouse Y. */
+    sensitivity: 1,
+    invertY: false,
     /** Set by the game while playing without pointer lock (resumed with Esc): keys work, mouse look needs a click. */
     keysWithoutLock: false,
     /** Set by the game while a station menu or the shop is open (the free cursor is needed there: no relock on keys). */
     menuOpen: false,
     sample() {
       const k = (c) => keys.has(c);
+      const look = scaleLook(dx * SENSITIVITY, dy * SENSITIVITY, api.sensitivity, api.invertY);
       const out = {
         moveZ: (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0),
         moveX: (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0),
         sprint: k('ShiftLeft') || k('ShiftRight'),
         jump: k('Space'), cableUp: k('KeyR'), cableDown: k('KeyF'), wheel: -wheel, // (crane seat: R / F hold, the wheel scrolls the grab: positive = up)
-        lookDX: dx * SENSITIVITY, lookDY: dy * SENSITIVITY,
+        lookDX: look.x, lookDY: look.y,
         interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, aimHeld, reload, admin, cull, slot, slotDelta: wheel,
       };
       dx = dy = 0; interact = deposit = throwing = admin = cull = reload = false; slot = -1; wheel = 0;

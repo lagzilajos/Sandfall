@@ -11,4 +11,4 @@ export function beyondHorizon(camPos, chunkDir, chunkAngularRadius, chunkMaxHeig
   return angle - chunkAngularRadius > camH + objH;
 }
 
-export function pickLod(distance) { return distance > LOD_FAR_DISTANCE ? 1 : 0; }
+export function pickLod(distance, far = LOD_FAR_DISTANCE) { return distance > far ? 1 : 0; }

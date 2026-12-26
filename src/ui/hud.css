@@ -103,3 +103,5 @@
 #admin .pill { margin-left: auto; padding: 0 8px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 16px; background: rgba(255,255,255,.16); color: #d9c9a8; }
 #admin .key.on .pill { background: #ffb52e; color: #3a2a17; }
 #admin pre { margin: 6px 0 0; padding-top: 5px; border-top: 1px solid rgba(240,210,138,.25); font: 10.5px/1.4 ui-monospace, Consolas, monospace; color: #cdbd9a; white-space: pre-wrap; }
+/* the corner fps readout (Settings: Show FPS) */
+#fps { position: fixed; left: 8px; bottom: 8px; z-index: 11; display: none; padding: 2px 8px; border-radius: 7px; background: rgba(48,33,20,.6); color: #fff8e6; font: 700 12px "Trebuchet MS", system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
