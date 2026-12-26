@@ -99,7 +99,7 @@ export function buildBlockAt(hf, dir, wall = null, radius = 0) {
   }
   if (wall && inside(wall, dir.x, dir.y, dir.z)) return null; // drained
   const lair = groundDistance(dir, LAIR_DIR);
-  if (lair < LAIR.vortexR) return 'pit';
+  if (lair < (hf.pitBlock ?? LAIR.vortexR)) return 'pit';
   if (lair > ATOLL_REACH && ringOf(angleFromPole(dir)) >= (hf.openRings ?? Infinity)) return 'ring';
   return null;
 }

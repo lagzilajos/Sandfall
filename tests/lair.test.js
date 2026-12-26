@@ -17,7 +17,7 @@ const hf = new Heightfield();
 
 test('a fresh lair is an empty vortex', () => {
   const l0 = newLair(); expect(l0.fill).toBe(0); expect(l0.stage).toBe('vortex'); expect(l0.boss.hp).toBe(900); expect(l0.barricade.tier).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-  expect(LAIR.wakeFill).toBe(3000); expect(LAIR.holeFill).toBe(6000);
+  expect(LAIR.wakeFill).toBe(3000); expect(LAIR.holeFill).toBeUndefined();
 });
 test('addLairSand fills up to wakeFill, then the boss wakes once (stage boss) and nothing more goes in', () => {
   const l = newLair();
@@ -84,7 +84,7 @@ test('save round trip and old saves', () => {
   expect(lairFromSave({ fill: 99999, stage: 'vortex' })).toMatchObject({ fill: LAIR.wakeFill, stage: 'boss' });
   expect(lairFromSave({ fill: -4, stage: 'vortex' })).toEqual(newLair());
   expect(lairFromSave({ fill: 3000, stage: 'boss' })).toMatchObject({ fill: 3000, stage: 'boss' });
-  expect(lairFromSave({ fill: 10, stage: 'hole' }).stage).toBe('hole');
+  expect(lairFromSave({ fill: 10, stage: 'hole' }).stage).toBe('drain');
 });
 test('the lair goes through the whole-game save (key `lair`), and an old save without it loads a fresh vortex', () => {
   const h = new Heightfield(), sp = spawnState(h);

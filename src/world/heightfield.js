@@ -86,6 +86,7 @@ export class Heightfield {
   /** The ground you stand on: the terrain (or a ferry jetty's deck over it), except on top of the wall, which is ground at WALL_TOP wherever a bag column stands (frozen when
    *  the wall was placed, so sand filled in under it later doesn't lower it) or the sea floor is below sea level; on island columns the wall adds nothing. */
   groundHeight(dir, decks = true) {
+    if (this.pit) { const p = this.pit(dir); if (p !== null) return p; } // (the beaten monster's pumped-out lair, game/drain.js)
     const g = decks ? Math.max(this.baseGroundHeight(dir), deckHeight(dir)) : this.baseGroundHeight(dir), w = this.wall; // (the ferry jetties' decks are ground too)
     if (!w || !onBand(w, dir.x, dir.y, dir.z)) return g;
     return g < 0 || bagAt(w, dir.x, dir.y, dir.z) ? Math.max(g, WALL_TOP) : g;
@@ -122,6 +123,7 @@ export class Heightfield {
   }
   /** Where the player can stand: dry ground, or shallow water (≤ WADE_DEPTH) within wadeDist metres of land (WADE_DIST without boots). */
   walkable(dir) {
+    if (this.pit && this.pit(dir) !== null) return true; // (dry ground even where it is below the sea)
     const g = this.groundHeight(dir);
     if (g >= 0) return true;
     // inside the wall: dry wherever the seabed is above the water that is left in there, otherwise it is sea you can't enter
@@ -167,6 +169,7 @@ export class Heightfield {
         if (actual > 0) { used += actual; remaining -= actual; touched.add(c); this.changed.add(c); }
       }
     }
+    this.placed = (this.placed || 0) + used; // (all sand put into the world: main counts the rise for the end screen)
     if (touched.size) this.emit([...touched]);
     return used;
   }
@@ -199,6 +202,7 @@ export class Heightfield {
       used += level - before; this.changed.add(c); touched.push(c);
     }
     if (touched.length) this.emit(touched);
+    this.placed = (this.placed || 0) + Math.min(used, amount);
     return Math.min(used, amount);
   }
 }

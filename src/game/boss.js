@@ -3,7 +3,7 @@
 // have passed, rises and fights from the pit: HP BOSS.hp in 3 phases of BOSS.phaseHp; between phases it dives for BOSS.diveTime s (untouchable).
 // Its glowing eyes take ×BOSS.eyeMult. Attacks per phase (BOSS.phases): bubble rings / a spiral stream (crabs.js launchBubble), big crabs that hunt
 // you, claw slams on the barricade segment it faces, a ground slam (phase 3). While any barricade segment is missing or broken it heals and swipes
-// a claw out through the gap. HP 0: it sinks ('dying'), then 'dead' (the lair goes to its 'hole' stage).
+// a claw out through the gap. HP 0: it sinks ('dying'), then 'dead' (the lair goes to its 'drain' stage).
 // State: { hp, phase, state: 'wait' | 'rise' | 'fight' | 'dive' | 'dying' | 'dead', t, waitT, rise 0..1, yaw (atoll bearing it faces), time, flash,
 //          attack timers, the claw animations (slamAnim / swipeAnim, -1 = none), eyeW / bodyW (world points of its hit spheres), ev (this tick's events) }.
 import * as THREE from 'three';

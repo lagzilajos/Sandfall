@@ -138,9 +138,9 @@ export function createHud() {
     setVortex(v) {
       vortexEl.classList.toggle('show', !!v);
       if (!v) return;
-      vortexEl.classList.toggle('hole', !!v.hole);
-      const text = v.hole ? `Monster's hole ${fmt(v.fill)} / ${fmt(v.goal)}` : `Vortex \u00b7 ${fmt(v.fill)} / ${fmt(v.goal)}`;
-      if (text !== vortexShown) { vortexShown = text; vortexText.textContent = text; vortexFill.style.width = `${(Math.min(1, v.fill / v.goal) * 100).toFixed(1)}%`; }
+      vortexEl.classList.toggle('drain', v.drain !== undefined);
+      const text = v.drain !== undefined ? `Drain the lair \u00b7 ${Math.floor(v.drain * 100)} %` : `Vortex \u00b7 ${fmt(v.fill)} / ${fmt(v.goal)}`;
+      if (text !== vortexShown) { vortexShown = text; vortexText.textContent = text; vortexFill.style.width = `${(Math.min(1, v.drain !== undefined ? v.drain : v.fill / v.goal) * 100).toFixed(1)}%`; }
     },
     /** The sea monster's health bar (step 7 task 3; the vortex bar's place): { hp, max, phase (1..3), diving } or null to hide it. */
     setBoss(v) {

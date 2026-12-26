@@ -7,6 +7,7 @@ import { moveBlocked, blocked, machineObstacle, OBSTACLES } from '../world/colli
 import { inside, onBand, level as wallLevel, drain } from './wall.js';
 import { pourAmount, pourFull } from './evaporator.js';
 import { KIND_IDS } from './treasure.js';
+import { drainLair } from './drain.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
@@ -157,6 +158,12 @@ const _wr = { ok: false, taken: 0, reason: undefined }, _ur = { ok: false, taken
 export function suckWater(m, dt, ms, source, wall = null) {
   if (!(ms.waterMax > 0)) return res(_wr, false, 0, 'notank');
   if (m.fuel <= EPS) return res(_wr, false, 0, 'nofuel');
+  if (source === 'lair') { // the walled lair (designer change 2026-12-26): it goes back over the ring into the sea, the tank is not used; `wall` is the lair
+    const r = drainLair(wall, (ms.waterRate ?? MACHINE.waterRate) * dt);
+    if (r.taken > 0) burn(m, dt);
+    _wr.finished = r.finished;
+    return res(_wr, r.taken > 0, r.taken, r.taken > 0 ? undefined : 'dry');
+  }
   if (m.water >= ms.waterMax - EPS) return res(_wr, false, 0, 'full');
   if (source === 'sea') return res(_wr, false, 0, 'notwall'); // designer change 2026-12-17: the hose only sucks the water inside a placed wall, never the open sea
   if (!source || !(wall && wall.water > EPS)) return res(_wr, false, 0, 'dry');

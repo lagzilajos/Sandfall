@@ -47,7 +47,7 @@ test('phases at 600 and 300; eyes take x3; untouchable while diving; it dies at 
   run(b, bar, BOSS.diveTime + 0.1);
   b.hp = 2; hitBoss(b, null, 4); expect(b.hp).toBe(0); expect(b.state).toBe('dying');
   let died = false; run(b, bar, BOSS.dieTime + 0.2, 0.05, (ev) => { if (ev.died) died = true; }); expect(died).toBe(true); expect(b.state).toBe('dead');
-  const l = newLair(); l.stage = 'boss'; l.fill = 3000; expect(bossBeaten(l)).toBe(true); expect(l.stage).toBe('hole'); expect(l.fill).toBe(0);
+  const l = newLair(); l.stage = 'boss'; l.fill = 3000; expect(bossBeaten(l)).toBe(true); expect(l.stage).toBe('drain'); expect(l.fill).toBe(0);
 });
 
 test('it heals only while a barricade segment is missing or broken, never above its phase start; and swipes through the gap', () => {

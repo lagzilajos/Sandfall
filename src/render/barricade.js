@@ -165,7 +165,7 @@ export function createBarricadeView(scene, heightfield) {
     /** The barricade shakes (the monster dives) for `s` seconds. */
     shake(s) { shakeT = Math.max(shakeT, s); },
     /** Each frame: `bar` the barricade state, `camPos` the eye, `slot` the slot you stand at (-1: none), `ghosts` whether the empty slots show. */
-    update(dt, bar, camPos, slot = -1, ghosts = true) {
+    update(dt, bar, camPos, slot = -1, ghosts = true, low = false, gate = -1) { // low: after the win the ring settles into the sand (you see over it); gate: an opened segment
       time += dt; shakeT = Math.max(0, shakeT - dt);
       const l = Math.hypot(camPos.x, camPos.y, camPos.z) || 1;
       const near = Math.acos(Math.max(-1, Math.min(1, (camPos.x * LAIR_DIR.x + camPos.y * LAIR_DIR.y + camPos.z * LAIR_DIR.z) / l))) * R <= SHOW;
@@ -179,7 +179,7 @@ export function createBarricadeView(scene, heightfield) {
       if (slot >= 0) { hi.matrix.copy(segs[slot].frame); hiMat.opacity = 0.65 + 0.3 * Math.sin(time * 6); }
       for (let i = 0; i < SEGMENTS; i++) {
         const s = segs[i], t = bar.tier[i];
-        s.mesh.visible = t > 0;
+        s.mesh.visible = t > 0 && i !== gate;
         if (t === 0) continue;
         const td = tiers[t - 1];
         if (s.tier !== t) { s.tier = t; s.mesh.geometry.dispose(); s.mesh.geometry = td.geo.clone(); }
@@ -188,6 +188,7 @@ export function createBarricadeView(scene, heightfield) {
         s.mesh.geometry.setDrawRange(start, count);
         s.mesh.material.color.copy(_c2.copy(WHITE).lerp(DARK, broken ? 0.7 : (1 - f) * 0.45));
         s.mesh.matrix.copy(s.frame);
+        if (low) s.mesh.matrix.multiply(_sh.makeScale(1, 0.55, 1));
         if (shakeT > 0) s.mesh.matrix.multiply(_sh.makeTranslation(Math.sin(time * 47 + i) * 0.05, Math.abs(Math.sin(time * 31 + i * 2)) * 0.04, Math.sin(time * 39 + i * 3) * 0.05));
       }
     },

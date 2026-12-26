@@ -3,7 +3,7 @@
 // in place of the card; `settings` is its get / set / preset / reset.
 import { createSettingsPanel } from './settingsPanel.js';
 
-export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, settings }) {
+export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, onStory, settings }) {
   const el = document.createElement('div');
   el.id = 'menu';
   el.innerHTML = `
@@ -15,7 +15,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, s
       #menu button { display: block; width: 100%; margin: 8px 0; padding: 12px; font-family: inherit; font-weight: 600; font-size: 18px; color: #3a2a10; background: #ffe08a; border: none; border-radius: 10px; cursor: pointer; }
       #menu button:hover { background: #fff0b8; }
       #menu button[hidden] { display: none; }
-      #menu button[data-a="settings"] { font-size: 15px; padding: 8px; }
+      #menu button[data-a="settings"], #menu button[data-a="story"] { font-size: 15px; padding: 8px; }
       #menu .card[hidden] { display: none; }
       #menu ul { text-align: left; margin: 16px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.6; opacity: .9; }
       #menu .bg { display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
@@ -111,6 +111,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, s
       <button data-a="main" hidden>Main menu</button>
       <button data-a="continue" hidden>Continue</button>
       <button data-a="new">New game</button>
+      <button data-a="story" hidden>Story</button>
       <button data-a="settings">Settings</button>
       <ul>
         <li><b>WASD</b> move · <b>Shift</b> run · <b>Mouse</b> look</li>
@@ -129,6 +130,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, s
     el.querySelector('.sub').textContent = started ? 'Paused — click anywhere or press Enter to continue' : 'Turn an ocean world into land.';
     btn('resume').hidden = !started;
     btn('main').hidden = !started;
+    btn('story').hidden = !started;
     btn('continue').hidden = started || !save;
     btn('new').hidden = started;
     btn('new').textContent = save ? 'New game' : 'Start';
@@ -142,6 +144,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, s
     if (isPaused() && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); onResume(); }
   });
   btn('resume').onclick = () => onResume();
+  btn('story').onclick = () => onStory();
   btn('main').onclick = () => { onMainMenu(); started = false; render(); };
   btn('new').onclick = () => {
     if (hasSave() && !confirm('Start over? Your saved planet will be lost.')) return;

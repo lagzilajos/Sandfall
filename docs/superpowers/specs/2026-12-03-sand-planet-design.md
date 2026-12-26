@@ -297,8 +297,7 @@ currently comes before the 15 s warning.
 
 ### 7.10 Ending
 - The giant sea monster lives in the Abyss.
-- Defeat it, then fill its lair with sand → the planet is all land → game ends
-  (ending screen).
+- Defeat it, then drain its walled lair; your spaceship is at the bottom → fly home (designer change 2026-12-26).
 
 **Designer change 2026-12-18 (step 7):** the monster lives in a big **vortex (whirlpool) on the far side of the planet**, in the middle of a
 natural **atoll** (`LAIR` in `config.js`: centred 2.95 rad from the pole toward compass 3.5 (not the exact antipode); the pit is 14 m in radius
@@ -309,7 +308,7 @@ The Abyss is open (`planet.open < 4`) `Opens with The Abyss`; then an 8 s ride (
 dock facing the land (`E — take the ferry` / `E — ferry home`); the truck parked on the pad (within 6 m, nobody in it) goes along to the other
 pad with its load. No input, thirst or damage during the ride; the game saves on arrival. The deck is walkable but you can't step off its sides;
 the truck can't drive onto it. Later tasks: pour 3000 sand into the vortex → the boss crawls out; build walls round the vortex (and upgrade
-them) to trap it and shoot it; then fill its hole with 6000 sand → a fly-around and the ending screen.
+them) to trap it and shoot it; then drain its lair and fly home (see the designer change 2026-12-26 below).
 
 **Designer change 2026-12-20 (the hidden dock):** the ferry's home-side dock is not on the home island any more. It stands on a small **rock islet**
 out at sea (`FERRY.islet`: 450 m from the pole toward compass 3.0, 9 m radius of flat land at 0.4 m, a beach sloping into the shallow ring-0 sea,
@@ -342,17 +341,14 @@ it sinks over 4.5 s, the pit drains to a dry sand bowl (task 4's hole), `The sea
 `hole` (fill 0), save. Saved as `lair.boss: { hp, phase }` and `lair.barricade: { tier, hp }` (old saves: full HP, no barricade); a loaded monster
 waits under the water again. Admin keys 8 (-100 HP) and 9 (build the barricade).
 
-**Designer change 2026-12-20 (step 7, task 4: the hole and the ending):** after the win the pit is a dry sand crater (a ~12 m deep bowl with a low
-lip on the beach; the barricade is gone). Sand that lands anywhere in it (within `LAIR.rimIn - 0.5` = 17.5 m of the centre: wider than the vortex's
-14 m, so a throw from the beach reaches it) goes into the hole's counter (`lair.fill`, from 0) toward `LAIR.holeFill` = 6000, and a fresh-sand floor
-rises from the bottom to the rim (by the bowl's volume, so fast in the narrow bottom and slowly near the top; designer change 2026-12-24). Within 120 m a `Monster's hole n / 6000` bar replaces the planet meter. When it is full the stage becomes `done`
-(once: a `done` lair takes no sand and a loaded `done` save never replays anything), the pit's cells become land at beach height in one change (they
-count on the planet meter), the game saves, and a ~14 s **fly-around** plays (`ENDING` in `config.js`: the camera rises over the filled lair, follows
-the great circle across the planet (high enough half way to see its curve, bending over the hidden ferry islet, whose dock is drawn during the trip; designer change 2026-12-24) to the home island and orbits it 150 m up, ending on the hourglass; no input and no HUD, Esc / Space skip it;
-the fog and far plane are pushed out and the coarse terrain ahead is built; afterwards the camera is back with the player at the lair). Then the
-**ending screen**: "The sea is sand.", days played, land made (m²), coins earned, treasures found, crabs beaten, the sea monster, play time, and
-**Keep playing** (back to the game). The counters are saved as `stats` (`{ days, coins, treasures, crabs, time }`; old saves start at 0).
-Admin key 7 adds 1000 to the hole once the monster is beaten; admin key 0 replays the fly-around and the ending screen.
+**Designer change 2026-12-26 (story, draining the lair, the way home; replaces the monster's hole and the fly-around):**
+- **Story:** a new game (never a loaded save) opens a storybook of 5 pages (`ui/storybook.js`: CSS 3D page turns, inline SVG pictures); click / Space / → next, ← back, Esc / Skip leaves, the last page's Begin starts. The pause menu's **Story** button reopens it.
+- **Drain:** after the win (stage `drain`; an old `hole` save becomes this at 0 %) the barricade ring is made complete, keeps the sea out, settles to half height, and the water inside it is pumped out: the truck's water hose aimed at it (over the ring, up to `LAIR_DRAIN.reach` 24 m; burns fuel, does not fill the tank) or a pump held in your hand (its own rate). `LAIR_DRAIN.total` = 3600 sips. HUD `Drain the lair · N %`; the inner water sits 0.1 m above the sea at 0 % and falls to -6.1 m just before the end, then runs out. The pit's floor is a ~12 m deep bowl (`game/drain.js pitFloor`, drawn by `render/lairDrain.js`). No sand can be put inside the ring.
+- **The ship:** at 100 % the spaceship (`render/spaceship.js`) is there, the bowl and lip become walkable ground (`heightfield.pit`), the ring's segment facing the ferry dock opens as a gate, and **E — board your ship** within 4.5 m of the centre. Stage → `done` (the ship is gone, the pit stays dry).
+- **Lift-off:** ~7.5 s (`ENDING` in `config.js`, path `render/liftoff.js`): the hatch shuts, the engines glow, the ship climbs out of the planet, the camera follows, the sky darkens to stars; Space / Esc skip it.
+- **End screen:** "You made it home": crabs defeated (normal and the giant one), times fainted, sand placed (all sand put into the world: thrown, poured, dropped, gun balls, auto-fill, the vortex), land built, play time, coins earned; **Keep playing** / **New game** (confirm, wipe, storybook). Saved as `stats` (new fields `faints`, `sand`, 0 in old saves).
+- Saves where the old ending had already filled the pit keep it as land (no ring, no pit).
+- Admin key 7 pumps 25 % once the monster is beaten; admin key 0 replays the lift-off and the end screen.
 
 ### 7.11 Shop
 On the home island. Sells all upgrades for money. (Some things — stations —

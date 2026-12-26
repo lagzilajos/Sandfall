@@ -2,8 +2,8 @@
 //   body (one merged vertex-coloured mesh): a spiny dark carapace, a lumpy head with bone mandibles and teeth, barnacles, and six tentacles that
 //   curl out over the pit's rim; two claws (an arm stretched to its target + a pincer) that slam the barricade or reach out through a gap; the
 //   eyes (four glowing spheres with slit pupils and soft halos; the big pair on stalks) that are its weak spots; a hit flash; it rises / dives /
-//   sinks by its `rise`, sways and bobs. Phase 3's ground slam shows a glowing ring round the pit first. Once beaten (stage 'hole') it is gone and
-//   render/hole.js draws the dry hole it leaves.
+//   sinks by its `rise`, sways and bobs. Phase 3's ground slam shows a glowing ring round the pit first. Once beaten (stage 'drain') it is gone and
+//   render/lairDrain.js draws the lair to pump out.
 // Draw calls while it shows: body 1, claws 4, stalks 1, eyes 1, pupils 1, halos 1 (+ the ground ring while it glows). Hidden away from the atoll.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -133,7 +133,7 @@ export function createBossView(scene) {
       const l = Math.hypot(camPos.x, camPos.y, camPos.z) || 1;
       const near = Math.acos(Math.max(-1, Math.min(1, (camPos.x * LAIR_DIR.x + camPos.y * LAIR_DIR.y + camPos.z * LAIR_DIR.z) / l))) * R <= SHOW;
       const b = lair.boss, showBoss = near && lair.stage === 'boss' && b.rise > 0.001;
-      root.visible = near && lair.stage === 'boss'; // (after the win the hole is render/hole.js)
+      root.visible = near && lair.stage === 'boss'; // (after the win the lair is render/lairDrain.js)
       yawG.visible = showBoss;
       if (!showBoss) { ring.visible = false; return; }
       yawG.rotation.y = b.yaw;

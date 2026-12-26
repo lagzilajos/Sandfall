@@ -19,6 +19,7 @@ import { stationsToSave, stationsFromSave } from './stations.js';
 import { clockToSave, clockFromSave } from './daynight.js';
 import { gunToSave, gunFromSave, gunStats, burstRefund } from './gun.js';
 import { lairToSave, lairFromSave } from './lair.js';
+import { syncLairPit } from './drain.js';
 import { statsToSave, statsFromSave } from './stats.js';
 
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -90,6 +91,9 @@ export function deserialize(str, heightfield) {
   // the wall (older saves have none): put it in the world before the player's spot is checked, so the wall top and the drained inside count as ground
   const wall = wallFromSave(d.wall);
   heightfield.setWall(wall);
+  // the pumped-out lair is ground below the sea: likewise before the player's spot is checked
+  const lair = lairFromSave(d.lair);
+  syncLairPit(heightfield, lair);
   // Never load into the water: if the saved spot isn't walkable (saved mid-swim), go back to where you last stood, or home.
   let lastSafe = vec3(p.lastSafe) ? new THREE.Vector3().fromArray(p.lastSafe) : pos.clone();
   if (lastSafe.lengthSq() === 0 || !heightfield.walkable(lastSafe)) lastSafe = null;
@@ -127,7 +131,7 @@ export function deserialize(str, heightfield) {
     planet: planetFromSave(d.planet), // older saves: 1 ring open; main.js then works it out from the land (updatePlanet)
     clock: clockFromSave(d.clock), // older saves: morning
     gun: gunFromSave(d.gun, gunStats(up.shop.gun)), // older saves: an empty magazine (and no gun)
-    lair: lairFromSave(d.lair), // older saves: a fresh vortex (nothing in it)
+    lair, // older saves: a fresh vortex (nothing in it); the old hole step: the lair to pump out
     tally: statsFromSave(d.stats), // older saves: every counter at 0
     stations: stationsL.st, stationsAt: stationsL.at, // stationsAt: when it was saved, to refill for the time you were away
     wall, // also already set on the heightfield; null when none was saved
