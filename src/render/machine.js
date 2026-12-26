@@ -11,6 +11,7 @@ import { Batch } from './batch.js';
 import { createSwirl } from './swirl.js';
 import { createRadarScreen } from './radarScreen.js';
 import { createHeadGlow } from './headglow.js';
+import { mirrorMaterial } from './mirrors.js';
 
 const clamp01 = (u) => Math.max(0, Math.min(1, u));
 const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
@@ -114,14 +115,14 @@ function makeBedSand(sd, y0) {
   let sideCount = 0; const row = (j) => Array.from({ length: n }, (_, i) => j * n + i), col = (i) => Array.from({ length: n }, (_, j) => j * n + i);
   side(row(0)); side(row(BN)); side(col(0)); side(col(BN));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, bedSandMat); m.frustumCulled = false; m.userData = { top, noise, y0, fill: -1, n };
+  const m = new THREE.Mesh(g, bedSandMat); m.userData = { top, noise, y0, fill: -1, n };
   return m;
 }
 function setBedSand(m, sd, f) {
   const { top, noise } = m.userData, p = m.geometry.attributes.position.array, lvl = bedSandLevel(sd, f), mound = bedSandMound(sd, f), ny = Math.min(1, f * 4);
   for (let q = 0; q < top.length; q++) p[q * 3 + 1] = lvl + mound * bedSandBump(top[q].u, top[q].v) + noise[q] * ny;
   // side twins keep y0; the top edge vertices (noise 0, bump 0) sit at the flat level
-  m.geometry.attributes.position.needsUpdate = true; m.userData.fill = f;
+  m.geometry.attributes.position.needsUpdate = true; m.geometry.computeBoundingSphere(); m.userData.fill = f; // (the bounds follow the heap: it is culled with the truck)
 }
 
 const _v = new THREE.Vector3(), _up = new THREE.Vector3(), _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _m = new THREE.Matrix4(), _qInv = new THREE.Quaternion();
@@ -196,6 +197,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   const GLASS = new THREE.MeshLambertMaterial({ color: '#9fd3e6', transparent: true, opacity: 0.35, flatShading: true });
   const LAMP = new THREE.MeshBasicMaterial({ color: '#cfc9a0', vertexColors: true, fog: false }); // (vertex coloured: white headlamp lenses, red tail lights) // the headlamps: an unlit (emissive-looking) colour that goes bright at night
   const BEACON = new THREE.MeshBasicMaterial({ color: '#9a5a1c', fog: false }); // the cab roof's orange beacon: unlit, glows and pulses at night
+  const mirrorMats = [mirrorMaterial(K.mirror), mirrorMaterial(K.mirror)]; // (render/mirrors.js puts the live picture on them)
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const headGlow = createHeadGlow(group, heightfield); // the lamps' glow on the ground and their beams (off by day, off under the tarp; no real light)
   let nightNow = 0, beaconT = 0;
@@ -214,7 +216,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
 
   function build(o, i) {
     const root = new THREE.Group(); root.visible = false; group.add(root);
-    const k = o.k, B = new Batch(), G = new Batch(), L = new Batch(), BC = new Batch(), CH = new Batch(); // L: the headlamps, BC: the beacon, CH: the chrome parts
+    const k = o.k, B = new Batch(), G = new Batch(), L = new Batch(), BC = new Batch(), CH = new Batch(), mirrors = [null, null]; // L: the headlamps, BC: the beacon, CH: the chrome parts
     const eye = MACHINE.looks[i].eye, c = o.cab, bd = o.bed, cr = o.crane, s = cr.s;
     // chassis frame and bumpers: the frame is narrower than the body (the running gear stands outside it), the bumpers meet its ends edge to edge
     const bw = o.hw - 0.05, tk = 0.1 * k, fl = 0.12 * k, chh = bw - 0.25 * k;
@@ -371,10 +373,15 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
       const gz = c.z0 + 0.09 * k, gy0 = cy0 + 0.25 * (sill - cy0), gy1 = sill - 0.06 * k;
       for (const yy of [gy0, gy1]) CH.box(0.07 * k, 0.03 * k, 0.03 * k, '#ffffff', sx * (c.hw + 0.025 * k), yy, gz); // the rail's standoffs (1 cm into the side)
       CH.cyl(0.018 * k, 0.018 * k, gy1 - gy0 + 0.04 * k, 6, '#ffffff', sx * (c.hw + 0.055 * k), (gy0 + gy1) / 2, gz);
-      const f = 0.55, my = sill + f * ph, mz = c.z1 - p / 2 - rake * f, xo = c.hw - tap * f;
-      CH.box(0.3 * k, 0.035 * k, 0.035 * k, '#ffffff', sx * (xo + 0.12 * k), my, mz); // the arm (3 cm into the pillar, 5 cm into the mirror)
-      B.box(0.16 * k, 0.26 * k, 0.05 * k, K.dark, sx * (xo + 0.3 * k), my, mz); // the mirror's head ...
-      B.box(0.13 * k, 0.22 * k, 0.01 * k, K.mirror, sx * (xo + 0.3 * k), my, mz - 0.028 * k); // ... and its glass, facing back
+      // the mirror (designer change 2026-12-26: moved forward so the driver sees it, and bigger): a strut forward from the front pillar, under the head, a stub up into it; the head has a raised rim round its glass
+      const f = 0.55, my = sill + f * ph, mz = c.z1 - p / 2 - rake * f, hz = Math.min(c.z1 + 0.24 * k, o.hl + 0.14), mx = sx * (c.hw - 0.02 * k), ax = sx * (c.hw - 0.01 * k), ay = my - 0.18 * k;
+      CH.box(0.035 * k, 0.035 * k, hz + 0.02 * k - mz, '#ffffff', ax, ay, (mz + hz + 0.02 * k) / 2); // the strut (from inside the pillar)
+      CH.box(0.03 * k, 0.08 * k, 0.03 * k, '#ffffff', ax, ay + 0.045 * k, hz + 0.005 * k); // the stub up into the head
+      B.box(0.2 * k, 0.3 * k, 0.05 * k, K.dark, mx, my, hz); // the mirror's head ...
+      for (const e of [-1, 1]) { B.box(0.218 * k, 0.02 * k, 0.022 * k, K.dark, mx, my + e * 0.146 * k, hz - 0.03 * k); B.box(0.024 * k, 0.272 * k, 0.02 * k, K.dark, mx + e * 0.093 * k, my, hz - 0.03 * k); } // ... the rim ...
+      const geo = new THREE.PlaneGeometry(0.18 * k, 0.276 * k), uv = geo.attributes.uv;
+      for (let j = 0; j < uv.count; j++) uv.setX(j, 1 - uv.getX(j)); // (a mirror image: what is on your left shows on the left)
+      const glass = new THREE.Mesh(geo, mirrorMats[sx < 0 ? 0 : 1]); glass.rotation.y = Math.PI; glass.position.set(mx, my, hz - 0.029 * k); root.add(glass); mirrors[sx < 0 ? 0 : 1] = glass; // ... and its glass, facing back, 4 mm proud of the head and inside the rim
     }
     { // the exhaust stack behind the cab's left rear corner, on the pedestal deck: a chrome pipe, a dark heat shield, a tilted rain cap, two brackets to the cab (it stays under the boom's lowest reach)
       const exX = o.rail ? c.hw - 0.1 - 0.065 * k : c.hw - p / 2, exZ = c.z0 - 0.17 * k, y0 = o.ped.yt - 0.02 * k, y1 = Math.min(roofTop + 0.03 * k, cr.py - 0.16 * s - 0.08 * k), er = 0.05 * k;
@@ -614,7 +621,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     const tube = new THREE.Mesh(new Batch().cyl(0.09 * k, 0.09 * k, 1, 8, K.hose, 0, 0, 0.5, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT);
     const nozzle = new THREE.Mesh(new Batch().cyl(0.17 * k, 0.1 * k, 0.4 * k, 8, K.grey, 0, 0, 0.2 * k, Math.PI / 2, 0, 0).mesh(MAT).geometry, MAT); hpitch.add(tube, nozzle);
 
-    return { o, root, radarG, needles, tankGs, reelG, tailG, reel, vacG, vacTailG, vac, gaugeFills, tankFillHs, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, ram, ramRod, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
+    return { o, root, mirrors, radarG, needles, tankGs, reelG, tailG, reel, vacG, vacTailG, vac, gaugeFills, tankFillHs, gears, spinners: gears[0].spinners, heap, sand, bedPt: { x: 0, y: o.deck + 0.9 * k, z: bz }, yaw, boom, outer, inner, tip, cable, hook, jawL, jawR, load, hang: 0.61 * s, s, ram, ramRod, pipeStatic, pipeBoom, spoutG, spoutTube, spoutCollar, pa, spoutDrop: 0.9 * s, pipeOn: false, hyaw, hpitch, tube, nozzle,
       hoseFold: { len: ho.z - bd.z0 - 0.05 * k, yaw: Math.PI, pitch: 0 }, eye, cabZ: cz - 0.1, doorX: -(c.hw + 0.9 * k), doorZ: cz, bump: 0.8 * s, minLen: 0.8 * s, seat: o.seat, spot: o.spot, chestLid, chestFinds, chestPt: { x: o.chest.x, y: o.chest.yt + o.chest.h, z: o.chest.z }, chestTop: o.chest.top };
   }
   // The tarp (curtains rolled down over the covered machine, rolled up once the key is bought) lives in the hangar (render/tarp.js, made by createHangar); without one the calls below do nothing.
@@ -629,10 +636,10 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   let liftNow = MACHINE.craneLift, dropNow = MACHINE.craneDrop;
 
   // The pour pipe's sand stream (built once, in the world frame): a thin body from the spout's end to the ground point plus a pool of grains falling along it; only shown while `pour` ({ to: world ground point }) is given.
-  const STREAM_N = 28, streamG = new THREE.Group(); streamG.visible = false; streamG.frustumCulled = false; scene.add(streamG);
+  const STREAM_N = 28, streamG = new THREE.Group(); streamG.visible = false; scene.add(streamG);
   const streamBody = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 1, 6), heapMat), grains = [], grainOff = [];
-  streamBody.frustumCulled = false; streamG.add(streamBody);
-  for (let i = 0; i < STREAM_N; i++) { const g = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), heapMat); g.frustumCulled = false; streamG.add(g); grains.push(g); grainOff.push(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.16)); }
+  streamG.add(streamBody);
+  for (let i = 0; i < STREAM_N; i++) { const g = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), heapMat); streamG.add(g); grains.push(g); grainOff.push(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.16)); }
   const _sf = new THREE.Vector3(), _sd = new THREE.Vector3(); let streamT = 0;
   function pourStream(dt, L, pour) {
     streamG.visible = !!pour; if (!pour) return;
@@ -683,7 +690,9 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
   }
 
   const view = {
-    group,
+    group, mirrorMats,
+    /** The two mirror glasses of the look in view (left of the driver last). */
+    mirrorGlass() { return cur().mirrors; },
     /** Show look `i` (0..2) at bed upgrade step `step` (0..3: the bed is longer with each), on wheels, or on crawler tracks when `t` is true. */
     setLook(i, t = false, step = 0) {
       look = Math.max(0, Math.min(2, i | 0)); tracks = !!t; bedStep = Math.max(0, Math.min(BED_STEPS - 1, step | 0));
@@ -813,7 +822,7 @@ export function createMachineView(scene, heightfield, tarpRig = null) {
     /** The spot just outside the cab door (left side) at ground level, in world coordinates. */
     doorWorld(out) { const L = cur(); return out.set(L.doorX, 0, L.doorZ).applyQuaternion(group.quaternion).add(group.position); },
     dispose() {
-      scene.remove(group); headGlow.dispose(); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); CHROME.dispose(); GLASS.dispose(); LAMP.dispose(); BEACON.dispose(); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
+      scene.remove(group); headGlow.dispose(); scene.remove(streamG); streamBody.geometry.dispose(); grains.forEach((g) => g.geometry.dispose()); sandSwirl.dispose(); oilSwirl.dispose(); gaugeMat.dispose(); gaugeGeo.dispose(); heapGeo.dispose(); heapMat.dispose(); bedSandMat.dispose(); MAT.dispose(); CHROME.dispose(); GLASS.dispose(); LAMP.dispose(); BEACON.dispose(); mirrorMats.forEach((m) => m.dispose()); radarBody.dispose(); radarRim.dispose(); radarScreen.dispose();
       group.traverse((o) => { if (o.geometry && o.geometry !== heapGeo) o.geometry.dispose(); });
     },
   };

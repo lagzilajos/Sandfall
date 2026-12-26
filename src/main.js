@@ -41,6 +41,7 @@ import { createHut } from './render/hut.js';
 import { createGunShop } from './render/gunshop.js';
 import { createHangar } from './render/hangar.js';
 import { createMachineView } from './render/machine.js';
+import { createMirrors } from './render/mirrors.js';
 import { createHoseLine } from './render/hoseLine.js';
 import { newHose, activeLength, takeBlock as hoseTakeBlock, leash, suckHint as hoseSuckHint, surfaceHit, groundDist, aimDist, vacAim, pourHint } from './game/hose.js';
 import { createMachineBar } from './ui/machineBar.js';
@@ -380,6 +381,8 @@ const hutView = createHut(scene, heightfield);
 const hangarView = createHangar(scene, heightfield);
 const gunshopView = createGunShop(scene, heightfield);
 const machineView = createMachineView(scene, heightfield, hangarView.tarp);
+const mirrors = createMirrors(renderer, scene, machineView); // the truck's live side mirrors
+let mirrorsOn = true; // (the graphics setting)
 const machineBar = createMachineBar(); // bed / grab / fuel, shown instead of the hotbar while you sit in the cab
 // --- the big machine in the world: standing in the hangar, getting in and out, driving from the cab ---
 let inCab = false, seated = false, cabYaw = 0, cabPitch = 0, cabHint = ''; // cabYaw / cabPitch: where you look, relative to the machine's heading
@@ -764,7 +767,7 @@ function applySettings() {
   const q = flagsOf(settings), d = detailFor(settings.detail, q);
   scenery.setQuality(q, d); tufts.setEnabled(q.tufts); tufts.setRange(d.tuftRange); tufts.setSway(q.sway);
   if (q.seaDetail !== seaOn) { seaOn = q.seaDetail; waterLook.setDetail(seaOn, scenery.waterMats); } // (it recompiles the water)
-  seaFar = d.seaFar; props.palms.setSwayFar(d.swayFar); detailView.far = d.puffFar;
+  mirrorsOn = q.mirrors; seaFar = d.seaFar; props.palms.setSwayFar(d.swayFar); detailView.far = d.puffFar;
   applyView();
   baseFov = settings.fov; updateZoom(0, gunAiming);
   input.sensitivity = settings.sensitivity; input.invertY = settings.invertY;
@@ -841,7 +844,7 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { fillShow, startFill, seaGrab, seaGrabView, holeView, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, fillPit, finishHole, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+window.__debug = { mirrors, fillShow, startFill, seaGrab, seaGrabView, holeView, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, fillPit, finishHole, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, seat: () => seated, look: (y, p) => { cabYaw = y; cabPitch = p; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -907,10 +910,11 @@ function renderAll(withHands) {
   const nf = nightFactor(clock); // the little night lights follow the sky (only when it changed)
   if (nf !== _nightSeen.nf) { _nightSeen.nf = nf; hutView.setNight(nf); hangarView.setNight(nf); gunshopView.setNight(nf); stationsView.setNight(nf); evaporator.setNight(nf); machineView.setNight(nf); vortexView.setNight(nf); bossView.setNight(nf); }
   if (scenery.sun.castShadow && shadowSweep-- <= 0) { markShadows(scene); shadowSweep = 20; } // (new things, e.g. a placed wall, join within a third of a second)
+  const overview = cullOn && !fc && !fly.on && !fillShow.on && !ferry.riding; // (not over the ride's or the ending's own cameras)
+  mirrors.update(camera, mirrorsOn && inCab && !seated && !fc && !overview && !surv.passedOut); // (their own small renders, before the frame and out of its draw counts)
   renderer.info.reset();
   const shaking = shakeT > 0 && !fc;
   if (shaking) { const k = 0.09 * Math.min(1, shakeT); _shake.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k); camera.position.add(_shake); } // the boss wakes: a short rumble
-  const overview = cullOn && !fc && !fly.on && !fillShow.on && !ferry.riding; // (not over the ride's or the ending's own cameras)
   if (overview) (cullView || (cullView = createCullView())).render(renderer, scene, camera, player, heightfield, settings.detail, cullDist);
   else renderer.render(scene, camera);
   if (shaking) camera.position.sub(_shake);
@@ -1028,7 +1032,7 @@ function frame(now) {
     inv.wallPlaced = !!heightfield.wall; inv.pumpPlaced = !!pump.placed; updateHotbar();
     updatePumpView(dt, false); machineView.tickTarp(dt); // (the key just bought: the tarp slides off behind the see-through menu)
     if (shopOpen) shopScreen.sync(); else skillTree.sync();
-    hourglass.update(dt, sand.pile, upgrades.levels.crack); terrain.update(camera); renderAll(false);
+    hourglass.update(dt, sand.pile, upgrades.levels.crack, camera); terrain.update(camera); renderAll(false);
     signalReady(); requestAnimationFrame(frame); return;
   }
   ferryView.update(dt, camera.position, fly.on); // the moored boats bob; the islet's dock is drawn only up close (and during the fly-around)
@@ -1039,7 +1043,7 @@ function frame(now) {
     tickPile(sand, dt, stats.pileRate, stats.pileMax);
     if (fly.on) flyFrame(dt, inp); else if (inp.interact) closeEnding();
     updateBenchLabel(false); updateEvapLabel(false);
-    hourglass.update(dt, sand.pile, upgrades.levels.crack); throwFx.update(dt);
+    hourglass.update(dt, sand.pile, upgrades.levels.crack, camera); throwFx.update(dt);
     terrain.update(camera, fly.on ? 40 : undefined); renderAll(false);
     signalReady(); requestAnimationFrame(frame); return;
   }
@@ -1048,7 +1052,7 @@ function frame(now) {
     tickPile(sand, dt, stats.pileRate, stats.pileMax);
     ferryFrame(dt);
     hud.update({ surv, hintText: '', swimming: false, money: wallet.money, showMoney: evap.used });
-    hourglass.update(dt, sand.pile, upgrades.levels.crack); throwFx.update(dt);
+    hourglass.update(dt, sand.pile, upgrades.levels.crack, camera); throwFx.update(dt);
     legs.update(dt, { player, moving: false, sprint: false, swimming: false });
     terrain.update(camera); renderAll(false);
     signalReady(); requestAnimationFrame(frame); return;
@@ -1487,7 +1491,7 @@ function frame(now) {
   if (!inCab) syncCamera(0); // pick up late changes (stomp dip) without advancing the eye smoothing/bob twice
   updateBenchLabel(benchNear);
   updateEvapLabel(evapNear);
-  hourglass.update(dt, sand.pile, upgrades.levels.crack);
+  hourglass.update(dt, sand.pile, upgrades.levels.crack, camera);
   throwFx.update(dt);
   wallGauge.update(dt, heightfield.wall, camera);
   treasureView.update(dt, camera, { lists: [field.list, treasure.finds], collected: treasure.collected, seen: treasure.seen, wall: heightfield.wall });

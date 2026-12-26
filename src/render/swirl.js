@@ -78,7 +78,7 @@ export function createSwirl(parent, { color, kind = 'water' } = {}) {
   const armMat = mat(armTexture(), col), outer = layer(armMat, 4), inner = layer(armMat, 4);
   const ringMats = [mat(ringTexture(), col), mat(ringTexture(), col)], rings = ringMats.map((m) => layer(m, 4));
   const n = SWIRL.drops, fleckMat = mat(null, fleckCol);
-  const flecks = new THREE.InstancedMesh(geo, fleckMat, n); flecks.renderOrder = 4; flecks.frustumCulled = false; group.add(flecks);
+  const flecks = new THREE.InstancedMesh(geo, fleckMat, n); flecks.renderOrder = 4; flecks.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SWIRL.radius * 2); group.add(flecks); // (the flecks never leave this circle: culled with the whirl)
   const a0 = [], size = [];
   for (let i = 0; i < n; i++) { a0.push(rnd(i, 1) * Math.PI * 2); size.push(0.7 + rnd(i, 2) * 0.6); }
   const dummy = new THREE.Object3D();
@@ -94,7 +94,8 @@ export function createSwirl(parent, { color, kind = 'water' } = {}) {
       group.visible = fade > 0 && inDetail(group);
       if (!group.visible) return;
       clock += dt; angle += SWIRL.spin * strength * dt; flow += dt * strength;
-      const R = SWIRL.radius * (0.8 + 0.2 * strength), breath = 1 + 0.05 * Math.sin(clock * 3.1);
+      const R = SWIRL.radius * (0.8 + 0.2 * strength); flecks.boundingSphere.radius = R * 1.1;
+      const breath = 1 + 0.05 * Math.sin(clock * 3.1);
       coreMat.opacity = fade; armMat.opacity = fade * SWIRL.alpha;
       fleckMat.opacity = fade * 0.9;
       core.scale.setScalar(R * 2 * 0.9 * breath);

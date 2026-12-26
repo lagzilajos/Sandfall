@@ -2,6 +2,7 @@
 // gone), the sand falling out of the hole and the pile it makes. Hourglass upgrades widen the hole.
 import * as THREE from 'three';
 import { pileShape } from '../game/sand.js';
+import { frustumOf } from '../game/cullview.js';
 import { placeOnPlanet } from './place.js';
 import { Batch, jitter } from './batch.js';
 
@@ -118,7 +119,7 @@ export function createHourglass(scene, groundH) {
   for (let i = 0; i < N; i++) { pos[i * 3 + 1] = Math.random() * NECK; speed[i] = 1 + Math.random() * 0.5; }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const stream = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#f3d58c', size: 0.045 }));
-  stream.frustumCulled = false; g.add(stream);
+  pg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, NECK / 2, 0), NECK / 2 + 1.5); g.add(stream); // (the whole fall, whatever the grains do: the spent ones parked below don't count)
   // pile
   const pile = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 16), SAND);
   g.add(pile);
@@ -126,20 +127,30 @@ export function createHourglass(scene, groundH) {
   placeOnPlanet(g, { x: 0, y: 1, z: 0 }, groundH);
   scene.add(g);
 
+  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere();
+  /** Can `eye` (the player's camera, whose far plane is the View distance) see the falling sand? */
+  function streamSeen(eye) {
+    g.updateWorldMatrix(true, true);
+    return frustumOf(eye, frustum).intersectsSphere(sphere.copy(pg.boundingSphere).applyMatrix4(stream.matrixWorld));
+  }
+
   return {
     group: g,
-    /** crackLevel: the hourglass upgrade level (0 = hairline crack): a bigger hole and a thicker, faster stream. */
-    update(dt, pileAmount, crackLevel = 0) {
+    /** crackLevel: the hourglass upgrade level (0 = hairline crack): a bigger hole and a thicker, faster stream.
+     *  `eye`: the player's camera; while it can't see the fall, the grains are neither moved nor drawn (designer change 2026-12-26).
+     *  The sand itself keeps coming: that is game/sand.js tickPile, which never looks. */
+    update(dt, pileAmount, crackLevel = 0, eye = null) {
       if (crackLevel !== holeLevel) setHole(crackLevel);
       const w = holeR * 1.6, fall = 1 + crackLevel * 0.25;
       // a thin trickle shows only some of the grains; a broken bottom shows them all
       const shown = Math.round(N * (0.35 + 0.13 * crackLevel));
-      for (let i = 0; i < N; i++) {
+      stream.visible = !eye || streamSeen(eye);
+      for (let i = 0; stream.visible && i < N; i++) {
         let y = pos[i * 3 + 1] - speed[i] * fall * dt;
         if (y < 0.3) { y = NECK - Math.random() * 0.5; pos[i * 3] = (Math.random() - 0.5) * w; pos[i * 3 + 2] = (Math.random() - 0.5) * w; }
         pos[i * 3 + 1] = i < shown ? y : -100;
       }
-      pg.attributes.position.needsUpdate = true;
+      if (stream.visible) pg.attributes.position.needsUpdate = true;
       // the pile: nothing when empty, a small mound for a little sand, up to a big heap when full
       pile.visible = pileAmount >= 0.05;
       const { r, h } = pileShape(pileAmount);

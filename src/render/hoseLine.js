@@ -21,8 +21,8 @@ function tubeMesh(scene, rings, mat) {
     idx.push(a, c, b, b, c, d);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 80); // (positions are relative to the mesh's own origin; the hose is never longer than that)
-  const mesh = new THREE.Mesh(geo, mat); mesh.visible = false; mesh.frustumCulled = false; scene.add(mesh);
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 80); // (positions are relative to the mesh's own origin; worked out again with every rewrite, so it is culled like anything else)
+  const mesh = new THREE.Mesh(geo, mat); mesh.visible = false; scene.add(mesh);
   return { mesh, geo, pos };
 }
 
@@ -37,13 +37,13 @@ export function createHoseLine(scene, heightfield) {
   for (const y of [0.34, 0.72]) pb.cyl(0.098, 0.098, 0.08, 8, ACCENT, 0, y, 0); // two collars
   pb.cyl(0.11, 0.08, 0.16, 8, '#7d868c', 0, PIPE_L - 0.04, 0); // the coupling that takes the hose's end
   const pipeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), pipe = pb.mesh(pipeMat);
-  pipe.matrixAutoUpdate = false; pipe.visible = false; pipe.frustumCulled = false; scene.add(pipe);
+  pipe.matrixAutoUpdate = false; pipe.visible = false; scene.add(pipe);
   const vb = new Batch(); // the vacuum's pipe: a fat sand-coloured tube with a wide flared mouth, ribs and the coupling
   vb.cyl(0.085, 0.085, PIPE_L, 8, VAC_BODY, 0, PIPE_L / 2 + 0.06, 0);
   vb.cyl(0.085, 0.14, 0.2, 8, VAC_ACCENT, 0, 0.1, 0); // the flared mouth (its lip a hair above the ground at the tip)
   for (const y of [0.4, 0.76]) vb.cyl(0.108, 0.108, 0.07, 8, VAC_ACCENT, 0, y, 0); // two ribs
   vb.cyl(0.13, 0.1, 0.16, 8, '#7d868c', 0, PIPE_L + 0.02, 0); // the coupling that takes the hose's end
-  const pipeV = vb.mesh(pipeMat); pipeV.matrixAutoUpdate = false; pipeV.visible = false; pipeV.frustumCulled = false; scene.add(pipeV);
+  const pipeV = vb.mesh(pipeMat); pipeV.matrixAutoUpdate = false; pipeV.visible = false; scene.add(pipeV);
   const swirl = createSwirl(scene, { kind: 'water' }), swirlSand = createSwirl(scene, { kind: 'sand' });
   const V = () => new THREE.Vector3();
   const a0 = V(), b0 = V(), P = V(), D = V(), T = V(), S = V(), U = V(), Q = V(), up = V(), pdir = V(), top = V(), c1 = V(), c2 = V(), base = V(), X = V(), Y = V(), Z = V();
@@ -90,7 +90,7 @@ export function createHoseLine(scene, heightfield) {
           A.pos[k] = P.x; A.pos[k + 1] = P.y; A.pos[k + 2] = P.z;
         }
       }
-      A.geo.attributes.position.needsUpdate = true;
+      A.geo.attributes.position.needsUpdate = true; A.geo.computeBoundingSphere();
       // ---- the pipe: stands up from the tip (sunk into the water when aiming), its coupling at the top
       up.copy(st.tip).normalize();
       pdir.copy(up); if (vac) pdir.multiplyScalar(0.65).addScaledVector(st.right, 0.65).addScaledVector(st.fwd, -0.4).normalize(); // (the vacuum leans off to the right: the crosshair stays clear)
@@ -119,7 +119,7 @@ export function createHoseLine(scene, heightfield) {
           B.pos[k] = P.x; B.pos[k + 1] = P.y; B.pos[k + 2] = P.z;
         }
       }
-      B.geo.attributes.position.needsUpdate = true;
+      B.geo.attributes.position.needsUpdate = true; B.geo.computeBoundingSphere();
       swirlOn = !!(st.sucking && st.aim);
       const sw = vac ? swirlSand : swirl; (vac ? swirl : swirlSand).update(dt, false);
       if (swirlOn) sw.setAt(st.tip, up);
