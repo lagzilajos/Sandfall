@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Heightfield } from './world/heightfield.js';
 import { TerrainChunks } from './render/terrainChunks.js';
 import { createScenery } from './render/scenery.js';
-import { MAX_DT, RADAR } from './config.js';
+import { MAX_DT, RADAR, FERRY } from './config.js';
 import { radarBlips } from './game/radar.js';
 import { spawnState, stepPlayer, cameraFromPlayer, settleInWater } from './player/controller.js';
 import { createInput } from './player/input.js';
@@ -48,7 +48,7 @@ import { newHose, activeLength, takeBlock as hoseTakeBlock, hoseReach, suckHint 
 import { createMachineBar } from './ui/machineBar.js';
 import { newHangar } from './game/hangar.js';
 import { newGunLock } from './game/gunlock.js';
-import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, parkCrane, postDir, clampCraneDrop, craneTarget, machineBox, entryKind, suckSand, suckFuel, suckWater, unloadWater, pourIntoCauldron, suckTarget, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, inSuckRange, tapHold } from './game/machine.js';
+import { newMachine, ensureParked, canEnterMachine, driveMachine, exitSpot, clearWalk, steerCrane, parkCrane, postDir, clampCraneDrop, craneTarget, machineBox, entryKind, suckSand, suckFuel, suckWater, unloadWater, pourIntoCauldron, suckTarget, aimRingAllowed, pourCan, grabBlock, startGrab, finishGrab, pickBlock, pickSand, pourBlock, pourSand, returnLoad, jawFloor, overBed, inSuckRange, tapHold } from './game/machine.js';
 import { newHut, giveKey, keyOffer, unlock, doorPrompt } from './game/hut.js';
 import { createShopScreen } from './ui/shop.js';
 import { buyItem } from './game/shop.js';
@@ -58,7 +58,7 @@ import { newHandSea, aimedAtOpenSea, scoopHandSea, scoopHandBlock, spillHandSea 
 import { newCauldron, seaAvailable, pourIn, pourBlock as cauldronPourBlock, stirBlock, stirTick, autoStirTick, syncCauldron, takeBlock, takeFuel, fuelPumpFromCauldron, cauldronHint } from './game/cauldron.js';
 import { createCauldron } from './render/cauldron.js';
 import { setObstacleRadius, setObstacleEnabled, setMachineObstacle, OBSTACLES, JETTY_OBSTACLES, HUT_DOOR_ID, HANGAR_DOOR_ID, TARP_ID } from './world/collision.js';
-import { DOCKS, dockAt, ferryBlock, ferryHint, truckOnPad, rideTarget, ridePhase, seaPoint, adminFerryStop } from './game/ferry.js';
+import { DOCKS, dockAt, ferryBlock, ferryHint, truckOnPad, rideTarget, ridePhase, seaPoint, adminFerryStop, bargeSize, rollPlan, rollPose } from './game/ferry.js';
 import { createFerryView } from './render/ferry.js';
 import { newSeaGrab, seaGrabTick, seaGrabDip, seaGrabDark } from './game/seagrab.js';
 import { createSeaGrabView } from './render/seagrab.js';
@@ -385,8 +385,8 @@ const vortexSink = lairSink(lair, onVortexTake); // where thrown / poured / drop
 /** The last drop is out: the ship is there, the gate opens. */
 function lairDry() { syncLair(); hud.ringToast('There it is \u2014 your ship!'); save(); }
 const _lairHit = new THREE.Vector3();
-const _fPos = new THREE.Vector3(), _fHead = new THREE.Vector3(), _fSide = new THREE.Vector3(), _fLook = new THREE.Vector3();
-const crabCtx = { hf: heightfield, clock, playerPos: null, surv: null, stations, inCab: false }; // (filled each frame: no allocation)
+const _bargeAt = new THREE.Vector3(), _fPos = new THREE.Vector3(), _fHead = new THREE.Vector3(), _fSide = new THREE.Vector3(), _fLook = new THREE.Vector3();
+const crabCtx = { hf: heightfield, clock, playerPos: null, surv: null, stations, inCab: false, bar: null }; // (filled each frame: no allocation)
 for (const sp of STATION_SPOTS) OBSTACLES.push({ kind: 'circle', dir: sp.dir, radius: 0.6, top: -Infinity }); // solid once built
 const STATION_SOLID = [0, 0.6, 1.0, 1.45]; // by level, metres
 /** Keep each station's solid circle in step with what is built. */
@@ -813,18 +813,34 @@ function ferryE(dock) {
 /** One frame of the ride (FERRY.ride s): input is ignored, nothing hurts and you don't get thirsty; the world keeps going (the pile, the boiling). Returns true while it runs. */
 function ferryFrame(dt) {
   ferry.t += dt;
-  const ph = ridePhase(ferry.t);
-  if (ph.view === 'to' && !ferry.arrived) { ferry.arrived = true; arriveAt(ferry.target, ferry.truck); ferryView.setRide(null); camera.up.set(0, 1, 0); }
+  const ph = ridePhase(ferry.t, ferry.truck);
+  if ((ph.view === 'to' || ph.view === 'roll') && !ferry.arrived) { ferry.arrived = true; arriveAt(ferry.target, ferry.truck); ferryView.setRide(null); camera.up.set(0, 1, 0); }
   if (ph.view === 'sea') {
     seaPoint(ferry.from, ferry.target.dock, ph.sea, _fPos, _fHead);
     ferryView.setRide(_fPos, _fHead);
+    const size = bargeSize(stats.machine.body, stats.machine.tracks), barge = ferryView.setTow(_fPos, _fHead, size); // the barge behind, the truck on its deck
+    if (ferry.truck) rideTruck(dt, barge.localToWorld(_bargeAt.set(0, 0, size.originAt)), _fHead, FERRY.barge.deck, 0);
     _fSide.crossVectors(_fPos, _fHead);
-    camera.position.copy(_fPos).multiplyScalar(PLANET_RADIUS + 6.5).addScaledVector(_fHead, -15).addScaledVector(_fSide, 8);
-    camera.up.copy(_fPos); camera.lookAt(_fLook.copy(_fPos).multiplyScalar(PLANET_RADIUS + 1.2).addScaledVector(_fHead, 2.5));
-  } else syncCamera(dt);
+    camera.position.copy(_fPos).multiplyScalar(PLANET_RADIUS + 6.5 + size.len * 0.3).addScaledVector(_fHead, -15 - size.len * 0.6).addScaledVector(_fSide, 8 + size.len * 0.7);
+    camera.up.copy(_fPos); camera.lookAt(_fLook.copy(_fPos).multiplyScalar(PLANET_RADIUS + 1.2).addScaledVector(_fHead, -size.len * 0.45));
+  } else if (ph.view === 'roll') { // at the other dock: the truck rolls off the barge and up the beach beside the jetty
+    const dock = ferry.target.dock, size = bargeSize(stats.machine.body, stats.machine.tracks), heightAt = (d) => heightfield.baseGroundHeight(d);
+    const plan = rollPlan(dock, size, heightAt), pose = rollPose(dock, plan, ph.roll, heightAt), inland = _fHead.copy(dock.axis).negate();
+    ferryView.setRide(null);
+    ferryView.moorBarge(dock.local(plan.centre, plan.across), inland, size, FERRY.barge.deck - Math.max(-0.25, heightAt(dock.local(plan.shore - 2, plan.across))));
+    rideTruck(dt, dock.local(pose.along, plan.across), inland, pose.h, ph.roll > 0.1 && ph.roll < 0.95 ? 8 : 0);
+    const mid = (plan.from + plan.to) / 2;
+    _fPos.copy(dock.local(mid + 3, plan.across - 9 - size.len)); camera.up.copy(_fPos);
+    camera.position.copy(_fPos).multiplyScalar(PLANET_RADIUS + 3.5 + size.len * 0.6); camera.lookAt(_fLook.copy(dock.local(mid, plan.across)).multiplyScalar(PLANET_RADIUS + 1));
+  } else { ferryView.hideBarge(); if (ferry.arrived && ferry.truck) { syncMachine(); camera.up.set(0, 1, 0); } syncCamera(dt); }
   ferryView.setFade(ph.fade);
-  if (ph.done) { ferry.riding = false; ferryView.setFade(0); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'The rock islet'); save(); }
+  if (ph.done) { ferry.riding = false; ferryView.setFade(0); ferryView.hideBarge(); hud.toast(ferry.target.dock.id === 'lair' ? 'The lair atoll' : 'The rock islet'); save(); }
   return ferry.riding;
+}
+/** The truck's picture during a ride (on the barge or rolling off): at `at` (any length), facing `heading`, its origin `h` m above the sea. */
+function rideTruck(dt, at, heading, h, driving) {
+  machineView.setPose(at, heading); const g = machineView.group; g.position.setLength(PLANET_RADIUS + h); g.updateMatrixWorld(true);
+  _mvArgs.driving = driving; _mvArgs.hose = null; _mvArgs.grab = null; _mvArgs.pour = null; _mvArgs.bedFill = machine.bed / Math.max(1, stats.machine.bedMax); machineView.update(dt, _mvArgs);
 }
 // --- the settings (ui/settingsPanel.js, game/settings.js): each applies at once ---
 let settings = loadSettings();
@@ -1013,10 +1029,12 @@ function renderAll(withHands) {
 }
 
 /** The self-stirring paddle's work, every frame the game runs (near you or not; a paused game never gets here, so menu time is not caught up). */
-let autoStirring = false;
+let autoStirring = false, handStirring = false; // handStirring: you held the click at the pot last frame
 function tickCauldron(dt) {
   const r = autoStirTick(cauldron, dt, stats.cauldron); autoStirring = r.active;
   if (r.done) save();
+  // the pot's picture follows its contents every frame, also while you sit in the truck sucking its fuel (designer change 2026-12-26)
+  cauldronView.setState(cauldron, stats.cauldron); cauldronView.update(dt, handStirring || autoStirring); handStirring = false;
 }
 /** Water you can no longer see counts as gone: a few times a second, a wall whose drawn surface is down at its lowest ground is emptied. */
 let wallDryTimer = 0;
@@ -1230,7 +1248,7 @@ function frame(now) {
     // hold click next to a complete cauldron: stir (whatever is in your hand; the click does nothing else meanwhile)
     const stirring = nearCauldron && !!inp.fireHeld && !stirBlock(cauldron, stats.cauldron);
     if (stirring) { inp.throw = false; if (!autoStirring && stirTick(cauldron, dt, stats.cauldron)) { hands.throwFlick(); save(); } }
-    cauldronView.setState(cauldron, stats.cauldron); cauldronView.update(dt, stirring || autoStirring);
+    handStirring = stirring;
     const findNow = swimming ? null : findInReach(treasure, heightfield, player.pos, player.forward, field.list); // a find you could pick up (uncovered, in reach)
     // the trophy shelf: aim at a filled spot to take it back, at an empty one (or just stand at the shelf) to put a find there
     _view.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -1567,11 +1585,15 @@ function frame(now) {
     hud.update({ surv, hintText: swimming ? (stationNow ? stationHint(stations, stationNow) : '') : hintText, swimming, money: wallet.money, showMoney: evap.used, hold });
     updateHotbar();
   }
+  if (inCab) { // (the E that got you in was handled mid-way through the on-foot code, which may have shown its aiming rings again: they go)
+    if (!aimRingAllowed(inCab, craneMode)) marker.visible = false;
+    wallMarker.mesh.visible = false; wallView.setGhost(null); pumpStation.setGhost(heightfield.wall, null); ghostCheck = null;
+  }
   seaGrabView.update(dt, seaGrab, player); hud.setUnder(seaGrabDark(seaGrab));
   bossFrame(dt); // the sea monster (step 7 task 3)
   barricadeView.update(dt, lair.barricade, camera.position, inCab || surv.passedOut ? -1 : barricadeSlot, lair.stage === 'vortex' || lair.stage === 'boss', lair.stage === 'drain' || lair.stage === 'done', isDry(lair) ? GATE_SEGMENT : -1);
-  crabCtx.playerPos = player.pos; crabCtx.surv = surv; crabCtx.inCab = inCab;
-  if (tickCrabs(crabs, crabCtx, dt).hit > 0) hud.crabHit(); // the night crabs walk, wash and shoot bubbles
+  crabCtx.playerPos = player.pos; crabCtx.surv = surv; crabCtx.inCab = inCab; crabCtx.bar = lair.stage === 'boss' ? lair.barricade : null;
+  { const o = tickCrabs(crabs, crabCtx, dt); if (o.broke) { syncBarricadeSolids(); hud.toast('A barricade broke!'); } if (o.hit > 0) hud.crabHit(); } // the night crabs walk, wash and shoot bubbles
   crabsView.update(dt, crabs);
   if (!inCab && !surv.passedOut) hud.setGunCross(gunCrossR); else hud.setGunCross(null);
   if (liveBalls(gun) > 0 || gun.cd > 0 || gun.kick > 0) { // the sand gun's balls fly, hit crabs and land (a puff each: sand grains on land, a splash on water)

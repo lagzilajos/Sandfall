@@ -187,6 +187,9 @@ export function unloadWater(m, evap, dt, ms) {
  *  `glass` / `evap` / `carrying` are ignored (the old arguments, kept so callers keep their shape); `pot`: metres from the machine to the cauldron (Infinity = out of range). Returns 'fuel' | null. */
 export function suckTarget(glass, pot, evap = false, carrying = false) { return pot < Infinity ? 'fuel' : null; }
 
+/** May the aiming ring on the ground be drawn? On foot (the throw ring) and in crane mode (where the grab hangs); never while driving. */
+export const aimRingAllowed = (inCab, craneMode) => !inCab || !!craneMode;
+
 /** Pour the truck's water tank into the cauldron's seawater (the pot's `sea` ingredient, whole recipe `cs.recipe.sea`; the water hose, aimed at the cauldron; burns nothing). `cs` = cauldronStats.
  *  Refuses with 'empty' (nothing in the tank) | 'full' (the pot needs no more seawater, or fuel is waiting in it). Read the result before the next call. */
 const _pr = { ok: false, taken: 0, reason: undefined };

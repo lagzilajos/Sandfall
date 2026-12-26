@@ -27,6 +27,11 @@ const STONES = tones('#8f8b84'), BRICKS = tones('#b5593a');
 const END = lam('#c99660'); // the sawn ends of the logs
 const GAUGE_R = 0.06; // the sight tube's radius
 const PUFFS = 8, PUFF_LIFE = 3.2;
+/** The night light of the fire (designer change 2026-12-26: one big billboard cut the ground and showed as a pale slab against the sky): a soft round
+ *  pool laid on the ground (`radius` m) and a small sprite round the flames (`sprite` m across, its lower edge above the ground). */
+export const FIRE_GLOW = { color: '#ff9a3c', radius: 3.6, strength: 0.34, sprite: 1.8, spriteY: 0.95 };
+/** The ground pool's brightness 0..1 at `r` 0..1 of its radius: full in the middle, smoothly to nothing at the rim. Pure. */
+export function poolShade(r) { const k = Math.max(0, 1 - r * r); return k * k; }
 const COAL = new THREE.Color('#5a2410'), HOT = new THREE.Color('#ff8a1f'), HOTTER = new THREE.Color('#ffd25a');
 
 export function createEvaporator(scene, heightfield) {
@@ -41,6 +46,33 @@ export function createEvaporator(scene, heightfield) {
   })();
   const haloMat = new THREE.SpriteMaterial({ map: haloTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   let night = 0;
+  // the pool of light on the ground (additive: black at its rim adds nothing)
+  const poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  let poolDirty = true;
+  heightfield.onChange?.(() => { poolDirty = true; });
+  function poolGeometry(cx, cz) {
+    const NR = 8, NA = 32, pos = [], col = [], idx = [], c = new THREE.Color(FIRE_GLOW.color);
+    for (let i = 0; i <= NR; i++) {
+      const r = i / NR, v = FIRE_GLOW.strength * poolShade(r);
+      for (let j = 0; j < NA; j++) { const a = (j / NA) * Math.PI * 2; pos.push(cx + Math.cos(a) * r * FIRE_GLOW.radius, 0.05, cz + Math.sin(a) * r * FIRE_GLOW.radius); col.push(c.r * v, c.g * v, c.b * v); }
+    }
+    for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++) { const a = i * NA + j, b = i * NA + (j + 1) % NA; idx.push(a, b, a + NA, b, b + NA, a + NA); }
+    const geo = new THREE.BufferGeometry(); geo.setIndex(idx);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return geo;
+  }
+  const _d = new THREE.Vector3();
+  /** Lay the pool's vertices on the ground (only when the ground or the look has changed). */
+  function drapePool(mesh) {
+    const p = mesh.geometry.attributes.position, R = g.position.length() - heightfield.groundHeight(EVAPORATOR_DIR);
+    g.updateMatrixWorld(true);
+    for (let i = 0; i < p.count; i++) {
+      g.localToWorld(_d.set(p.getX(i), 0, p.getZ(i))).normalize();
+      g.worldToLocal(_d.multiplyScalar(R + heightfield.groundHeight(_d) + 0.05));
+      p.setXYZ(i, _d.x, _d.y, _d.z);
+    }
+    p.needsUpdate = true; mesh.geometry.computeBoundingSphere(); poolDirty = false;
+  }
   const seaMat = new THREE.MeshLambertMaterial({ color: '#9cc9bd', transparent: true, opacity: 0.9 });
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
@@ -190,8 +222,9 @@ export function createEvaporator(scene, heightfield) {
       f.userData = { h, base: fire[1], i, on: true }; return f;
     });
     mergeStatic(body, SOLID); if (wheel) mergeStatic(wheel, SOLID);
-    const halo = new THREE.Sprite(haloMat); halo.position.set(fire[0], fire[1] + 1.0, fire[2]); halo.visible = false; halo.renderOrder = 3; body.add(halo);
-    return { fire, steam, top, hx, hz, flames, coals, halo };
+    const halo = new THREE.Sprite(haloMat); halo.position.set(fire[0], Math.max(FIRE_GLOW.spriteY, fire[1] + 0.6), fire[2]); halo.visible = false; halo.renderOrder = 3; body.add(halo);
+    const pool = new THREE.Mesh(poolGeometry(fire[0], fire[2]), poolMat); pool.visible = false; pool.renderOrder = 3; body.add(pool); poolDirty = true;
+    return { fire, steam, top, hx, hz, flames, coals, halo, pool };
   }
 
   // steam pool
@@ -251,7 +284,7 @@ export function createEvaporator(scene, heightfield) {
       const flick = boiling ? 0.5 + 0.5 * Math.sin(clock * 17) * Math.sin(clock * 6.3 + 1) : 0;
       fireMat.color.copy(COAL).lerp(HOT, glow * (0.75 + 0.25 * flick));
       flameMat.opacity = 0.55 + 0.4 * glow;
-      { const on = night > 0.02 && glow > 0.05; fx.halo.visible = on; if (on) { haloMat.opacity = 0.65 * glow * night * (0.85 + 0.15 * flick); fx.halo.scale.setScalar(3.4 + 1.2 * fireK + 0.2 * flick); } }
+      { const on = night > 0.02 && glow > 0.05; fx.halo.visible = fx.pool.visible = on; if (on) { if (poolDirty) drapePool(fx.pool); poolMat.opacity = glow * night * (0.85 + 0.15 * flick); haloMat.opacity = 0.5 * poolMat.opacity; fx.halo.scale.setScalar(FIRE_GLOW.sprite + 0.08 * flick); } }
       for (const f of fx.flames) {
         const on = glow > 0.05 && f.userData.on;
         f.visible = on;

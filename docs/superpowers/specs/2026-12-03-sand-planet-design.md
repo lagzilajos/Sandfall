@@ -332,7 +332,7 @@ truck's bed if it is parked within 8 m; HP 60), upgrades it to stone (150 coins,
 half its tier's price. Standing segments are solid; a missing or broken (0 HP) one is a gap. At stage `boss` the monster waits under the water
 until all 8 stand or 60 s pass (hint `Build the barricade around the vortex`), rises, and fights from the pit day and night: HP 900, 3 phases of 300
 (`Sea monster — phase n` bar in the vortex bar's place), eyes ×3, a punch 1; between phases it dives for 3 s (untouchable, the barricade shakes).
-Phase 1: a ring of 12 slow big bubbles every 6 s (15 health; they drift over walls), 2 big hunting crabs every 20 s (they appear just outside the
+Phase 1: a ring of 12 slow big bubbles every 6 s (15 health; a standing barricade segment stops them, designer change 2026-12-26), 2 big hunting crabs every 20 s (they appear just outside the
 ring and go for you day or night), a claw slam on the segment it faces every 8 s (15 HP). Phase 2: two rings every 4.5 s, shifting eyes, 3 crabs every
 15 s, slams every 4 s. Phase 3: a spiral stream of 14 every 3 s, a ground slam every 9 s (1 s glow, then 25 health within 6 m outside the pit
 edge), 4 crabs every 12 s. While any gap is open it heals 2 HP/s (capped at its phase's start) and swipes a claw out through a gap every 3.5 s (20
@@ -340,6 +340,8 @@ health within 8 m of the gap's outside). Passing out mid-fight: you wake at the 
 it sinks over 4.5 s, the pit drains to a dry sand bowl (task 4's hole), `The sea monster is beaten!`, its crabs stop hunting, stage →
 `hole` (fill 0), save. Saved as `lair.boss: { hp, phase }` and `lair.barricade: { tier, hp }` (old saves: full HP, no barricade); a loaded monster
 waits under the water again. Admin keys 8 (-100 HP) and 9 (build the barricade).
+
+**Designer change 2026-12-26 (the lair's look, the barge, the cab).** The sea monster looks ancient and overgrown (`render/bossDeco.js`): chamfered shell plates in mossy tones, barnacle clusters, pink and orange coral, anemones, moss, and seaweed swaying from its shell and claws (same size, hit spheres and eyes). Its bubbles can **not pass a standing barricade segment**: they burst on the wall and take `BOSS.bubbleWallDmg` (2) HP off it; through a missing or broken segment they reach you (`wallHit`, `game/barricade.js`). The ferry **tows a barge** on two ropes; a truck that stood on the pad rides on its deck and at the other dock rolls off onto the beach beside the jetty (`FERRY.roll` 3.4 s more). The night light round the evaporator's fire is a soft round pool on the ground plus a small glow round the flames (it was one big billboard that showed as a pale slab). In the truck everything stays current: the fuel pot's picture empties while you suck it dry, and the aiming ring shows only in crane mode (never while driving).
 
 **Designer change 2026-12-26 (story, draining the lair, the way home; replaces the monster's hole and the fly-around):**
 - **Story:** a new game (never a loaded save) opens a storybook of 5 pages (`ui/storybook.js`: CSS 3D page turns, inline SVG pictures); click / Space / → next, ← back, Esc / Skip leaves, the last page's Begin starts. The pause menu's **Story** button reopens it.

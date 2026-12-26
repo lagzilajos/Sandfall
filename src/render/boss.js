@@ -1,12 +1,12 @@
 // The sea monster (step 7 task 3): a huge crab-kraken in the lair's pit, drawn from game/boss.js's state.
-//   body (one merged vertex-coloured mesh): a spiny dark carapace, a lumpy head with bone mandibles and teeth, barnacles, and six tentacles that
-//   curl out over the pit's rim; two claws (an arm stretched to its target + a pincer) that slam the barricade or reach out through a gap; the
+//   body (render/bossDeco.js: ancient and overgrown, designer change 2026-12-26): a plated carapace with barnacles, coral, anemones and moss, a lumpy head
+//   with bone mandibles and teeth, six tentacles that curl out over the pit's rim, swaying seaweed on its rim and claws; two claws (an arm stretched to its target + a pincer) that slam the barricade or reach out through a gap; the
 //   eyes (four glowing spheres with slit pupils and soft halos; the big pair on stalks) that are its weak spots; a hit flash; it rises / dives /
 //   sinks by its `rise`, sways and bobs. Phase 3's ground slam shows a glowing ring round the pit first. Once beaten (stage 'drain') it is gone and
 //   render/lairDrain.js draws the lair to pump out.
-// Draw calls while it shows: body 1, claws 4, stalks 1, eyes 1, pupils 1, halos 1 (+ the ground ring while it glows). Hidden away from the atoll.
+// Draw calls while it shows: body 1, seaweed 2 (the claws' bunches are one instanced mesh), claws 4, stalks 1, eyes 1, pupils 1, halos 1 (+ the ground ring while it glows). Hidden away from the atoll.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bodyGeometry, armGeometry, pincerGeometry, weedGeometry, weedMaterial, rimRoots, clawRoots } from './bossDeco.js';
 import { PLANET_RADIUS as R } from '../config.js';
 import { LAIR_DIR, LAIR_QUAT } from '../world/landmarks.js';
 import { atollHeight } from '../world/seabed.js';
@@ -14,77 +14,7 @@ import { EYES, bodyLift, eyeLocal, SLAM_HIT, SLAM_TIME, SWIPE_HIT, SWIPE_TIME, G
 import { segMid, segBearing } from '../game/barricade.js';
 
 const SHOW = 700;
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
-class Batch {
-  constructor() { this.list = []; }
-  add(geo, color, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.deleteAttribute('uv'); if (g.attributes.normal) g.deleteAttribute('normal');
-    g.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz)));
-    _c.set(color);
-    const n = g.attributes.position.count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    this.list.push(g); return this;
-  }
-  /** A tapered tube from a to b (radii ra, rb). */
-  tube(a, b, ra, rb, color, seg = 7) {
-    const d = new THREE.Vector3().subVectors(b, a), len = d.length();
-    const g = new THREE.CylinderGeometry(rb, ra, len, seg).toNonIndexed();
-    g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)));
-    return this.add(g, color, 0, 0, 0);
-  }
-  geo() { const g = mergeGeometries(this.list); g.computeVertexNormals(); return g; }
-}
-const ICO = new THREE.IcosahedronGeometry(1, 2), ICO1 = new THREE.IcosahedronGeometry(1, 1), CONE = new THREE.ConeGeometry(1, 1, 6), SPH = new THREE.SphereGeometry(1, 8, 6);
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const COL = { shell: '#1f2b33', shell2: '#28363f', ridge: '#5a1d2b', belly: '#3a3440', head: '#2c3a44', bone: '#d8cfb0', barn: '#a9a596', tent: '#3b2533', tent2: '#58303f', claw: '#6e1c28', clawTip: '#e1d6b4' };
-
-function bodyGeometry() {
-  const B = new Batch();
-  B.add(ICO, COL.shell, 0, 2.2, 0, 5.2, 2.6, 4.6); // carapace
-  B.add(ICO1, COL.shell2, 0, 3.4, -0.6, 4.0, 1.9, 3.3); // the raised back plate
-  B.add(ICO1, COL.belly, 0, 0.6, 0.4, 4.6, 1.6, 4.2); // underside, lower and wider at the front
-  for (let i = 0; i < 9; i++) { // spines along the back and round the edge
-    const a = (i / 9) * Math.PI * 2, r = i % 2 ? 3.3 : 2.0, x = Math.sin(a) * r, z = Math.cos(a) * r * 0.85 - 0.6;
-    B.add(CONE, COL.ridge, x, 4.6 - (r - 2) * 0.55, z, 0.42, 1.8, 0.42, z * 0.08, 0, -x * 0.1);
-  }
-  for (let i = 0; i < 4; i++) B.add(CONE, COL.ridge, 0, 5.3 - i * 0.05, -2.4 + i * 1.1, 0.5, 1.6, 0.5, -0.2, 0, 0); // the crest
-  B.add(ICO1, COL.head, 0, 3.6, 3.4, 2.6, 1.8, 1.9); // head
-  for (const s of [-1, 1]) {
-    B.add(CONE, COL.bone, s * 0.95, 2.35, 5.1, 0.32, 1.7, 0.32, 0.5, 0, s * 0.35); // mandibles (sunk into the head)
-    B.add(CONE, COL.bone, s * 1.6, 2.9, 4.7, 0.26, 1.3, 0.26, 0.65, 0, s * 0.6);
-  }
-  for (let i = 0; i < 7; i++) { const x = -0.9 + i * 0.3; B.add(CONE, COL.bone, x, 2.95, 5.0 - Math.abs(x) * 0.25, 0.09, 0.4, 0.09, Math.PI, 0, 0); } // teeth hanging from the lip
-  const r = (() => { let s = 9; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-  for (let i = 0; i < 16; i++) { // barnacles on the shell (sunk halfway)
-    const a = r() * Math.PI * 2, t = 0.35 + r() * 0.5, x = Math.sin(a) * 5.2 * t, z = Math.cos(a) * 4.6 * t;
-    const y = 2.2 + 2.6 * Math.sqrt(Math.max(0, 1 - t * t)) - 0.12;
-    B.add(SPH, COL.barn, x, y, z, 0.22 + r() * 0.18, 0.16, 0.22 + r() * 0.18);
-  }
-  for (let k = 0; k < 6; k++) { // tentacles curling over the rim and down the pit wall
-    const a = Math.PI * 0.2 + (k / 6) * Math.PI * 1.6 + Math.PI, pts = [];
-    for (let j = 0; j <= 6; j++) { const t = j / 6, rr = 4.0 + t * 9.5, y = 1.0 + Math.sin(t * Math.PI) * 2.6 - t * t * 4.0; pts.push(V(Math.sin(a + t * 0.35) * rr, y, Math.cos(a + t * 0.35) * rr)); }
-    for (let j = 0; j < 6; j++) B.tube(pts[j], pts[j + 1], 0.95 * (1 - j / 7) + 0.12, 0.95 * (1 - (j + 1) / 7) + 0.1, j & 1 ? COL.tent2 : COL.tent);
-  }
-  return B.geo();
-}
-/** The claw's arm: a tube along +z from 0 to 1 (scaled to length). */
-function armGeometry() {
-  const B = new Batch();
-  B.tube(V(0, 0, -0.4), V(0, 0, 1.0), 0.85, 0.55, COL.claw, 8);
-  for (let i = 1; i < 5; i++) B.add(SPH, COL.ridge, 0, 0, i * 0.2, 0.75 - i * 0.05, 0.75 - i * 0.05, 0.08); // joints (rings proud of the arm)
-  return B.geo();
-}
-/** The pincer, its palm at the origin, fingers along +z. */
-function pincerGeometry() {
-  const B = new Batch();
-  B.add(ICO1, COL.claw, 0, 0, 0.6, 1.25, 0.95, 1.6);
-  B.add(CONE, COL.clawTip, 0, 0.55, 2.6, 0.5, 2.4, 0.4, Math.PI / 2 + 0.2, 0, 0);
-  B.add(CONE, COL.clawTip, 0, -0.45, 2.4, 0.4, 2.0, 0.34, Math.PI / 2 - 0.2, 0, 0);
-  return B.geo();
-}
 export function createBossView(scene) {
   const root = new THREE.Group(); root.position.copy(LAIR_DIR).multiplyScalar(R); root.quaternion.copy(LAIR_QUAT); root.visible = false; scene.add(root);
   const yawG = new THREE.Group(); root.add(yawG);
@@ -97,6 +27,10 @@ export function createBossView(scene) {
     const arm = new THREE.Mesh(armGeo, mat), pincer = new THREE.Mesh(pincerGeo, mat); g.add(arm); g.add(pincer);
     return { side, g, arm, pincer };
   });
+  // the seaweed: the rim's strands move with the body; the claws' bunches hang straight down wherever the pincers are
+  const weed = weedMaterial();
+  bodyG.add(new THREE.Mesh(weedGeometry(rimRoots()), weed.mat));
+  const clawWeed = new THREE.InstancedMesh(weedGeometry(clawRoots(), 23), weed.mat, 2); clawWeed.frustumCulled = false; bodyG.add(clawWeed);
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffe23a' });
   const eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), eyeMat, EYES.length); bodyG.add(eyes);
   const pupils = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#120a06' }), EYES.length); bodyG.add(pupils);
@@ -142,7 +76,7 @@ export function createBossView(scene) {
       bodyG.rotation.z = Math.sin(time * 0.7) * 0.02 + (dying ? (1 - b.rise) * 0.5 : 0);
       bodyG.rotation.x = Math.sin(time * 0.5) * 0.015 + (dying ? -(1 - b.rise) * 0.3 : 0);
       const flash = b.flash > 0 ? b.flash / 0.15 : 0;
-      mat.emissive.setRGB(0.9 * flash, 0.9 * flash, 0.9 * flash);
+      mat.emissive.setRGB(0.9 * flash, 0.9 * flash, 0.9 * flash); weed.mat.emissive.copy(mat.emissive); weed.time.value = time;
       eyeMat.color.set(b.phase >= 2 ? '#ff4a2a' : b.phase === 1 ? '#ffb02a' : '#ffe23a'); haloMat.color.copy(eyeMat.color);
       // eyes, pupils (slits facing forward), halos and the stalks of the big pair
       for (let i = 0; i < EYES.length; i++) {
@@ -178,6 +112,11 @@ export function createBossView(scene) {
         if (dying) _rest.y -= 2;
         aim(c, _rest, open);
       }
+      claws.forEach((c, i) => { // each claw's weed: at its palm, upright
+        _w.set(0, 0, c.pincer.position.z + 0.6).applyQuaternion(c.g.quaternion).add(c.g.position);
+        clawWeed.setMatrixAt(i, _M.compose(_w, _Q.identity(), _S.set(1, 1, 1)));
+      });
+      clawWeed.instanceMatrix.needsUpdate = true;
       // the ground slam's warning glow
       ring.visible = b.groundTele >= 0;
       if (ring.visible) ringMat.opacity = 0.35 + 0.35 * Math.abs(Math.sin(time * 18));

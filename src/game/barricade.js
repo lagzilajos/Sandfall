@@ -36,6 +36,17 @@ export function builtCount(bar) { let n = 0; for (let i = 0; i < SEGMENTS; i++) 
 export const health = (bar, i) => { const m = maxHp(bar, i); return m > 0 ? Math.max(0, Math.min(1, bar.hp[i] / m)) : 0; };
 
 const _l = new THREE.Vector3();
+/** The sea monster's big bubbles burst this many metres from the centre toward a segment's middle: just short of the wall's inner face. */
+export const BURST_R = MID_R - B.thick - 0.45;
+/** The standing segment a bubble runs into as it moves from `from` to `to` (unit or any-length positions), flying outward; -1 when none (a gap lets it through). */
+export function wallHit(bar, from, to) {
+  lairLocal(from, _l); const r0 = Math.hypot(_l.x, _l.z);
+  lairLocal(to, _l); const r1 = Math.hypot(_l.x, _l.z);
+  if (r1 <= r0 || r1 < BURST_R || r0 > B.radius) return -1;
+  let a = Math.atan2(_l.x, _l.z); if (a < 0) a += Math.PI * 2;
+  const i = Math.floor(a / STEP) % SEGMENTS, line = BURST_R / Math.cos(a - segBearing(i)); // (the straight wall: farther out toward its corners)
+  return r0 < line && r1 >= line && standing(bar, i) ? i : -1;
+}
 /** The slot whose wall line is nearest `pos` (any length), within `range` m of it; -1 when none. */
 export function slotAt(pos, range = B.range) {
   lairLocal(pos, _l);

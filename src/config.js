@@ -341,7 +341,7 @@ export const ENDING = { time: 7.5, hatch: 1.4, ignite: 2.3, top: 900, fog: [1600
  *  hideDist: the islet's dock, boat, sign and rocks are only drawn within this many metres of the camera (nothing marks the islet);
  *  board: metres from the deck's sea end where you board, range: E works this close to it; ride: seconds of the trip; truckRange: the truck within this of the pad's centre goes along. */
 export const FERRY = { islet: { dist: 450, phi: 3.0, r: 9, bearing: 3.0 }, lair: { bearing: 0.6 }, pad: { islet: 3, lair: 36, radius: 6 }, deck: { islet: [9.6, 25], lair: [42.6, 58], half: 1.1, top: 0.7 },
-  board: 1.2, range: 3, ride: 8, truckRange: 6, hideDist: 150 };
+  board: 1.2, range: 3, ride: 8, roll: 3.4, barge: { deck: 0.45, rope: 3.2 }, truckRange: 6, hideDist: 150 };
 
 /** The barricade round the lair's pit (step 7 task 3, designer 2026-12-18): 8 straight segments forming an octagon on the beach just outside the pit,
  *  each covering 45°. Corners at `radius` m from the atoll's centre (the middles at radius·cos 22.5° ≈ 18.2 m: the brief's 16–17 m is still under the
@@ -362,6 +362,7 @@ export const BARRICADE = {
 export const BOSS = {
   hp: 900, phaseHp: 300, eyeMult: 3, diveTime: 3, riseTime: 2.5, dieTime: 4.5, surfaceAfter: 60, heal: 2, flash: 0.15, turn: 0.8, punchDmg: 1,
   slamDmg: 15, // barricade HP a claw slam takes
+  bubbleWallDmg: 2, // barricade HP one of its bubbles takes when it bursts on a standing segment (designer change 2026-12-26: they cannot pass it)
   swipeEvery: 3.5, swipeDmg: 20, swipeRange: 8, // through a gap: health off you within swipeRange m of the gap's outside
   groundDmg: 25, groundRange: 6, groundTele: 1, // phase 3's ground slam: within groundRange m outside the pit's edge, after a groundTele s glow
   bubbleDamage: 15, bubbleSpeed: 4.2, bubbleLife: 8.5, bubbleHit: 1.15, bubbleStart: 7, // its bubbles: health a hit, m/s, s, m (hit radius round you), m from the centre where they leave it

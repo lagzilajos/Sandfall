@@ -87,8 +87,13 @@ export function adminFerryStop(pos) {
 // ---- the ride: FERRY.ride seconds; fade out at the dock, the boat on the open sea, fade out again, you stand at the other dock, fade in ----
 export const RIDE_T = { out: 0.8, seaIn: 1.6, seaOut: 5.6, arrive: 6.4, hold: 7.2 };
 /** The ride's state at `t` seconds: { view: 'from' | 'sea' | 'to', fade (0 clear .. 1 black), sea (0..1 progress of the sea view), done }. */
-export function ridePhase(t) {
+export function ridePhase(t, truck = false) { // truck: with the truck on the barge, FERRY.roll s are added: it rolls off at the other dock ('roll', 0..1 in `roll`)
   const T = RIDE_T, end = FERRY.ride;
+  if (truck && t >= T.arrive) {
+    const u = (t - T.arrive) / FERRY.roll;
+    if (u < 1) { const s = t - T.arrive, left = FERRY.roll - s; return { view: 'roll', fade: s < 0.5 ? 1 - s / 0.5 : left < 0.4 ? 1 - left / 0.4 : 0, sea: 1, roll: u, done: false }; }
+    t -= FERRY.roll;
+  }
   if (t >= end) return { view: 'to', fade: 0, sea: 1, done: true };
   if (t < T.out) return { view: 'from', fade: t / T.out, sea: 0, done: false };
   if (t < T.arrive) {
@@ -97,6 +102,30 @@ export function ridePhase(t) {
   }
   return { view: 'to', fade: t < T.hold ? 1 : 1 - (t - T.hold) / (end - T.hold), sea: 1, done: false };
 }
+// ---- the barge the ferry tows, with the truck on it (designer change 2026-12-26) ----
+/** The barge for a truck of `body` (game/upgrades.js machineStats().body): its width and length (m), and `originAt`: how far the truck's origin stands
+ *  from the barge's middle toward its front (shore) end so that the whole truck is centred on the deck. */
+export function bargeSize(body, tracks = false) {
+  const side = body.side[tracks ? 1 : 0];
+  return { side, w: side * 2 + 0.8, len: body.front - body.tail + 1.4, originAt: -(body.front + body.tail) / 2 };
+}
+/** Where the barge lands at `dock` and the truck drives off, straight inland beside the jetty (on the side away from the moored boat, clear of the sign):
+ *  `across` its line (dock deck frame), `shore` the barge's land end, `centre` its middle, `from` / `to` the truck's origin along it (on the deck / level
+ *  with the pad). `heightAt(dir)` is the ground's height. */
+export function rollPlan(dock, size, heightAt) {
+  const across = -(3.2 + size.side), pad = deckLocal(dock, dock.pad).along;
+  let shore = pad + 3;
+  while (shore < dock.len && heightAt(dock.local(shore, across)) > -0.3) shore += 0.25;
+  const centre = shore + size.len / 2;
+  return { across, shore, centre, from: centre - size.originAt, to: pad };
+}
+/** The truck during the roll off (`u` 0..1): its distance `along` the plan's line and the height `h` of its origin (the deck, the ramp, then the ground). */
+export function rollPose(dock, plan, u, heightAt) {
+  const k = Math.max(0, Math.min(1, (u - 0.1) / 0.85)), s = k * k * (3 - 2 * k), along = plan.from + (plan.to - plan.from) * s;
+  const on = Math.max(0, Math.min(1, (along - (plan.shore - 2)) / 2.5)), ground = Math.max(0, heightAt(dock.local(along, plan.across)));
+  return { along, h: ground + (FERRY.barge.deck - ground) * on };
+}
+
 /** The boat on the open sea during the ride: a third of the way along the great circle between the two docks, moving 30 m over the sea view.
  *  Writes the boat's unit direction into `pos` and its unit heading (toward the destination) into `heading`. */
 export function seaPoint(fromDock, toDock, u, pos, heading) {

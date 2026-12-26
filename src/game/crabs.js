@@ -3,13 +3,14 @@
 // drained wall's inside or a water station's sand. A crab's position is a unit direction on the planet (like everything else); no allocation per frame.
 // The sand gun calls `hitCrab`. State: { list, bubbles (a fixed pool), pops (a fixed pool of pop effects for the picture), spawnT, rng, out: { hit } }.
 import * as THREE from 'three';
-import { CRABS as C, PLANET_RADIUS as R, ISLAND_ANGLE, HEALTH_MAX, MAX_DT, LAIR } from '../config.js';
+import { CRABS as C, PLANET_RADIUS as R, ISLAND_ANGLE, HEALTH_MAX, MAX_DT, LAIR, BOSS } from '../config.js';
 import { dirToCell, cellToDir } from '../world/cubeSphere.js';
 import { cellsInDisc } from '../world/heightfield.js';
 import { angleFromPole } from '../world/seabed.js';
 import { moveBlocked, blocked, OBSTACLES } from '../world/collision.js';
 import { insideHut, insideHangar, LAIR_DIR } from '../world/landmarks.js';
 import { onBand, inside } from './wall.js';
+import { wallHit, damage as damageSegment } from './barricade.js';
 import { SPOTS } from './stations.js';
 import { isNight, phase } from './daynight.js';
 
@@ -25,7 +26,7 @@ export function newCrabs(rng = Math.random) {
   const bubbles = [], pops = [];
   for (let i = 0; i < C.maxBubbles; i++) bubbles.push({ alive: false, dir: new THREE.Vector3(), fwd: new THREE.Vector3(), life: 0, speed: C.bubbleSpeed, dmg: C.bubbleDamage, hitR: C.bubbleHit, big: false, always: false });
   for (let i = 0; i < POPS; i++) pops.push({ t: -1, dir: new THREE.Vector3(), h: 1 });
-  return { list: [], bubbles, pops, spawnT: C.firstDelay, rng, nextId: 1, out: { hit: 0 } };
+  return { list: [], bubbles, pops, spawnT: C.firstDelay, rng, nextId: 1, out: { hit: 0, broke: false } };
 }
 /** Forget every crab and bubble (a load starts with none). */
 export function clearCrabs(cs) {
@@ -163,7 +164,7 @@ export function launchBubble(cs, dir, fwd, o) {
 function pop(cs, b) {
   b.alive = false;
   const p = cs.pops.find((x) => x.t < 0) || cs.pops[0];
-  p.t = 0; p.dir.copy(b.dir);
+  p.t = 0; p.dir.copy(b.dir); p.big = b.big;
 }
 /** The player is exposed to bubbles unless in the machine's cab / crane seat or inside the hut or hangar. */
 export const exposed = (playerPos, inCab) => !inCab && !insideHut(playerPos) && !insideHangar(playerPos);
@@ -175,6 +176,7 @@ function hurt(cs, surv, dmg = C.bubbleDamage, cause = 'crab') {
   if (surv.health <= 0) { surv.passedOut = true; surv.faintCause = cause; }
   cs.out.hit++;
 }
+const _was = new THREE.Vector3();
 function tickBubbles(cs, ctx, canHit, canHitAlways, dt) {
   for (const b of cs.bubbles) {
     if (!b.alive) continue;
@@ -182,9 +184,12 @@ function tickBubbles(cs, ctx, canHit, canHitAlways, dt) {
     let left = b.speed * dt, popped = false;
     while (left > 1e-6 && !popped) {
       const step = Math.min(0.3, left); left -= step;
+      _was.copy(b.dir);
       advance(b.dir, b.fwd, step);
-      if (dist(b.dir, _pn) <= b.hitR) { if (b.always ? canHitAlways : canHit) hurt(cs, ctx.surv, b.dmg, b.big ? 'boss' : 'crab'); popped = true; }
-      else if (!b.big && blocked(b.dir, 1.0, OBSTACLES, 0.15)) popped = true; // (the sea monster's big bubbles drift over walls)
+      const seg = b.big && ctx.bar ? wallHit(ctx.bar, _was, b.dir) : -1; // (the monster's bubbles burst on the barricade and wear it down: they never pass a standing segment)
+      if (seg >= 0) { if (damageSegment(ctx.bar, seg, BOSS.bubbleWallDmg)) cs.out.broke = true; popped = true; }
+      else if (dist(b.dir, _pn) <= b.hitR) { if (b.always ? canHitAlways : canHit) hurt(cs, ctx.surv, b.dmg, b.big ? 'boss' : 'crab'); popped = true; }
+      else if (!b.big && blocked(b.dir, 1.0, OBSTACLES, 0.15)) popped = true; // (the sea monster's big bubbles drift over placed walls; the barricade is handled above)
     }
     if (popped || b.life <= 0) pop(cs, b);
   }
@@ -274,7 +279,7 @@ function tickCrab(cs, c, ctx, canShoot, dt) {
 /** One step of the crabs. ctx: { hf, clock, playerPos, surv, stations, inCab }. Returns cs.out ({ hit }: bubble hits on the player this step). */
 export function tickCrabs(cs, ctx, dt) {
   dt = Math.min(dt, MAX_DT);
-  cs.out.hit = 0;
+  cs.out.hit = 0; cs.out.broke = false;
   const { hf, clock, playerPos, surv } = ctx;
   const ph = phase(clock), night = isNight(clock), spawning = night && ph !== 'dawn';
   _pn.copy(playerPos).normalize();

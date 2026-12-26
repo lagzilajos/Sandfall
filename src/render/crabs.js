@@ -146,7 +146,7 @@ export function createCrabsView(scene, heightfield) {
         _up.copy(p.dir); _ref.set(0, 1, 0); if (Math.abs(_up.y) > 0.9) _ref.set(1, 0, 0);
         _t1.crossVectors(_up, _ref).normalize(); _t2.crossVectors(_up, _t1);
         const f = p.t / 0.4, rad = 0.12 + f * 0.9, sc = Math.max(0.01, (1 - f) * 1.4);
-        const h = Math.max(0, heightfield.groundHeight(p.dir)) + 1.0;
+        const h = Math.max(0, heightfield.groundHeight(p.dir)) + (p.big ? 1.6 : 1.0);
         for (let i = 0; i < DROPS; i++) {
           const a = (i / DROPS) * Math.PI * 2;
           _p.copy(_up).multiplyScalar(R + h + f * 0.25 - f * f * 0.5).addScaledVector(_t1, Math.cos(a) * rad).addScaledVector(_t2, Math.sin(a) * rad);

@@ -55,6 +55,26 @@ function wakeMesh() {
   return m;
 }
 
+/** The towed barge (designer change 2026-12-26): a plank deck on two rows of floats, kerbs, bollards at the towing end. Local +z the towing end (and the
+ *  shore end once moored), the deck's top FERRY.barge.deck above the water. `w` x `len` m; a ramp flap (its own mesh) hinges at the +z end. */
+function bargeMeshes(mat, w, len) {
+  const S = new Batch(), top = FERRY.barge.deck;
+  S.box(w - 0.12, 0.12, len - 0.12, K.woodD, 0, top - 0.11, 0); // the frame under the planks
+  let k = 0;
+  for (let z = -len / 2 + 0.2; z <= len / 2 - 0.19; z += 0.4, k++) S.box(w, 0.08, 0.35, k % 2 ? K.wood1 : K.wood2, 0, top - 0.04, z); // planks (gaps between)
+  for (const sx of [-1, 1]) {
+    for (const x of [sx * (w / 2 - 0.5)]) S.add(new THREE.CylinderGeometry(0.36, 0.36, len - 0.5, 10), K.hullLow, x, top - 0.42, 0, Math.PI / 2, 0, 0); // a float each side
+    for (let z = -len / 2 + 0.7; z < len / 2 - 0.3; z += 1.5) S.add(new THREE.CylinderGeometry(0.39, 0.39, 0.16, 10), K.iron, sx * (w / 2 - 0.5), top - 0.42, z, Math.PI / 2, 0, 0); // their straps
+    S.box(0.16, 0.16, len - 0.3, K.yellow, sx * (w / 2 - 0.06), top + 0.05, 0); // the kerbs
+    S.cyl(0.09, 0.11, 0.34, 8, K.iron, sx * (w / 2 - 0.25), top + 0.15, len / 2 - 0.3); // the towing bollards
+  }
+  const F = new Batch();
+  F.box(w - 0.7, 0.08, 2.2, K.wood2, 0, 0, 1.06);
+  for (let z = 0.35; z < 2.1; z += 0.45) F.box(w - 0.9, 0.05, 0.1, K.woodD, 0, 0.05, z);
+  const deck = S.mesh(mat), ramp = F.mesh(mat); ramp.position.set(0, top - 0.07, len / 2);
+  return { deck, ramp };
+}
+
 /** The sign's face: FERRY and where it goes. */
 function signTexture(sub) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 112;
@@ -138,6 +158,22 @@ export function createFerryView(scene, hf) {
   }
   // the ride's boat on the open sea, with its wake
   const ride = new THREE.Group(); ride.add(boatMesh(mat)); ride.add(wakeMesh()); ride.visible = false; scene.add(ride);
+  // the barge (rebuilt when the truck's size changes) and its two tow ropes
+  const barge = new THREE.Group(); barge.visible = false; scene.add(barge);
+  const ropes = [-1, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 5), new THREE.MeshLambertMaterial({ color: K.rope })); m.visible = false; scene.add(m); return m; });
+  let bargeKey = '', bargeW = 0, bargeLen = 0, ramp = null;
+  function buildBarge(w, len) {
+    const key = `${w.toFixed(2)}x${len.toFixed(2)}`;
+    if (key === bargeKey) return;
+    bargeKey = key; bargeW = w; bargeLen = len;
+    for (const c of [...barge.children]) { barge.remove(c); c.geometry.dispose(); }
+    const made = bargeMeshes(mat, w, len); ramp = made.ramp; barge.add(made.deck, ramp);
+  }
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _bp = new THREE.Vector3(), _bh = new THREE.Vector3();
+  /** Put the barge at unit `pos`, its +z along `heading`, bobbing. */
+  function place(pos, heading) {
+    barge.position.copy(pos).multiplyScalar(R + Math.sin(t * 1.6 + 1.3) * 0.04); frameAt(pos, heading, barge.quaternion); barge.rotateZ(Math.sin(t * 1.2 + 2) * 0.012); barge.visible = true; barge.updateMatrixWorld(true);
+  }
   // the fade
   const fade = document.createElement('div');
   fade.id = 'ferry-fade';
@@ -159,6 +195,27 @@ export function createFerryView(scene, hf) {
       ride.position.copy(pos).multiplyScalar(R + Math.sin(t * 1.6) * 0.05); frameAt(pos, heading, ride.quaternion);
       ride.rotateZ(Math.sin(t * 1.1) * 0.03);
     },
+    barge,
+    /** Tow the barge (`size` from game/ferry.js bargeSize) behind the ride's boat at `pos` / `heading`: ropes from the stern, the ramp folded up. Returns
+     *  the barge's matrix (its deck carries the truck). */
+    setTow(pos, heading, size) {
+      buildBarge(size.w, size.len);
+      const back = 3.2 + FERRY.barge.rope + size.len / 2;
+      _bp.copy(pos).addScaledVector(heading, -back / R).normalize(); _bh.copy(heading).addScaledVector(_bp, -heading.dot(_bp)).normalize();
+      place(_bp, _bh); ramp.rotation.x = -1.3;
+      ride.updateMatrixWorld(true);
+      ropes.forEach((rope, i) => {
+        const sx = i ? 1 : -1;
+        ride.localToWorld(_a.set(sx * 0.8, 0.8, -3.05)); barge.localToWorld(_b.set(sx * (bargeW / 2 - 0.25), FERRY.barge.deck + 0.26, bargeLen / 2 - 0.3));
+        rope.position.copy(_a).add(_b).multiplyScalar(0.5); const len = _b.sub(_a).length(); rope.scale.set(1, len, 1); rope.quaternion.setFromUnitVectors(_Y, _b.divideScalar(len)); rope.visible = true;
+      });
+      return barge;
+    },
+    /** The barge moored with its ramp down on the shore at unit `pos` (+z = `heading`, toward the land); `drop`: how far below the deck the ramp's tip reaches. */
+    moorBarge(pos, heading, size, drop) {
+      buildBarge(size.w, size.len); place(pos, heading); ramp.rotation.x = Math.asin(Math.max(-0.6, Math.min(0.6, drop / 2.2))); for (const r of ropes) r.visible = false;
+    },
+    hideBarge() { barge.visible = false; for (const r of ropes) r.visible = false; },
     /** 0 clear .. 1 black. */
     setFade(a) { fade.style.display = a > 0 ? 'block' : 'none'; fade.style.opacity = String(Math.max(0, Math.min(1, a))); },
   };
