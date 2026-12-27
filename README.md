@@ -146,4 +146,6 @@ The **Settings** button (title menu and pause menu) opens a panel; **Back** or *
 
 ## License
 
-All rights reserved. You may read the code and play the game, but copying, modifying, redistributing or reusing any part of it needs the copyright holder's written permission. See [LICENSE](LICENSE).
+Copyright (c) 2026 lagzilajos (https://github.com/lagzilajos).
+
+Sandbound is free software, released under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)). You may use, change and share it, but any copy or changed version you share must keep this notice, credit the original, and be released under the same license with its source code. Third-party components (for example Three.js) keep their own licenses.
