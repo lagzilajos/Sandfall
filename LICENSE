@@ -1,0 +1,28 @@
+Sandbound — All Rights Reserved
+
+Copyright (c) 2026 lagzilajos (https://github.com/lagzilajos). All rights reserved.
+
+The source code, art, text and other files in this repository (the "Software")
+are published so that people can read them and play the game. Publishing them
+does not grant any licence to use them.
+
+You MAY, without asking:
+  - view and read the Software on GitHub;
+  - play the game at the official address (https://sand.lagzilajos.hu);
+  - link to this repository or to the game.
+
+You MAY NOT, without the copyright holder's prior written permission:
+  - copy, download for reuse, or redistribute the Software or any part of it;
+  - modify it or create works based on it;
+  - host, publish or sell it, or include it in another project, product or game;
+  - use any part of it to train or improve machine-learning models.
+
+To ask for permission, open an issue in this repository or contact the
+copyright holder through GitHub. Permission is only valid if given in writing.
+
+Third-party components (for example Three.js) keep their own licences, which
+apply to those components only.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
