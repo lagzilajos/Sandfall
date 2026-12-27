@@ -80,7 +80,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 
 - **Title menu and loading screen:**
   - The title menu has a painted island picture behind it (not the live game).
-  - While the world builds, a loading screen shows an hourglass whose sand runs through, then flips over.
+  - While the world builds, a loading screen shows a space scene (designer change 2026-12-27): your spaceship on the left, bobbing with a flickering flame, heading along a dotted path for the ocean planet on the right (sand island, drifting clouds, glow), the Sandbound title below; inline CSS + SVG in `index.html`, respects reduced motion.
 
 ## 3. The plan (in order)
 1. ✅ Stage 1 core, part 1 / 1b fixes, part 2 (hands and hotbar), part 5 (workbench and skill tree) with the follow-up polish.

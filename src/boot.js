@@ -3,7 +3,7 @@
 const loader = document.getElementById('loading');
 const hold = new URLSearchParams(location.search).has('holdLoading'); // debug: keep the loader up for screenshots
 const test = new URLSearchParams(location.search).has('autoplay'); // test scripts: no fade, no minimum time
-const MIN_MS = 700; // long enough to see the hourglass start flipping
+const MIN_MS = 700; // long enough to take in the space scene
 
 let ready = false;
 window.__sandfallReady = () => {

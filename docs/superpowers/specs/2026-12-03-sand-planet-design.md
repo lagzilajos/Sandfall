@@ -933,3 +933,5 @@ This replaces the crane seat (and its entry spot) and the hose leash described a
 - **Truck view:** palms within about 4 m of the line from the camera to the truck are not drawn.
 
 (This replaces the 1.5 m build limit, the swim / shallow damage and the ring counts said earlier in this document.)
+
+**Loading screen (designer change 2026-12-27).** Replaces the flipping hourglass: deep space with twinkling stars; on the right the ocean planet, partly off screen (sand island with a green patch near the top, drifting clouds, atmosphere glow, shadowed side); on the left the player's spaceship facing it, bobbing, with a flickering flame and a faint dotted path; title "Sandbound", "Loading…" and a shimmer bar at the bottom. Portrait screens: planet top right, ship lower left. Inline HTML/CSS/SVG in `index.html` (only transform / opacity animate); `?holdLoading` keeps it up; still under reduced motion.
