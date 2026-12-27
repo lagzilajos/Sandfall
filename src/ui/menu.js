@@ -105,7 +105,7 @@ export function createMenu({ hasSave, onContinue, onNew, onResume, onMainMenu, o
       </g></g>
     </svg>
     <div class="card">
-      <h1>Sandfall</h1>
+      <h1>Sandbound</h1>
       <p class="sub">Turn an ocean world into land.</p>
       <button data-a="resume" hidden>Resume</button>
       <button data-a="main" hidden>Main menu</button>

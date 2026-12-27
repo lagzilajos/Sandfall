@@ -1,6 +1,8 @@
-# Sandfall
+# Sandbound
 
 A first-person browser game: turn an ocean planet into land, one handful of sand at a time.
+
+*Designer change 2026-12-27: the game is now called **Sandbound** (it was Sandfall). Browser storage keys stay `sandfall.*`, so saves and settings carry over.*
 
 Step 1 (the core) is playable: scoop sand from the giant broken hourglass, throw it into the sea,
 watch new beach rise out of the water, walk on it — and keep an eye on your water in the heat.

@@ -1,5 +1,7 @@
 # Sand Planet — Game Design
 
+*Designer change 2026-12-27: the game is called **Sandbound** (formerly Sandfall); storage keys keep the `sandfall.` prefix.*
+
 Status: awaiting final approval · 2026-12-03
 
 ## 1. Intent

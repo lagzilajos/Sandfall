@@ -1,4 +1,6 @@
-# Sandfall — project overview
+# Sandbound — project overview
+
+*Designer change 2026-12-27: the game was renamed from Sandfall to **Sandbound** (title, menu, docs). Storage keys (`sandfall.save.v1`, `sandfall.settings`, …), the treasure seed and the repo name are unchanged on purpose.*
 
 A compact picture of the whole project: what the game is, where it stands, what's next, how we work, and every file.
 For the full design with all details see `docs/superpowers/specs/2026-12-03-sand-planet-design.md`.
@@ -178,7 +180,7 @@ long, ending with a boss fight and filling the last patch of ocean. Style: brigh
 ## 7. Every file
 **Root:**
 - `index.html`: the page, including the loading screen.
-- `package.json`: the package manifest (sandfall 0.1.0, npm scripts).
+- `package.json`: the package manifest (sandbound 0.1.0, npm scripts).
 - `vite.config.js`: build and test config.
 - `README.md`: how to run, the controls.
 - `CLAUDE.md`: the way of working.

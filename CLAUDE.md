@@ -1,4 +1,4 @@
-# Sandfall — notes for Claude
+# Sandbound — notes for Claude
 
 A first-person browser game (Vite 5 + Three.js 0.160, plain ES modules, Vitest). The full overview of the game, the
 plan and every file is in `docs/PROJECT.md`; the detailed design is in
