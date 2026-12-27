@@ -1,4 +1,6 @@
 import { test, expect } from 'vitest';
+import { pbkdf2Sync } from 'node:crypto';
+import { verifyLogin, sameBytes, loginDelay, createUnlock, ADMIN_VERIFIER } from '../src/game/adminAuth.js';
 import { classifyCell, classifyPoint, cellsAround } from '../src/game/admin.js';
 import { Heightfield, CELL_SIZE } from '../src/world/heightfield.js';
 import { cellToDir } from '../src/world/cubeSphere.js';
@@ -42,4 +44,40 @@ test('classifyPoint: shallow water right next to land is wade', () => {
   a += 0.2 / R;
   expect(classifyPoint(h, at(a))).toBe('wade');
   expect(classifyPoint(h, at(0.5))).toBe('water');
+});
+
+// a throwaway verifier from a dummy password (never the real one)
+const salt = '00112233445566778899aabbccddeeff';
+const dummy = { salt, iterations: 1000, hash: pbkdf2Sync('tester:not-the-password', Buffer.from(salt, 'hex'), 1000, 32, 'sha256').toString('hex') };
+
+test('verifyLogin: only the right username and password pass', async () => {
+  expect(await verifyLogin('tester', 'not-the-password', dummy)).toBe(true);
+  expect(await verifyLogin('tester', 'not-the-passwore', dummy)).toBe(false);
+  expect(await verifyLogin('Tester', 'not-the-password', dummy)).toBe(false);
+  expect(await verifyLogin('', '', dummy)).toBe(false);
+});
+test('the stored verifier is a salted 32-byte PBKDF2 hash', () => {
+  expect(ADMIN_VERIFIER.salt).toMatch(/^[0-9a-f]{32}$/);
+  expect(ADMIN_VERIFIER.hash).toMatch(/^[0-9a-f]{64}$/);
+  expect(ADMIN_VERIFIER.iterations).toBe(210000);
+});
+test('sameBytes: equal only with equal length and content', () => {
+  expect(sameBytes(Uint8Array.of(1, 2), Uint8Array.of(1, 2))).toBe(true);
+  expect(sameBytes(Uint8Array.of(1, 2), Uint8Array.of(1, 3))).toBe(false);
+  expect(sameBytes(Uint8Array.of(1), Uint8Array.of(1, 0))).toBe(false);
+});
+test('loginDelay: nothing for two tries, then doubling up to 30 s', () => {
+  expect([1, 2, 3, 4, 5, 8, 20].map(loginDelay)).toEqual([0, 0, 1000, 2000, 4000, 30000, 30000]);
+});
+test('createUnlock: remembered in the given storage, cleared by logging out, works without storage', () => {
+  const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  const a = createUnlock(() => store);
+  expect(a.on).toBe(false);
+  a.set(true);
+  expect(createUnlock(() => store).on).toBe(true);
+  a.set(false);
+  expect(createUnlock(() => store).on).toBe(false);
+  const b = createUnlock(() => { throw new Error('blocked'); });
+  b.set(true);
+  expect(b.on).toBe(true);
 });

@@ -12,7 +12,7 @@ function el(tag, cls, text) {
   return e;
 }
 
-export function createAdminPanel() {
+export function createAdminPanel({ onLogout } = {}) {
   const root = el('div'); root.id = 'admin';
   root.setAttribute('aria-label', 'Admin information');
   const grid = el('div', 'stats'), stat = {};
@@ -27,7 +27,9 @@ export function createAdminPanel() {
   const view = el('div', 'key'), viewPill = el('span', 'pill'); view.append(cap('V'), el('span', '', 'Culling view'), viewPill);
   let viewOn = null;
   const info = el('pre');
-  root.append(el('h2', '', 'ADMIN · F3'), grid, ...layerRows.map((l) => l.r), view, ...ADMIN_GIFTS.map((g, i) => row(ADMIN_LAYERS.length + i, g.name)), info);
+  const out = el('button', 'key logout'); out.type = 'button'; out.append(cap('L'), el('span', '', 'Log out'));
+  out.onclick = () => { out.blur(); onLogout?.(); };
+  root.append(el('h2', '', 'ADMIN · F3'), grid, ...layerRows.map((l) => l.r), view, ...ADMIN_GIFTS.map((g, i) => row(ADMIN_LAYERS.length + i, g.name)), out, info);
   document.body.append(root);
 
   const f = (x, n = 2) => (Number.isFinite(x) ? x.toFixed(n) : '-');

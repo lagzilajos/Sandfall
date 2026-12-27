@@ -18,7 +18,7 @@ export function createInput(canvas) {
   let fireHeld = false; // left mouse button is being held down (drinking keeps going while held)
   let aimHeld = false; // right mouse button is being held down (the sand gun's scope)
   let reload = false; // R was pressed (the sand gun's reload)
-  let dx = 0, dy = 0, interact = false, deposit = false, throwing = false, admin = false, cull = false, craneKey = false, camKey = false, slot = -1, wheel = 0;
+  let dx = 0, dy = 0, interact = false, deposit = false, throwing = false, admin = false, cull = false, logout = false, craneKey = false, camKey = false, slot = -1, wheel = 0;
   const lockCbs = [], escCbs = [];
   const api = {
     locked: false,
@@ -38,9 +38,9 @@ export function createInput(canvas) {
         sprint: k('ShiftLeft') || k('ShiftRight'),
         jump: k('Space'), cableUp: k('KeyR'), cableDown: k('KeyF'), wheel: -wheel, // (crane seat: R / F hold, the wheel scrolls the grab: positive = up)
         lookDX: look.x, lookDY: look.y,
-        interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, aimHeld, reload, admin, cull, craneKey, camKey, slot, slotDelta: wheel,
+        interact, interactHeld: k('KeyE'), deposit, throw: throwing, fireHeld, aimHeld, reload, admin, cull, logout, craneKey, camKey, slot, slotDelta: wheel,
       };
-      dx = dy = 0; interact = deposit = throwing = admin = cull = reload = craneKey = camKey = false; slot = -1; wheel = 0;
+      dx = dy = 0; interact = deposit = throwing = admin = cull = logout = reload = craneKey = camKey = false; slot = -1; wheel = 0;
       return out;
     },
     onLockChange(cb) { lockCbs.push(cb); },
@@ -72,6 +72,7 @@ export function createInput(canvas) {
     if (e.code === 'KeyQ' && !e.repeat) craneKey = true; // (in the truck: crane mode)
     if (e.code === 'KeyC' && !e.repeat) camKey = true; // (in the truck: third person / cab view)
     if (e.code === 'KeyV' && !e.repeat) cull = true; // (admin mode's culling view)
+    if (e.code === 'KeyL' && !e.repeat) logout = true; // (admin mode: log out)
     if (!e.repeat && /^Digit[0-9]$/.test(e.code)) slot = e.code === 'Digit0' ? 9 : Number(e.code[5]) - 1; // (0 is the tenth key: only admin mode uses it)
   });
   addEventListener('keyup', (e) => keys.delete(e.code));

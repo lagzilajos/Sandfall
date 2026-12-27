@@ -17,7 +17,7 @@ try {
   if (process.env.DETAIL) await page.addInitScript((d) => localStorage.setItem('sandfall.detail', d), process.env.DETAIL); // DETAIL=10|25|50|100: the Detail distance (the default is 50)
   await page.goto('http://localhost:4175/?autoplay=1&debugFill=1');
   await page.waitForTimeout(4000);
-  await page.evaluate(() => { window.__debug.autoWalk = true; });
+  await page.evaluate(() => { window.__test.autoWalk = true; });
   const samples = [];
   for (let k = 0; k < 20; k++) { await page.waitForTimeout(500); samples.push(await page.evaluate(() => ({ ...window.__stats }))); }
   await page.screenshot({ path: 'scratch/perf.png' });

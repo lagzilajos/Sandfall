@@ -20,6 +20,8 @@ import { createLegs } from './render/legs.js';
 import { newInventory, selectSlot, cycleSlot, held, actionBlock, holdsSand } from './game/inventory.js';
 import { createAdminOverlay } from './render/adminOverlay.js';
 import { createAdminPanel } from './ui/adminPanel.js';
+import { createAdminLogin } from './ui/adminLogin.js';
+import { createUnlock } from './game/adminAuth.js';
 import { createCullView } from './render/cullView.js';
 import { CULL_DIST, routeCullKey, zoomCull } from './game/cullview.js';
 import { classifyPoint, newAdminLayers, routeNumberKey } from './game/admin.js';
@@ -180,8 +182,11 @@ function checkWall(c, rot) {
 let gunCrossR = null; // the sand gun's crosshair circle for this frame (pixels, or null)
 let faintCharged = false, faintLoss = 0, faintTimer = 0, wallTimer = 0, ghostCheck = null;
 const adminOverlay = createAdminOverlay(scene, heightfield);
-const adminPanel = createAdminPanel();
+const adminPanel = createAdminPanel({ onLogout: () => logoutAdmin() });
 let adminOn = false;
+const adminUnlock = createUnlock(); // logged in to the admin view (this tab only)
+const adminLogin = createAdminLogin({ onDone: (ok) => adminLoginDone(ok) });
+let menuOpenBeforeLogin = false;
 let cullOn = false, cullView = null, cullDist = CULL_DIST; // admin mode's culling view (V): built when first switched on
 const adminLayers = newAdminLayers(); // admin mode: number keys 1.. toggle these (1 grid, 2 treasure glow)
 const treasure = newTreasure(); // loose finds, your treasure bag, the shelf, the ids of the seabed finds you took (design §7.19)
@@ -907,7 +912,7 @@ function pause() {
   playing = false; input.keysWithoutLock = false; pausedAt = performance.now(); save(); menu.show();
   if (document.pointerLockElement) document.exitPointerLock(); // free the cursor for the menu
 }
-input.onLockChange((locked) => { if (!locked && fillShow.on) { fillSkip = true; return; } if (!locked && fly.on) { fly.skip = true; return; } if (!locked && playing && !benchOpen && !shopOpen && !endingOpen && !book.open) pause(); }); // (Esc during the lift-off skips it)
+input.onLockChange((locked) => { if (!locked && fillShow.on) { fillSkip = true; return; } if (!locked && fly.on) { fly.skip = true; return; } if (!locked && playing && !benchOpen && !shopOpen && !endingOpen && !book.open && !adminLogin.open) pause(); }); // (Esc during the lift-off skips it)
 // Esc in the pause menu continues. The browser won't re-capture the mouse from a key press,
 // so the game runs with the keyboard and asks for a click to look around.
 // (Ignore an Esc right after pausing: some browsers also deliver the Esc that released the mouse.)
@@ -945,7 +950,28 @@ function debugFinds(kinds) {
   const fs = placeFinds(w, kinds, seeded('debug' + Math.random()), 'd' + treasure.finds.length + ':' + Date.now());
   treasure.finds.push(...fs); return fs;
 }
-window.__debug = { mirrors, fillShow, startFill, seaGrab, seaGrabView, drainView, spaceship, boardShip, syncLair, lairDry, book, startNew, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, crane: () => craneMode, chase, truckCam: () => settings.truckCam, look: (y, p) => { cabYaw = y; cabPitch = p; chase.yaw = y; chase.pitch = -p; chase.idle = -1e9; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+const debug = { mirrors, fillShow, startFill, seaGrab, seaGrabView, drainView, spaceship, boardShip, syncLair, lairDry, book, startNew, fly, startEnding, endFly, endingScreen, openEnding, closeEnding, tally, endingOpen: () => endingOpen, lairPoint, lair, bossView, barricadeView, barricadeE, syncBarricadeSolids, vortexView, onVortexTake, barrelE, ferry, ferryE, ferryDocks: DOCKS, arriveAt, rideTarget, ferryView, gunLock, gun, gunBalls, crabs, spawnCrab, hitCrab, nearestCrab, crabsView, scenery, clock, isNight: () => isNight(clock), nightFactor: () => nightFactor(clock), planet, stations, hose: _hose, hoseState: hose, dropHose, machineView, machine, machineBar, cab: () => inCab, crane: () => craneMode, chase, truckCam: () => settings.truckCam, look: (y, p) => { cabYaw = y; cabPitch = p; chase.yaw = y; chase.pitch = -p; chase.idle = -1e9; },  hangar, hangarView, input, marker, skillTree, openBench, hut, hutView, handSea, cauldron, cauldronView, treasure, treasureView, field, shelf, hands, debugFinds, adminLayers, legs, applyStats, evap, evaporator, wallet, pump, pail, pumpStation, openShop, closeShop, gunshopView, wallView, wallGauge, inv, throwFx, camera, player, heightfield, sand, surv, upgrades, autoWalk: false, queue: [] }; // queue: scripted inputs for test scripts
+// The console handle holds every cheat: always there on the dev server, in the built game only after the admin login.
+function exposeDebug() { if (import.meta.env.DEV || adminUnlock.on) window.__debug = debug; else delete window.__debug; }
+exposeDebug();
+// The performance check's hook (scripts/perf-check.mjs): it can only make the player walk, and only with ?autoplay.
+if (new URLSearchParams(location.search).has('autoplay')) window.__test = { set autoWalk(v) { debug.autoWalk = !!v; }, get autoWalk() { return debug.autoWalk; } };
+
+function setAdmin(on) { adminOn = on; applyAdminLayers(); adminPanel.setVisible(on); }
+/** F3: toggles the admin view once logged in, else asks for the login first. */
+function pressAdmin() {
+  if (adminUnlock.on) { setAdmin(!adminOn); return; }
+  if (fly.on || fillShow.on || endingOpen || book.open) return; // (freeing the mouse would skip them)
+  menuOpenBeforeLogin = input.menuOpen; input.menuOpen = true;
+  adminLogin.show();
+  if (document.pointerLockElement) document.exitPointerLock(); // free the cursor for the dialog
+}
+function adminLoginDone(ok) {
+  input.menuOpen = menuOpenBeforeLogin;
+  if (ok) { adminUnlock.set(true); exposeDebug(); setAdmin(true); }
+  if (playing && !input.menuOpen) input.requestLock(); // (refused after Esc: the next key or click captures the mouse again)
+}
+function logoutAdmin() { adminUnlock.set(false); exposeDebug(); setAdmin(false); }
 
 let eyeH = EYE_HEIGHT, swimClock = 0, stompDepth = 0; // stompDepth: 0..1, how far the foot pump's pedal is pressed (the eye dips a little)
 const _camUp = new THREE.Vector3();
@@ -1000,7 +1026,7 @@ renderer.info.autoReset = false;
 let shadowSweep = 0;
 const _nightSeen = { nf: -1 };
 function renderAll(withHands) {
-  const fc = window.__debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
+  const fc = debug.freeCam; if (fc) { camera.position.copy(fc.p); camera.up.copy(fc.up); camera.lookAt(fc.t); withHands = false; } // (test scripts: a free camera for overview screenshots)
   scenery.update(clock, camera.position, camera.quaternion, performance.now() / 1000);
   detailView.eye.copy(camera.position);
   waterLook.setEye(camera.position); waterLook.setRings(planet.open); waterLook.setFar(fly.on ? seaFar * 100 : seaFar); // (the ending's fly-around looks at the sea from far up)
@@ -1076,8 +1102,8 @@ function frame(now) {
   if (tagMs >= 500) { if (settings.showFps) fpsTag.textContent = `${Math.round((tagN * 1000) / tagMs)} fps`; tagMs = tagN = 0; }
   last = now;
   const inp = input.sample();
-  if (window.__debug.queue.length) Object.assign(inp, window.__debug.queue.shift());
-  if (window.__debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
+  if (debug.queue.length) Object.assign(inp, debug.queue.shift());
+  if (debug.autoWalk) { inp.moveZ = 1; inp.sprint = true; inp.lookDX = 0.08 * dt; }
   if (seaGrab.phase === 'grab') Object.assign(inp, { moveX: 0, moveZ: 0, sprint: false, jump: false, lookDX: 0, lookDY: 0, interact: false, interactHeld: false, deposit: false, throw: false, fireHeld: false, aimHeld: false, reload: false, slot: -1, slotDelta: 0 }); // held: nothing you press does anything
   hud.setVisible(playing && !fly.on && !endingOpen && !fillShow.on && !book.open);
   heightfield.openRings = planet.open; // (sand only builds in open rings)
@@ -1089,7 +1115,8 @@ function frame(now) {
   hud.setClock(benchOpen || shopOpen ? null : { text: clockText(clock), night: isNight(clock) });
   stationsView.update(playing ? dt : 0, camera.position, planet.open, stations);
   if (playing) tickStations(stations, dt);
-  if (inp.admin) { adminOn = !adminOn; applyAdminLayers(); adminPanel.setVisible(adminOn); }
+  if (inp.admin) pressAdmin();
+  if (inp.logout && adminOn) logoutAdmin();
   cullOn = routeCullKey(adminOn, cullOn, inp.cull);
   if (cullOn && !benchOpen && !shopOpen) { cullDist = zoomCull(cullDist, inp.slotDelta); inp.slotDelta = 0; inp.wheel = 0; } // (the wheel zooms the debug camera)
   { const r = routeNumberKey(adminOn, adminLayers, inp.slot); inp.slot = r.slot; if (r.toggled) applyAdminLayers();
@@ -1108,8 +1135,8 @@ function frame(now) {
   hotbar.setVisible(playing && !inCab && !ferry.riding && !cinematic); machineBar.setVisible(playing && inCab && !ferry.riding && !cinematic);
   if (!playing || cinematic || ferry.riding || benchOpen || shopOpen) radarDisc.style.display = 'none';
   workbench.update(upgrades.bank);
-  if (!playing || book.open) {
-    // Paused / title menu / the storybook: the world is a frozen picture (nothing advances: no boiling, no pile, no animation).
+  if (!playing || book.open || adminLogin.open) {
+    // Paused / title menu / the storybook / the admin login: the world is a frozen picture (nothing advances: no boiling, no pile, no animation).
     updateBenchLabel(false); updateEvapLabel(false);
     terrain.update(camera);
     if (!menu.title && !book.open) renderAll(false); // the title menu's picture and the book cover the canvas completely
